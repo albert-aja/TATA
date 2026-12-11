@@ -1,0 +1,46 @@
+export interface NavItem {
+  path: string;
+  label: string;
+  /** Permission needed to SEE the entry. UI only — the backend still enforces access. */
+  permission?: string;
+  /** The backend needs this permission organization-wide, so the entry is hidden when it is only held for part of the organization. */
+  orgWide?: boolean;
+  /** false = planned for a later phase; never rendered. */
+  enabled: boolean;
+}
+
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Menu structure from docs/feature-recommendations.md §3.1. Only Home and Admin exist in Phase 1. */
+export const NAV_GROUPS: NavGroup[] = [
+  { label: "Home", items: [{ path: "/", label: "Home", enabled: true }] },
+  { label: "Planning", items: [{ path: "/planning", label: "Production plan", enabled: false }] },
+  { label: "Work Orders", items: [{ path: "/work-orders", label: "Work orders", enabled: false }] },
+  { label: "Items & BOM", items: [{ path: "/items", label: "Items", enabled: false }] },
+  { label: "Warehouse", items: [{ path: "/warehouse", label: "Stock", enabled: false }] },
+  { label: "Quality", items: [{ path: "/quality", label: "Inspections", enabled: false }] },
+  { label: "Shipping", items: [{ path: "/shipping", label: "Shipments", enabled: false }] },
+  { label: "Costing", items: [{ path: "/costing", label: "Costs", enabled: false }] },
+  { label: "Reports", items: [{ path: "/reports", label: "Reports", enabled: false }] },
+  {
+    label: "Admin",
+    items: [
+      { path: "/admin/factories", label: "Factories", permission: "ORG_VIEW", enabled: true },
+      { path: "/admin/staff", label: "Staff", permission: "STAFF_VIEW", orgWide: true, enabled: true },
+      { path: "/admin/roles", label: "Roles & scopes", permission: "STAFF_VIEW", orgWide: true, enabled: true },
+    ],
+  },
+];
+
+export function visibleNav(
+  hasPermission: (permission: string) => boolean,
+  hasOrgWide: (permission: string) => boolean,
+): NavGroup[] {
+  return NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => i.enabled && (!i.permission || (i.orgWide ? hasOrgWide(i.permission) : hasPermission(i.permission)))),
+  })).filter((g) => g.items.length > 0);
+}

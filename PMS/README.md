@@ -1,8 +1,8 @@
 # PMS — Production Management System
 
-Standalone production management system (own backend, own database). **Phase 1 / slice 1 done in `pms-backend`** (identity, scope, org and staff APIs; see its README). Everything else is not started — see `docs/architecture/` for the approved architecture and roadmap.
+Standalone production management system (own backend, own database). **Phase 1 is complete**: `pms-backend` (identity, scope, org/staff APIs, numbering, dormant outbox/inbox) and `pms-web` (login, shell, admin pages). Phases 2+ are not started — see `docs/architecture/` for the approved architecture and roadmap.
 
-Layout:
+Run everything: `docker compose up -d --build` (set the Supabase values in `.env`, copied from `.env.example`) — or only the database with `docker compose up -d pms-postgres` and run the apps from their folders. Layout:
 
 ```
 PMS/

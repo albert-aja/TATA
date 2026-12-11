@@ -1,0 +1,28 @@
+# pms-web
+
+Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
+
+## Status — Phase 1
+
+Login (Supabase email/password), session loaded from `GET /api/v1/me`, permission-filtered navigation, Home, and Admin pages: factories/warehouses/legal entities, staff with scope grants, roles. Menu groups for later phases (Planning, Work Orders, Items & BOM, Warehouse, Quality, Shipping, Costing, Reports) are defined in `src/lib/navigation.ts` and stay hidden until built.
+
+Menu visibility only hides UI. Every request is authorised by the backend; a 401 signs the user out.
+
+## Run
+
+```powershell
+cd PMS/pms-web
+copy .env.example .env      # then fill VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+npm install
+npm run dev                 # http://localhost:5174 (backend expected at http://localhost:8081)
+```
+
+Other scripts: `npm test`, `npm run lint`, `npm run build`.
+
+## First login
+
+1. Create the user in Supabase Auth (email + password) and copy its user id.
+2. Start `pms-backend` with `PMS_BOOTSTRAP_ADMIN_ISSUER` (the Supabase `.../auth/v1` URL) and `PMS_BOOTSTRAP_ADMIN_SUBJECT` (the user id). The first start creates a super admin with organization-wide access.
+3. Sign in, create a legal entity and a factory, then create staff profiles and grant roles per factory/warehouse.
+
+The Supabase JWT must carry `app_metadata.principal_type = "staff"`; set it on the user (Supabase dashboard or admin API). Users without it, or without a PMS staff profile, are rejected by the backend.

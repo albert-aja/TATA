@@ -1,0 +1,32 @@
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import AppLayout from "./components/AppLayout";
+import PageSkeleton from "./components/PageSkeleton";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { useSessionBootstrap } from "./hooks/useSessionBootstrap";
+
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const HomePage = lazy(() => import("./features/home/HomePage"));
+const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
+const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
+const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
+const RolesPage = lazy(() => import("./features/roles/RolesPage"));
+
+export default function App() {
+  useSessionBootstrap();
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+          <Route index element={<HomePage />} />
+          <Route path="admin/factories" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryListPage /></ProtectedRoute>} />
+          <Route path="admin/factories/:id" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryDetailPage /></ProtectedRoute>} />
+          <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
+          <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

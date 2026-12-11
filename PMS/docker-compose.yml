@@ -1,4 +1,6 @@
-# PMS local infrastructure. Own database; never shares a DB with SMS.
+# PMS local stack. Own database; never shares a DB with SMS.
+# Database only:   docker compose up -d pms-postgres
+# Full stack:      docker compose up -d --build   (needs the PMS_* variables from .env, see .env.example)
 services:
   pms-postgres:
     image: postgres:16-alpine
@@ -17,6 +19,41 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  pms-backend:
+    build:
+      context: ./pms-backend
+    container_name: pms-backend
+    restart: unless-stopped
+    depends_on:
+      pms-postgres:
+        condition: service_healthy
+    environment:
+      PMS_DB_URL: jdbc:postgresql://pms-postgres:5432/${PMS_POSTGRES_DB:-pms}
+      PMS_DB_USER: ${PMS_POSTGRES_USER:-postgres}
+      PMS_DB_PASSWORD: ${PMS_POSTGRES_PASSWORD:-postgres}
+      PMS_JWT_ISSUER: ${PMS_JWT_ISSUER:-https://localhost/auth/v1}
+      PMS_JWKS_URI: ${PMS_JWKS_URI:-https://localhost/auth/v1/.well-known/jwks.json}
+      PMS_JWT_AUDIENCE: ${PMS_JWT_AUDIENCE:-authenticated}
+      PMS_WEB_ORIGIN: ${PMS_WEB_ORIGIN:-http://localhost:5174}
+      PMS_BOOTSTRAP_ADMIN_ISSUER: ${PMS_BOOTSTRAP_ADMIN_ISSUER:-}
+      PMS_BOOTSTRAP_ADMIN_SUBJECT: ${PMS_BOOTSTRAP_ADMIN_SUBJECT:-}
+    ports:
+      - "${PMS_BACKEND_PORT:-8081}:8081"
+
+  pms-web:
+    build:
+      context: ./pms-web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8081}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    container_name: pms-web
+    restart: unless-stopped
+    depends_on:
+      - pms-backend
+    ports:
+      - "${PMS_WEB_PORT:-5174}:80"
 
 volumes:
   pms-postgres-data:

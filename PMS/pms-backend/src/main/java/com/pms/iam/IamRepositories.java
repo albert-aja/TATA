@@ -9,4 +9,5 @@ interface RoleRepository extends JpaRepository<Role, UUID> {
 }
 
 interface StaffScopeGrantRepository extends JpaRepository<StaffScopeGrant, UUID> {
+    java.util.List<StaffScopeGrant> findAllByStaffProfileIdOrderByCreatedAtDesc(UUID staffProfileId);
 }

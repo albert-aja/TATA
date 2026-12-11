@@ -1,16 +1,19 @@
 package com.pms.iam;
 
 import com.pms.platform.audit.AuditService;
+import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.web.BusinessRuleException;
 import com.pms.platform.web.ConflictException;
 import com.pms.platform.web.NotFoundException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class StaffService {
 
+    private static final String LAST_ADMIN = "This would remove the last organization-wide administrator";
     private static final Set<String> SCOPE_TYPES = Set.of("ORG", "LEGAL_ENTITY", "FACTORY", "WAREHOUSE");
 
     private final StaffProfileRepository profiles;
@@ -27,15 +31,17 @@ class StaffService {
     private final LocationDirectory locations;
     private final ScopeGuard scope;
     private final AuditService audit;
+    private final ScopeGrantQuery grantQuery;
 
     StaffService(StaffProfileRepository profiles, RoleRepository roles, StaffScopeGrantRepository grants,
-                 LocationDirectory locations, ScopeGuard scope, AuditService audit) {
+                 LocationDirectory locations, ScopeGuard scope, AuditService audit, ScopeGrantQuery grantQuery) {
         this.profiles = profiles;
         this.roles = roles;
         this.grants = grants;
         this.locations = locations;
         this.scope = scope;
         this.audit = audit;
+        this.grantQuery = grantQuery;
     }
 
     StaffResponse create(StaffRequest req) {
@@ -84,10 +90,53 @@ class StaffService {
         g.setReason(req.reason());
         g = grants.saveAndFlush(g);
         GrantResponse res = new GrantResponse(g.getId(), staffId, role.getCode(), g.getScopeType(), g.getScopeId(),
-                g.getValidFrom(), g.getValidTo());
+                locations.name(g.getScopeType(), g.getScopeId()).orElse(null), g.getValidFrom(), g.getValidTo(), null);
         audit.record("GRANT_CREATED", "staff_scope_grant", g.getId(),
                 "FACTORY".equals(g.getScopeType()) ? g.getScopeId() : null, null, res);
         return res;
+    }
+
+    @Transactional(readOnly = true)
+    List<StaffResponse> list() {
+        requireOrgWide("STAFF_VIEW");
+        return profiles.findAll().stream()
+                .sorted(java.util.Comparator.comparing(StaffProfile::getFullName, String.CASE_INSENSITIVE_ORDER))
+                .map(StaffResponse::of).toList();
+    }
+
+    @Transactional(readOnly = true)
+    List<GrantResponse> grantsOf(UUID staffId) {
+        requireOrgWide("STAFF_VIEW");
+        profiles.findById(staffId).orElseThrow(() -> new NotFoundException("Staff profile not found"));
+        Map<UUID, String> roleCodes = new java.util.HashMap<>();
+        roles.findAll().forEach(r -> roleCodes.put(r.getId(), r.getCode()));
+        return grants.findAllByStaffProfileIdOrderByCreatedAtDesc(staffId).stream()
+                .map(g -> new GrantResponse(g.getId(), staffId, roleCodes.get(g.getRoleId()), g.getScopeType(), g.getScopeId(),
+                        locations.name(g.getScopeType(), g.getScopeId()).orElse(null), g.getValidFrom(), g.getValidTo(), g.getRevokedAt()))
+                .toList();
+    }
+
+    StaffResponse setActive(UUID staffId, boolean active) {
+        requireOrgWide("STAFF_MANAGE");
+        StaffProfile p = profiles.findById(staffId).orElseThrow(() -> new NotFoundException("Staff profile not found"));
+        if (!active && staffId.equals(currentStaffId())) {
+            throw new BusinessRuleException("You cannot deactivate your own profile");
+        }
+        if (!active && grantQuery.holdsOrgAdminGrant(staffId) && grantQuery.countOrgAdmins(staffId, null) == 0) {
+            throw new BusinessRuleException(LAST_ADMIN);
+        }
+        StaffStatus target = active ? StaffStatus.ACTIVE : StaffStatus.INACTIVE;
+        if (p.getStatus() != target) {
+            p.setStatus(target);
+            p = profiles.saveAndFlush(p);
+            audit.record(active ? "STAFF_ACTIVATED" : "STAFF_DEACTIVATED", "staff_profile", p.getId(), null, null, StaffResponse.of(p));
+        }
+        return StaffResponse.of(p);
+    }
+
+    private UUID currentStaffId() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof AuditablePrincipal a ? a.auditId() : null;
     }
 
     void revoke(UUID staffId, UUID grantId) {
@@ -97,6 +146,9 @@ class StaffService {
                 .orElseThrow(() -> new NotFoundException("Grant not found"));
         if (g.getRevokedAt() != null) {
             return;
+        }
+        if (grantQuery.isEffectiveOrgAdminGrant(grantId) && grantQuery.countOrgAdmins(null, grantId) == 0) {
+            throw new BusinessRuleException(LAST_ADMIN);
         }
         g.setRevokedAt(Instant.now());
         grants.saveAndFlush(g);
