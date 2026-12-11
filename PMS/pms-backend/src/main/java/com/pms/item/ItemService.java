@@ -77,7 +77,7 @@ class ItemService {
         item.setKind(kind);
         item.setBaseUom(baseUom);
         apply(item, req.name(), req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.lotPolicy(), req.serialPolicy(),
-                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes());
+                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes(), false);
         item = items.saveAndFlush(item);
         audit.record("ITEM_CREATED", "item", item.getId(), null, null, toResponse(item));
         return toResponse(item);
@@ -92,7 +92,7 @@ class ItemService {
         validateShared(req.categoryId(), req.isLotTracked(), req.shelfLifeDays(), req.gtin());
         ItemResponse before = toResponse(item);
         apply(item, req.name(), req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.lotPolicy(), req.serialPolicy(),
-                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes());
+                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes(), true);
         item = items.saveAndFlush(item);
         audit.record("ITEM_UPDATED", "item", item.getId(), null, before, toResponse(item));
         return toResponse(item);
@@ -125,20 +125,21 @@ class ItemService {
 
     private void apply(Item item, String name, UUID categoryId, boolean lot, boolean serial, Map<String, Object> lotPolicy,
                        Map<String, Object> serialPolicy, Integer shelfLife, String gtin, boolean purchased, boolean manufactured,
-                       boolean sold, java.math.BigDecimal standardCost, Map<String, Object> attributes) {
+                       boolean sold, java.math.BigDecimal standardCost, Map<String, Object> attributes, boolean updating) {
         item.setName(name);
         item.setCategoryId(categoryId);
         item.setLotTracked(lot);
         item.setSerialTracked(serial);
-        item.setLotPolicy(lotPolicy == null ? null : json.writeValueAsString(lotPolicy));
-        item.setSerialPolicy(serialPolicy == null ? null : json.writeValueAsString(serialPolicy));
+        // On update an absent (null) policy/attributes map means "unchanged"; an empty map clears it.
+        if (!updating || lotPolicy != null) item.setLotPolicy(lotPolicy == null || lotPolicy.isEmpty() ? null : json.writeValueAsString(lotPolicy));
+        if (!updating || serialPolicy != null) item.setSerialPolicy(serialPolicy == null || serialPolicy.isEmpty() ? null : json.writeValueAsString(serialPolicy));
         item.setShelfLifeDays(shelfLife);
         item.setGtin(gtin == null || gtin.isBlank() ? null : gtin);
         item.setPurchased(purchased);
         item.setManufactured(manufactured);
         item.setSoldExternally(sold);
         item.setStandardCost(standardCost);
-        item.setAttributes(json.writeValueAsString(attributes == null ? Map.of() : attributes));
+        if (!updating || attributes != null) item.setAttributes(json.writeValueAsString(attributes == null ? Map.of() : attributes));
     }
 
     private Item find(UUID id) {

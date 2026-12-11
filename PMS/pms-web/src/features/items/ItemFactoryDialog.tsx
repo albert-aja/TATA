@@ -5,6 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { orgApi } from "../org/api";
 import { useSetItemFactory } from "./hooks";
+import type { ItemFactoryRow } from "./types";
 
 const amount = z.string().refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0), "Enter an amount of 0 or more");
 const schema = z.object({
@@ -16,7 +17,7 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-export default function ItemFactoryDialog({ itemId, open, onClose }: { itemId: string; open: boolean; onClose: () => void }) {
+export default function ItemFactoryDialog({ itemId, open, onClose, existing = [] }: { itemId: string; open: boolean; onClose: () => void; existing?: ItemFactoryRow[] }) {
   const factories = useQuery({ queryKey: ["factories"], queryFn: orgApi.factories, enabled: open });
   const save = useSetItemFactory(itemId);
   const { register, control, handleSubmit, setValue, reset, formState: { errors } } = useForm<Values>({
@@ -52,7 +53,15 @@ export default function ItemFactoryDialog({ itemId, open, onClose }: { itemId: s
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Controller name="factoryId" control={control} render={({ field }) => (
               <TextField select label="Factory" {...field} error={!!errors.factoryId} helperText={errors.factoryId?.message}
-                onChange={(e) => { field.onChange(e.target.value); setValue("defaultWarehouseId", ""); }}>
+                onChange={(e) => {
+                  field.onChange(e.target.value);
+                  // Start from what is already stored for that factory so saving never blanks existing settings.
+                  const row = existing.find((r) => r.factoryId === e.target.value);
+                  setValue("active", row?.active ?? true);
+                  setValue("defaultWarehouseId", row?.defaultWarehouseId ?? "");
+                  setValue("reorderPoint", row?.reorderPoint != null ? String(row.reorderPoint) : "");
+                  setValue("safetyStock", row?.safetyStock != null ? String(row.safetyStock) : "");
+                }}>
                 {(factories.data ?? []).map((f) => <MenuItem key={f.id} value={f.id}>{f.code} – {f.name}</MenuItem>)}
               </TextField>
             )} />

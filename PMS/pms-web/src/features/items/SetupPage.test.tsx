@@ -94,6 +94,18 @@ describe("SetupPage", () => {
     await waitFor(() => expect(createConversion).toHaveBeenCalledWith({ fromUom: "G", toUom: "KG", factor: 0.001 }));
   });
 
+  it("rejects factors with more than 6 decimals or 12 integer digits before calling the API", async () => {
+    renderWithProviders(<SetupPage />);
+    await userEvent.click(await screen.findByRole("tab", { name: /conversions/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /new conversion/i }));
+    await pick(/from unit/i, /^KG /);
+    await pick(/to unit/i, /PCS/);
+    await userEvent.type(screen.getByLabelText(/factor/i), "0.0000001");
+    await userEvent.click(screen.getByRole("button", { name: /^create/i }));
+    expect(await screen.findByText(/6 decimals/i)).toBeInTheDocument();
+    expect(createConversion).not.toHaveBeenCalled();
+  });
+
   it("sends the item id for an item-specific conversion and shows the server's rejection text", async () => {
     createConversion.mockRejectedValue({ response: { data: { message: "A global conversion must stay within one dimension" } } });
     renderWithProviders(<SetupPage />);

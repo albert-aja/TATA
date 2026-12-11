@@ -7,6 +7,7 @@ import {
 import PageSkeleton from "../../components/PageSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { orgApi } from "../org/api";
+import { itemsApi } from "./api";
 import { useItem, useItemFactories, useSetItemActive } from "./hooks";
 import ItemFactoryDialog from "./ItemFactoryDialog";
 import ItemFormDialog from "./ItemFormDialog";
@@ -20,6 +21,7 @@ export default function ItemDetailPage() {
   const rows = useItemFactories(id);
   const factories = useQuery({ queryKey: ["factories"], queryFn: orgApi.factories });
   const warehouses = useQuery({ queryKey: ["all-warehouses"], queryFn: orgApi.warehouses });
+  const conversions = useQuery({ queryKey: ["item-conversions", id], queryFn: () => itemsApi.conversions(id) });
   const setActive = useSetItemActive(id);
   const canManageMaster = useAuthStore((s) => s.hasOrgWide("ITEM_MANAGE"));
   const canManageSomewhere = useAuthStore((s) => s.hasPermission("ITEM_MANAGE"));
@@ -87,8 +89,20 @@ export default function ItemDetailPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      <Typography variant="h6" sx={{ mt: 3, mb: 1 }}>Conversions for this item</Typography>
+      <TableContainer component={Paper}>
+        <Table size="small">
+          <TableHead><TableRow><TableCell>From</TableCell><TableCell>To</TableCell><TableCell>Factor</TableCell></TableRow></TableHead>
+          <TableBody>
+            {(conversions.data ?? []).map((c) => (
+              <TableRow key={c.id}><TableCell>{c.fromUom}</TableCell><TableCell>{c.toUom}</TableCell><TableCell>{c.factor}</TableCell></TableRow>
+            ))}
+            {conversions.data?.length === 0 && <TableRow><TableCell colSpan={3}>No item-specific conversions (global conversions apply).</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </TableContainer>
       {canManageMaster && editOpen && <ItemFormDialog open onClose={() => setEditOpen(false)} item={i} />}
-      {canManageSomewhere && <ItemFactoryDialog itemId={id} open={factoryOpen} onClose={() => setFactoryOpen(false)} />}
+      {canManageSomewhere && <ItemFactoryDialog itemId={id} open={factoryOpen} onClose={() => setFactoryOpen(false)} existing={rows.data ?? []} />}
     </Box>
   );
 }

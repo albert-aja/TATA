@@ -114,6 +114,19 @@ class ItemApiIT extends PostgresIT {
            .andExpect(jsonPath("$.code").value("UP" + tag)).andExpect(jsonPath("$.kind").value("RAW_MATERIAL")).andExpect(jsonPath("$.baseUom").value("KG"));
     }
 
+    @Test void updateWithoutPoliciesOrAttributesKeepsThemAndAnEmptyMapClearsThem() throws Exception {
+        String body = json("PO" + tag, "Policy item", "RAW_MATERIAL", "KG", true, false, null, null)
+                .replace("}", ",\"lotPolicy\":{\"expiryRequired\":true},\"serialPolicy\":{\"prefix\":\"SN\"},\"attributes\":{\"colour\":\"red\"}}");
+        UUID id = create(body).id();
+        mvc.perform(put("/api/v1/items/" + id).header("Authorization", admin.bearer()).contentType(MediaType.APPLICATION_JSON).content(updateJson("Renamed only", true, versionOf(id))))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.lotPolicy.expiryRequired").value(true))
+           .andExpect(jsonPath("$.serialPolicy.prefix").value("SN")).andExpect(jsonPath("$.attributes.colour").value("red"));
+        String clearing = updateJson("Cleared", true, versionOf(id)).replace("\"code\"", "\"lotPolicy\":{},\"serialPolicy\":{},\"attributes\":{},\"code\"");
+        mvc.perform(put("/api/v1/items/" + id).header("Authorization", admin.bearer()).contentType(MediaType.APPLICATION_JSON).content(clearing))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.lotPolicy").doesNotExist()).andExpect(jsonPath("$.serialPolicy").doesNotExist())
+           .andExpect(jsonPath("$.attributes.colour").doesNotExist());
+    }
+
     @Test void staleVersionIs409AndLeavesTheItemUnchanged() throws Exception {
         UUID id = createOk("VR" + tag, "RAW_MATERIAL");
         long v = versionOf(id);

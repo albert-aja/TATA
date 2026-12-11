@@ -10,7 +10,9 @@ import { useCreateConversion, useUoms } from "./hooks";
 const schema = z.object({
   fromUom: z.string().min(1, "Select the unit to convert from"),
   toUom: z.string().min(1, "Select the unit to convert to"),
-  factor: z.string().refine((v) => v !== "" && !Number.isNaN(Number(v)) && Number(v) > 0, "Factor must be above 0"),
+  factor: z.string()
+    .refine((v) => v !== "" && !Number.isNaN(Number(v)) && Number(v) > 0, "Factor must be above 0")
+    .refine((v) => /^\d{1,12}(\.\d{1,6})?$/.test(v), "Use up to 12 digits before and 6 decimals after the point"),
   itemId: z.string(),
 });
 type Values = z.infer<typeof schema>;

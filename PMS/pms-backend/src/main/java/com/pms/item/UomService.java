@@ -82,11 +82,11 @@ public class UomService {
         } else if (!fromUom.getDimension().equals(toUom.getDimension())) {
             throw new BusinessRuleException("A global conversion must stay within one dimension (" + fromUom.getDimension() + " vs " + toUom.getDimension() + ")");
         }
-        boolean exists = req.itemId() == null
-                ? conversions.findByItemIdIsNullAndFromUomAndToUom(from, to).isPresent()
-                : conversions.findByItemIdAndFromUomAndToUom(req.itemId(), from, to).isPresent();
-        if (exists) {
+        if (pairExists(req.itemId(), from, to)) {
             throw new ConflictException("A conversion for this pair already exists");
+        }
+        if (pairExists(req.itemId(), to, from)) {
+            throw new ConflictException("The reverse conversion already exists; conversions are applied in both directions");
         }
         UomConversion c = new UomConversion();
         c.setItemId(req.itemId());
@@ -107,20 +107,55 @@ public class UomService {
         if (from.equals(to)) {
             return BigDecimal.ONE;
         }
+        Resolved r = resolve(itemId, from, to);
+        if (!r.inverse()) {
+            return r.stored();
+        }
+        BigDecimal inverse = BigDecimal.ONE.divide(r.stored(), 18, RoundingMode.HALF_UP);
+        if (inverse.signum() == 0) {
+            throw new BusinessRuleException("The conversion factor is too large to express " + from + " in " + to);
+        }
+        return inverse;
+    }
+
+    /**
+     * Converts a quantity between units. Inverse conversions divide by the stored factor at the requested scale,
+     * so 12 PCS back to CTN is exactly 1 (not 0.999996 as multiplying by a rounded 1/12 would give).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal convert(UUID itemId, BigDecimal quantity, String from, String to, int scale) {
+        if (from.equals(to)) {
+            return quantity.setScale(scale, RoundingMode.HALF_UP);
+        }
+        Resolved r = resolve(itemId, from, to);
+        return r.inverse()
+                ? quantity.divide(r.stored(), scale, RoundingMode.HALF_UP)
+                : quantity.multiply(r.stored()).setScale(scale, RoundingMode.HALF_UP);
+    }
+
+    private record Resolved(BigDecimal stored, boolean inverse) { }
+
+    /** Item-specific direct, item-specific inverse, global direct, global inverse; no chaining. */
+    private Resolved resolve(UUID itemId, String from, String to) {
         if (itemId != null) {
-            Optional<BigDecimal> specific = lookup(itemId, from, to);
+            Optional<Resolved> specific = lookup(itemId, from, to);
             if (specific.isPresent()) return specific.get();
         }
         return lookup(null, from, to).orElseThrow(() -> new BusinessRuleException("No conversion from " + from + " to " + to));
     }
 
-    private Optional<BigDecimal> lookup(UUID itemId, String from, String to) {
-        Optional<UomConversion> direct = itemId == null
-                ? conversions.findByItemIdIsNullAndFromUomAndToUom(from, to) : conversions.findByItemIdAndFromUomAndToUom(itemId, from, to);
-        if (direct.isPresent()) return Optional.of(direct.get().getFactor());
-        Optional<UomConversion> inverse = itemId == null
-                ? conversions.findByItemIdIsNullAndFromUomAndToUom(to, from) : conversions.findByItemIdAndFromUomAndToUom(itemId, to, from);
-        return inverse.map(c -> BigDecimal.ONE.divide(c.getFactor(), 6, RoundingMode.HALF_UP));
+    private Optional<Resolved> lookup(UUID itemId, String from, String to) {
+        Optional<UomConversion> direct = find(itemId, from, to);
+        if (direct.isPresent()) return Optional.of(new Resolved(direct.get().getFactor(), false));
+        return find(itemId, to, from).map(c -> new Resolved(c.getFactor(), true));
+    }
+
+    private Optional<UomConversion> find(UUID itemId, String from, String to) {
+        return itemId == null ? conversions.findByItemIdIsNullAndFromUomAndToUom(from, to) : conversions.findByItemIdAndFromUomAndToUom(itemId, from, to);
+    }
+
+    private boolean pairExists(UUID itemId, String from, String to) {
+        return find(itemId, from, to).isPresent();
     }
 
     private void requireOrgWideManage() {

@@ -79,6 +79,18 @@ class UomApiIT extends PostgresIT {
         }
     }
 
+    @Test void theReversePairOfAnExistingConversionIsRejected() throws Exception {
+        mvc.perform(post("/api/v1/uom-conversions").header("Authorization", admin.bearer()).contentType(MediaType.APPLICATION_JSON).content(convBody("G", "KG", "0.002", null)))
+           .andExpect(status().isConflict());
+    }
+
+    @Test void factorsWithTooManyDecimalsOrDigitsAreRejectedWith400() throws Exception {
+        for (String f : new String[] {"0.0000001", "1.2345678", "1234567890123"}) {
+            mvc.perform(post("/api/v1/uom-conversions").header("Authorization", admin.bearer()).contentType(MediaType.APPLICATION_JSON).content(convBody("CM", "M", f, null)))
+               .andExpect(status().isBadRequest());
+        }
+    }
+
     @Test void duplicatePairIs409AndUnknownUnitIs404() throws Exception {
         mvc.perform(post("/api/v1/uom-conversions").header("Authorization", admin.bearer()).contentType(MediaType.APPLICATION_JSON).content(convBody("KG", "G", "1000", null)))
            .andExpect(status().isConflict());
