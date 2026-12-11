@@ -126,6 +126,15 @@ inv.ship_to_party(id, type[CUSTOMER|STORE|WAREHOUSE|OTHER], code, name, address,
 - **Ownership:** only `inventory` writes `inv.*`. Other modules (workorder, quality, procurement) call `InventoryPostingService`; QC "release/quarantine/reject" calls inventory status-move commands.
 - **Relation to SMS inventory:** conceptually similar (append-only movements, stocktake sessions) but **different records**: quantity+lot+bin vs serialized units. IN_TRANSIT_OUT class is how dispatched-but-unconfirmed goods stay in PMS custody (doc 03 §4.4).
 
+**Phase 2b decisions (implemented in `V6__inventory_core.sql`):**
+- The inventory module is the **only writer** of `inv.*` (`InventoryPostingService`); callers join their own transaction (`MANDATORY`), so a failed business operation rolls back ledger, balances, lots and serials together.
+- Balances are kept in the item's **base UoM**; ledger rows keep the entered quantity/UoM plus `qty_delta_base`. `stock_balance` uses nil-UUID `bin_key`/`lot_key` so one primary key covers "no bin"/"no lot".
+- Idempotency key `(source_doc_type, source_doc_id, source_line_id, movement_kind)`; duplicates return the original result. Corrections are reversing entries (`reverses_ledger_id`); a reversal cannot be reversed.
+- Ledger is append-only (trigger). Reconciliation = sum of ledger per stock key vs balance (`GET /stock/reconcile`).
+- Item tracking flags lock once an item has ledger entries (`ItemUsageChecker`). Lots are created on first receipt (shelf life derives expiry); serial removal sets `ADJUSTED_OUT` and a removed serial can be received again.
+- Adjustments: DRAFT → SUBMITTED → POSTED/REJECTED/CANCELLED; the approver can never be the submitter; approval posts all lines atomically.
+- **Pallets, putaway, transfers, counts and shipments move to slice 2c** (pallets serve those workflows). Row-level security is deferred (ADR-017).
+
 ## 7. Procurement (inbound materials) (`proc`)
 
 ```

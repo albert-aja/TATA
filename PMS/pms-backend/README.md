@@ -34,6 +34,10 @@ DB-backed tests use Testcontainers and need Docker running. The surefire config 
 
 `/api/v1/uoms`, `/uom-conversions`, `/item-categories`, `/items` (+ `/factories/{id}/items`, `/items/{id}/factories`). Items are global; activation per factory is scoped. Permissions `ITEM_VIEW` / `ITEM_MANAGE`; master writes need ORG scope. See `docs/architecture/04-pms-database-design.md` §4.
 
+## Inventory core (Phase 2b)
+
+`/api/v1/stock`, `/stock/ledger`, `/stock/reconcile`, `/lots`, `/serials`, `/adjustments` (+ `/{id}/submit|approve|reject|cancel`), `/warehouses/{id}/bins`. Permissions `INV_VIEW`, `INV_ADJUST`, `INV_ADJUST_APPROVE` are evaluated per warehouse scope. Other modules change stock only through `InventoryPostingService.post(...)` inside their own transaction. When you add an inventory endpoint, add it to `InventoryIsolationIT` (ADR-017).
+
 ## Document numbers
 
 `NumberingService.next(scopeId, scopeCode, docType, zone)` returns `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}`, e.g. `WO/F1/06/2026/0001`. The month and year are taken in the given time zone (the factory's `timezone`, not UTC). The month is part of the number; the running count is kept per (scope, doc type, year) and restarts each January (same as SMS). It runs inside the caller's transaction, so a rollback gives the number back.
