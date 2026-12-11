@@ -15,7 +15,7 @@
 
 ### Phase 0 — Decisions & contracts (≈1–2 weeks)
 - Approve docs 01–05; finalize ADRs 001–011.
-- Decided: one Supabase project for now (ADR-002/012); serial + lot + pallet tracking (ADR-013); typed transfers with configurable valuation and optional settlement (ADR-014).
+- Decided: one Supabase project for now (ADR-002/012); serial + lot + pallet tracking (ADR-013); multiple legal entities (ADR-015); physical transfers only, no valuation/tax/invoicing/postings in this phase (ADR-014).
 - Decide: legal-entity structure of the group (which factories/stores belong to which entity); monorepo layout; SSCC/GS1 company prefix source; label printer models; label formats.
 - Draft `contracts/` skeleton: event envelope schema, shipment event schemas (draft only).
 - Create the PMS repo folders with README/CI skeletons — **no features**.
@@ -24,7 +24,7 @@
 ### Phase 1 — PMS platform foundation (≈4–6 weeks)
 - `pms-backend` scaffold (Spring Boot 4.1/Java 21, Flyway, Testcontainers, springdoc), `pms-postgres` compose, CI.
 - Identity: multi-issuer JWT validation behind the `AuthenticatedIdentity` adapter (iss/aud/principal_type), `iam` tables keyed by `(issuer, subject)`, staff profile, invite/bind flow, role/permission seed; tests that a valid customer token is rejected.
-- Org: organization, legal entity, factory, warehouse, bin, workstation CRUD.
+- Org: organization, **legal entity** (1..n; Organization, Legal Entity and Operating Location kept distinct), factory (each belongs to exactly one legal entity), warehouse, bin, workstation CRUD; `LEGAL_ENTITY` scope type.
 - Scope guard (`ScopeContext`, `ScopedSpec`, `@scope.can`), ArchUnit rules, negative-test harness.
 - Audit log, error contract, numbering (Postgres sequences), outbox/inbox tables + dormant worker.
 - `pms-web` shell (fork SMS shell), login, admin: factories, staff, roles, scopes.
@@ -47,13 +47,13 @@
 
 ### Phase 4 — Quality & costing (≈6–8 weeks)
 - Inspection plans/checklists, incoming/in-process/final inspections, defects, photos, NCR/rework; QC drives lot status.
-- Costing: moving-average material cost, labor/machine/overhead rates, WO cost summary and variance.
+- Costing (operational production costing only — no accounting postings): moving-average material cost, labor/machine/overhead rates, WO cost summary and variance.
 - Mobile QC flows with photo attachments (object storage).
 - *Exit:* incoming materials quarantined until QC pass; WO cost reported.
 
 ### Phase 5 — Dispatch, reporting & pilot (≈6 weeks)
-- Finished-goods staging, pallet building, loading verification, dispatch documents, `shipment` documents to generic ship-to parties (customers/warehouses) — still no SMS. Shipments carry `transfer_type` and serial/lot/pallet references.
-- Transfer pricing (`tp`): rule model + strategies `NONE, STANDARD_COST, ACTUAL_COST, COST_PLUS_PERCENT, FIXED_PRICE_LIST, MANUAL`; valuation frozen at dispatch; settlement records (`NONE`/`INTERNAL_CHARGE`/`INTERCOMPANY_INVOICE`/`COMMERCIAL_INVOICE`) as references only; admin UI for rules. No invoicing or GL.
+- Finished-goods staging, pallet building, loading verification, dispatch documents, `shipment` documents to generic ship-to parties (customers/warehouses) — still no SMS. Shipments carry `transfer_type` (same-entity / intercompany / external sale, derived from legal entities), legal-entity refs, and serial/lot/pallet references. Intercompany adds a dispatch permission and a receiver entity acknowledgement; physical flow is identical for all types.
+- **Not in this phase (A5):** transfer pricing, valuation, settlement, tax, invoices, accounting postings. No price/value columns on shipments.
 - Reporting: inventory valuation, WIP, OEE-lite, yield/scrap, QC trends, on-time WO; exports.
 - Production planning (manual plan → WO), basic scheduling views.
 - Hardening: performance, backups, runbook, monitoring, pilot at one factory.
@@ -62,12 +62,12 @@
 ### Phase 6 — Optional SMS ⇄ PMS integration (≈6–8 weeks, can overlap Phase 5 hardening)
 - Finalize `contracts/` v1 (shipment dispatched/received/reconciled).
 - PMS: `integration` module (partner config, delivery worker, sync APIs, reconciliation job/UI).
-- SMS (separate PR series, additive only): `integration` package (outbox, inbox, partner config), `pms_product_link`, `pms_location_link`, `inbound_shipment` receipt flow, reconciliation UI; mobile receipt screen in worker app. Inventory changes: **source-trace columns** (`external_shipment_id`, `external_pallet_code`, `external_lot_no`, `external_serial_no`) on stock units/receipt lines; lot reference support; non-serial receipt path per variant tracking config; recording the received valuation as inbound cost basis; SMS legal-entity setting per store; SMS-side validation of the mismatch table in doc 03 §4.5.
+- SMS (separate PR series, additive only): `integration` package (outbox, inbox, partner config), `pms_product_link`, `pms_location_link`, `inbound_shipment` receipt flow, reconciliation UI; mobile receipt screen in worker app. Inventory changes (decision A3): **source-trace columns** on `stock_unit` (`external_shipment_id`, `external_shipment_line_id`, `external_pallet_code`, `external_lot_no`, `external_serial_no`); receipt expands each received quantity into **individual stock units** that keep the source lot (20 units of `LOT-202612-001` → 20 units); idempotent unit creation key; `legal_entity` table and `store.legal_entity_id`. **No bulk lot-quantity inventory in SMS.** Schema in doc 03 §4.8.
 - Contract tests on both sides, chaos tests (duplicate, delayed, out-of-order, dead-letter, partner down).
 - *Exit:* factory dispatch → store receipt → reconciliation, with idempotency and full audit; both systems still function if the other is disabled.
 
 ### Phase 7+ — Advanced (backlog, no commitment)
-Settlement integration with accounting/ERP (intercompany invoices, internal charges, tax) via the settlement events, `PERCENT_OF_RETAIL_PRICE` and arm's-length benchmark pricing strategies, MRP and demand-driven planning (incl. `sms.sales_demand.published`), capacity planning and advanced scheduling, machine maintenance, labor planning, subcontracting, by-product/scrap costing, GL export, SMS production requests, optional directory service (ADR-003 revisit).
+**Future finance layer (not scheduled; separate scoping with finance):** transfer valuation and configurable transfer-pricing rules, settlement (internal charge / intercompany invoice), tax, invoices, accounting postings and ERP/GL integration, optional `valuation` block on dispatch events (design sketch: doc 04 §10b). Also: SMS bulk lot-quantity inventory (a separate, larger SMS enhancement), `PERCENT_OF_RETAIL_PRICE`-style pricing inputs, MRP and demand-driven planning (incl. `sms.sales_demand.published`), capacity planning and advanced scheduling, machine maintenance, labor planning, subcontracting, by-product/scrap costing, GL export, SMS production requests, optional directory service (ADR-003 revisit).
 
 ## 3. Cross-cutting tracks (parallel, small)
 
@@ -115,8 +115,8 @@ Splitting Fleet/E-commerce from `core-backend`; sharing a library with PMS day o
 | R5 | Offline mobile conflicts (stock changed while offline) | Rejected ops, operator frustration | Server-authoritative, explicit conflict UX, idempotent queue, short offline windows for stock-affecting ops |
 | R6 | Two admin consoles for staff | Admin overhead, orphan access | Clear offboarding checklist, Supabase-level disable, optional "staff changed" event, revisit directory (ADR-003) |
 | R7 | Shared Supabase pool for customers & staff (accepted) | Token misuse; shared outage/policy blast radius | Mandatory principal_type + local profile + tests; multi-issuer abstraction so separation is configuration later |
-| R13 | Transfer pricing misconfigured (wrong rule priority/markup) | Wrong inventory valuation in SMS | Rule versioning, approval flag, dry-run preview, frozen valuation per shipment, valuation-adjusted audit |
-| R14 | Legal-entity classification disagrees between PMS and SMS | Wrong transfer type/settlement | Entity refs on shipment, flagged in reconciliation, override requires permission + reason |
+| R13 | Intercompany transfers happen with no system support for valuation/settlement in this phase | Finance handles follow-up manually; inconsistent practice | Documented as out of scope (A5); shipment keeps entity refs + type so finance can report; future layer designed additively |
+| R14 | Legal-entity configuration disagrees between PMS and SMS | Wrong transfer type | Entity refs on shipment, `ENTITY_MISMATCH` in reconciliation, override requires permission + reason; shared entity codes governed by admin checklist |
 | R15 | Serial/lot data mismatch across systems (missing/duplicate serials) | Stuck receipts | Explicit mismatch table (doc 03 §4.5), quarantine states, audited override |
 | R8 | Scope creep toward "full ERP" | Delay | Phase gates; backlog for Phase 7+ |
 | R9 | Duplicate foundation code drifts between systems | Inconsistent behavior | Copy-then-extract rule (ADR-006); common error contract documented |
@@ -126,11 +126,10 @@ Splitting Fleet/E-commerce from `core-backend`; sharing a library with PMS day o
 
 ## 6. Open questions for the product owner
 
-*Resolved:* Supabase pool (one project for now), tracking (serial + lot + pallet, per SKU), transfer pricing (configurable, invoice optional). See doc 06. *Open:*
-1. Legal entities: how many, and which stores/factories belong to which?
-2. Initial transfer-pricing rules per entity pair and intercompany tax treatment (finance).
-3. Do SMS products ever need bulk/non-serial lot inventory, or only discrete units? (assumption A3)
-4. Label standard: GS1 (SSCC/GS1-128) acceptable? Printer models?
-5. Which factory is the pilot, and what are the first 3 materials/products?
-6. Languages for PMS (SMS has i18n) and currencies/tax needs.
-7. Preferred cloud/object storage for photos and documents (Supabase Storage as in SMS?).
+*Resolved:* Supabase pool (one project for now), tracking (serial + lot + pallet, per SKU), legal-entity structure (multiple supported; each location in exactly one), SMS inventory behavior (discrete units with source lot), financial scope (no tax/invoice/accounting now). See doc 06. *Open:*
+1. Legal entities in the initial deployment (one, or more?) and how entity codes are kept consistent between PMS and SMS admin.
+2. Who performs finance follow-up of intercompany transfers in the meantime, and what report do they need from shipments (entity, type, items, quantities)?
+3. Label standard: GS1 (SSCC/GS1-128) acceptable? Printer models?
+4. Which factory is the pilot, and what are the first 3 materials/products?
+5. Languages for PMS (SMS has i18n) and currency needs (no tax in current phase).
+6. Preferred cloud/object storage for photos and documents (Supabase Storage as in SMS?).

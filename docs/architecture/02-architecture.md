@@ -67,7 +67,6 @@ com.pms
 ├─ execution       material issue/return, consumption, output, scrap, progress (mobile-facing)
 ├─ quality         plans, checklists, inspections, defects, NCR/rework
 ├─ costing         standard cost, actual cost, WO cost roll-up
-├─ transferpricing configurable pricing rules (strategy per method), shipment valuation, settlement records (no GL)
 ├─ reporting       read models, dashboards, exports
 └─ integration     (Phase 6) partner config, product link, shipment, delivery worker — optional, off by default
 ```
@@ -85,7 +84,7 @@ Per your guideline: one PMS deployable. Module seams (own tables, interface-only
 
 - **SMS DB** — unchanged; owned only by `core-backend`.
 - **PMS DB** — separate PostgreSQL instance in all environments (separate compose service, credentials and backup). Owned only by `pms-backend`.
-- **Within PMS**, one schema per module (`org`, `item`, `inv`, `bom`, `wo`, `qc`, `cost`, `tp`, `proc`, `integ`, `audit`, `iam`). Rule: FKs only within a schema, plus references to `org.*` and `item.*` reference data; across other modules use id columns validated by the owning service. This keeps modules extractable (doc 04).
+- **Within PMS**, one schema per module (`org`, `item`, `inv`, `bom`, `wo`, `qc`, `cost`, `proc`, `integ`, `audit`, `iam`). Rule: FKs only within a schema, plus references to `org.*` and `item.*` reference data; across other modules use id columns validated by the owning service. This keeps modules extractable (doc 04).
 - No cross-system FK, view, dblink, FDW or shared credentials. CI check greps PMS migrations for `sms_`/foreign-server references; infrastructure ensures PMS credentials cannot even connect to the SMS DB.
 - Redis: SMS keeps it. PMS MVP uses Postgres for numbering and idempotency; Redis optional later for cache only.
 
@@ -139,21 +138,41 @@ Provisioning: an admin in PMS creates a staff profile and **binds** it to a Supa
 
 ## 8. Organization and location hierarchy
 
-```
-Organization (1 company group; ORG_ID config)
- ├─ Legal Entity (1..n)  -- needed for same-entity vs intercompany transfers (ADR-014)
- ├─ Business Unit: RETAIL        → SMS stores        (SMS owns; each store belongs to a legal entity in SMS config)
- └─ Business Unit: MANUFACTURING → PMS factories     (PMS owns; each factory belongs to a legal entity in PMS)
-        Factory
-         ├─ Warehouse  (RM, WIP, FG, QUARANTINE, SCRAP, PACKAGING …)
-         │    └─ Bin/Location (rack-aisle-level-position)
-         └─ Workstation / Line
-```
+Three distinct concepts (ADR-015) — never collapsed into one another:
 
-- PMS stores `organization` as a single row and `factory.organization_id` for forward-compat; no tenant filter machinery (single group).
-- A **location scope** in PMS = `FACTORY` or `WAREHOUSE`. A scope of `ORG` means "all factories" (HQ).
-- SMS keeps its `store` untouched. A factory and a store are linked only by an optional **location link** in the integration layer (a store may be the destination of shipments from factory X).
-- A shared item master does **not** imply shared stock: stock balance is always keyed by (warehouse/bin, item, lot, status), and visible only to staff with a scope covering that warehouse.
+| Concept | Meaning | Owned by |
+|---|---|---|
+| **Organization** | The company group. Top of the hierarchy; owns configuration and cross-entity reporting. Not a legal/accounting party. | Config value `ORG_ID` in both systems (single group; no tenant machinery) |
+| **Legal Entity** | A contracting/owning party that holds title to goods and (in a future phase) is the unit of accounting. An organization has **1..n**. | Master data kept by each system (PMS `org.legal_entity`, SMS `legal_entity`), linked only by shared codes/refs |
+| **Operating Location** | Where work physically happens: Store (SMS), Factory → Warehouse → Bin and Workstation (PMS). | SMS (stores), PMS (factories …) |
+
+```
+Organization (1 company group)
+ ├─ Legal Entity A ──┬─ Factory F1 (PMS) ─ Warehouse ─ Bin ; Workstation
+ │                   ├─ Factory F2 (PMS)
+ │                   └─ Store S1   (SMS)
+ └─ Legal Entity B ──┬─ Store S2, S3 (SMS)
+                     └─ Factory F3 (PMS)
+```
+Rules: every factory and every store belongs to **exactly one** legal entity; one legal entity may own many factories and stores; an entity is not required to own both kinds. Business Unit (RETAIL / MANUFACTURING) is a reporting grouping of locations, not a fourth structural level. The initial deployment may configure a **single** legal entity (all locations point at it); no code, table or contract may assume that there is only one.
+
+- PMS stores `organization` as a single row, `org.legal_entity` rows, and `factory.legal_entity_id` (NOT NULL). SMS gets a matching `legal_entity` table and `store.legal_entity_id` only in the integration phase (additive migration, backfilled with one default entity).
+- **Scopes:** a PMS location scope is `FACTORY` or `WAREHOUSE`; `LEGAL_ENTITY` means all factories of that entity; `ORG` means all factories (HQ). Cross-entity access requires an explicit grant.
+- SMS keeps its `store` untouched in current phases. A factory and a store are linked only by an optional **location link** in the integration layer.
+- A shared item master does **not** imply shared stock: stock balance is always keyed by (warehouse/bin, item, lot, status), visible only to staff whose scope covers that warehouse.
+
+### 8.1 Internal versus intercompany transfers
+
+The legal-entity relationship of sender and receiver classifies every shipment (`transfer_type`); the *physical* process is identical, what differs is governance and, in a future phase, finance:
+
+| | Same legal entity | Different legal entities (intercompany) | Outside the organization |
+|---|---|---|---|
+| Type | `INTERNAL_SAME_ENTITY` | `INTERCOMPANY` | `EXTERNAL_SALE` |
+| Title to goods | unchanged | passes from sender's entity to receiver's entity at goods receipt | passes per commercial terms (outside platform) |
+| **Current phase** | standard shipment/receipt | + dedicated dispatch permission, receiver acknowledges entity, labelled/reportable as intercompany | standard dispatch to a ship-to party |
+| **Future phase** | optional valuation for management reporting; no invoice required | valuation per configurable pricing rule; settlement (internal charge or intercompany invoice); tax | invoice/tax via accounting integration |
+
+Details and the exact boundary of what is built now: [03 §4.7](03-integration-contracts.md).
 
 ## 9. Role and permission model (PMS)
 
@@ -161,7 +180,7 @@ Three layers, all evaluated server-side:
 
 1. **Permission** — `RESOURCE_ACTION` codes, e.g. `WO_CREATE`, `WO_RELEASE`, `INV_ADJUST`, `BOM_APPROVE`, `QC_INSPECT`, `SHIPMENT_DISPATCH`.
 2. **Role** — named bundle of permissions (Factory Manager, Warehouse Operator, QC Inspector, Production Planner, Cost Accountant, HQ Viewer…). Roles are data, editable per deployment.
-3. **Scope grant** — `(staff_profile, role, scope_type, scope_id, valid_from/to, granted_by)` where `scope_type ∈ {ORG, FACTORY, WAREHOUSE}`. A staff member can hold several grants (e.g. Operator @ Factory A, Viewer @ Factory B = explicit cross-location access).
+3. **Scope grant** — `(staff_profile, role, scope_type, scope_id, valid_from/to, granted_by)` where `scope_type ∈ {ORG, LEGAL_ENTITY, FACTORY, WAREHOUSE}`. A staff member can hold several grants (e.g. Operator @ Factory A, Viewer @ Factory B = explicit cross-location access).
 
 Enforcement design:
 - `ScopeContext` built per request from grants: `Set<permission → Set<scopeId>>`.
@@ -227,4 +246,5 @@ Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, at
 | 011 | Scope enforced in data layer (+ optional RLS) | Controller-level checks only | Developer discipline/tests vs real isolation. |
 | 012 | Identity provider abstraction: multi-issuer config, `AuthenticatedIdentity` adapter, profile key `(issuer, subject)` | Hard-wire Supabase everywhere | Small up-front indirection vs painless future split or IdP change. |
 | 013 | Tracking is configurable per item/SKU on three independent axes: serial, lot/batch, and pallet (logistics, not an item property); PMS→SMS preserves all references and SMS creates its own records with source-trace fields | One tracking mode per item; SMS adopting PMS records; ignoring pallets | More tables and mismatch rules vs full traceability and configurability. |
-| 014 | Transfer = three separate layers: physical shipment, valuation (configurable pricing rules), settlement (optional, typed). Transfer types: same-entity, intercompany, external sale. Legal entity is a first-class org concept | One "transfer price" field; mandatory internal invoice; hard-coded pricing | Extra concepts and a rule engine vs flexibility for accounting/tax scenarios without touching stock logic. |
+| 014 | Transfers separate three layers: physical movement, valuation, financial settlement. **Current phase builds only the physical layer** plus operational classification (`transfer_type`, legal-entity refs). Valuation/pricing rules/settlement/tax/invoices/postings are documented future work | Build a pricing engine and settlement now; one "transfer price" field | Deferring avoids a half-built accounting/tax subsystem; cost is that finance follow-up of intercompany transfers is manual until the future phase. Design keeps the future layer additive (references shipments by id; optional event fields). |
+| 015 | Organization, Legal Entity and Operating Location are distinct; every store/factory belongs to exactly one legal entity; 1..n entities supported from day one even if one is configured | Entity = organization; entity = location; single-entity assumption | Extra master and FK now vs no retrofit when a second entity appears. Not multi-tenancy: no data isolation by entity unless a scope grant says so. |

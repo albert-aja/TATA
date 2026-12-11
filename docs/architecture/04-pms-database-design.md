@@ -28,7 +28,7 @@
 | `wo` | workorder/execution/planning | plan, work orders, requirements, issues, outputs, scrap |
 | `qc` | quality | plans, inspections, defects, NCR |
 | `cost` | costing | rates, cost ledger, WO cost snapshots |
-| `tp` | transferpricing | pricing rules, shipment valuation, settlement records |
+| ~~`tp`~~ | *(future, not in current phase)* | transfer pricing rules, valuation, settlement — see Appendix §10b |
 | `integ` | platform (generic) / integration | outbox, inbox, partner, delivery log, product link mirror |
 | `audit` | platform | append-only audit log |
 
@@ -36,7 +36,7 @@
 
 ```
 org.organization(id, code, name, active)                       -- single row for this group
-org.legal_entity(id, organization_id→, code UNIQUE, name, tax_id, base_currency, active)   -- 1..n; drives transfer type
+org.legal_entity(id, organization_id→, code UNIQUE, name, registration_no NULL, active)   -- 1..n (one may be configured initially); classifies transfers; NOT an accounting object in the current phase
 org.factory(id, organization_id→, legal_entity_id→, code UNIQUE, name, address, timezone, active)
 org.warehouse(id, factory_id→, code, name, type[RAW|WIP|FG|QUARANTINE|SCRAP|PACKAGING|MIXED], active)
 org.bin(id, warehouse_id→, code, zone, aisle, rack, level, position, bin_type, capacity_note, active, UNIQUE(warehouse_id, code))
@@ -46,7 +46,7 @@ iam.staff_profile(id, identity_issuer, auth_subject, UNIQUE(identity_issuer, aut
 iam.permission(code PK, description)
 iam.role(id, code UNIQUE, name, system_role bool)
 iam.role_permission(role_id, permission_code)
-iam.staff_scope_grant(id, staff_profile_id→, role_id→, scope_type[ORG|FACTORY|WAREHOUSE], scope_id,
+iam.staff_scope_grant(id, staff_profile_id→, role_id→, scope_type[ORG|LEGAL_ENTITY|FACTORY|WAREHOUSE], scope_id,
                       valid_from, valid_to, granted_by, reason, revoked_at)
 ```
 `scope_id` is polymorphic (null for `ORG`); enforced by CHECK and validated by services (no FK to keep one table). Ownership: `org` owns location truth; `iam` owns who may access which location. Authorization checks use `iam` + the `factory_id` already on each scoped row.
@@ -170,11 +170,13 @@ cost.item_cost(id, item_id, factory_id, method[STANDARD|MOVING_AVG], cost_per_ba
 cost.cost_ledger(id, occurred_at, factory_id, item_id, lot_id, movement_ledger_id→inv(id only), qty, unit_cost, amount, cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD|SCRAP], wo_id)   -- append-only
 cost.wo_cost_summary(id, wo_id, material, labor, machine, overhead, scrap, total, per_unit, snapshot_at, status[ESTIMATED|ACTUAL|FINAL])
 ```
-Initial costing: **moving average** for materials, rate × actual time for labor/machine, overhead as % or per-hour; WO cost summary on completion; variance vs BOM standard. Costing consumes inventory events (ledger ids) — it does not write inventory. Exports to a future GL are an integration contract, not a table share.
+Initial costing: **moving average** for materials, rate × actual time for labor/machine, overhead as % or per-hour; WO cost summary on completion; variance vs BOM standard. Costing consumes inventory events (ledger ids) — it does not write inventory. Exports to a future GL are an integration contract, not a table share. This is **operational production costing** (what did this work order cost); it produces no journal entries, tax or invoices in the current phase (A5).
 
-## 10b. Transfer valuation & settlement (`tp`)
+## 10b. Appendix — FUTURE: transfer valuation & settlement (`tp`) — NOT part of the current phase
 
-Owned by `transferpricing`; reads cost via the `costing` service API, reads shipments by id, writes nothing in `inv`.
+> **Scope note (A5):** the current phase implements no tax, invoicing, accounting postings, intercompany settlement, or transfer-price data. No `tp` migration is created and shipment tables carry no price/value columns. This section is retained only to show that the future layer can be added **additively** (it references shipments by id and never alters `inv.*`). Treat as a sketch to be re-designed with finance when the capability is scheduled.
+
+Would be owned by a future `transferpricing` module; reads cost via the `costing` service API, reads shipments by id, writes nothing in `inv`.
 
 ```
 tp.pricing_rule(id, code, method_code, transfer_type NULL, from_legal_entity_id NULL, to_party_scope jsonb /*legal entity/party/store ref*/,
@@ -186,7 +188,7 @@ tp.valuation_line(id, valuation_id→, shipment_line_id (id only), item_id, qty,
 tp.settlement(id, shipment_id (id only), valuation_id→ NULL, type[NONE|INTERNAL_CHARGE|INTERCOMPANY_INVOICE|COMMERCIAL_INVOICE],
               status[PLANNED|REQUESTED|CONFIRMED|CANCELLED], amount, currency, external_doc_ref, requested_at, confirmed_at)
 ```
-`method_code` values resolve to `TransferPricingStrategy` beans (`NONE, STANDARD_COST, ACTUAL_COST, COST_PLUS_PERCENT, FIXED_PRICE_LIST, MANUAL`); adding a method = new strategy + params schema, no schema change. Valuation and settlement are **separate from the shipment and from stock**: dispatch posting never depends on them (a `NONE` valuation is valid), and settlement status never blocks goods receipt. No GL postings, invoices or tax are produced here; settlement carries references for a future accounting integration.
+`method_code` values would resolve to `TransferPricingStrategy` beans (e.g. `NONE, STANDARD_COST, ACTUAL_COST, COST_PLUS_PERCENT, FIXED_PRICE_LIST, MANUAL`); adding a method = new strategy + params schema, no schema change. Valuation and settlement are **separate from the shipment and from stock**: dispatch posting never depends on them (a `NONE` valuation is valid), and settlement status never blocks goods receipt. No GL postings, invoices or tax are produced here; settlement carries references for a future accounting integration.
 
 ## 11. Integration & audit (`integ`, `audit`)
 

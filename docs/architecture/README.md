@@ -9,7 +9,7 @@ Architecture set for introducing the Production Management System (PMS) next to 
 | [03-integration-contracts.md](03-integration-contracts.md) | Optional SMS⇄PMS integration: product linking, shipments, events, idempotency, reconciliation |
 | [04-pms-database-design.md](04-pms-database-design.md) | Phase 3 — PMS schema by domain, ownership, ledgers |
 | [05-roadmap-and-base-code-plan.md](05-roadmap-and-base-code-plan.md) | Phases 4–5 — roadmap, base-code changes, risks, open questions |
-| [06-decisions-assumptions-tradeoffs.md](06-decisions-assumptions-tradeoffs.md) | Product-owner decisions (auth, tracking, transfer pricing), remaining assumptions, trade-offs |
+| [06-decisions-assumptions-tradeoffs.md](06-decisions-assumptions-tradeoffs.md) | Product-owner decisions, current-phase vs future scope, remaining assumptions, trade-offs |
 
 ## Decisions in one page
 
@@ -17,10 +17,11 @@ Architecture set for introducing the Production Management System (PMS) next to 
 2. **Shared login, local ownership.** One Supabase Auth project (staff and customers) for now, identity-only JWT (`sub`, `iss`, `aud`, `principal_type`). Each system owns its profiles, roles, permissions and location scopes; identity in one grants nothing in the other. Multi-issuer config keeps a future identity split cheap.
 3. **Independent product catalogs.** Manufactured item (PMS) ≠ commercial variant (SMS). Many-to-many `product_link`, owned by the consuming side, with UoM ratio, scope and validity; unmapped goods are quarantined.
 4. **Independent inventories.** PMS: lot/pallet/bin quantity ledger. SMS: serialized units. Factory→store movement is a **shipment**: PMS dispatch moves stock to a PMS-owned in-transit class; SMS posts only on goods receipt; variances reconcile.
-4b. **Tracking:** serial, lot/batch and pallet are separate concepts, configurable per SKU; shipments preserve all references and SMS records source traceability. **Transfers** separate physical movement, valuation (configurable pricing rules) and optional settlement; same-entity, intercompany and external-sale types.
+4b. **Tracking:** serial, lot/batch and pallet are separate concepts, configurable per SKU; shipments preserve all references. SMS stays discrete-unit: a received lot becomes individual stock units that keep the source lot (no bulk lot inventory in SMS now).
+4c. **Org model:** Organization, Legal Entity (1..n) and Operating Location (store/factory) are distinct; every location belongs to exactly one entity. **Transfers** are classified same-entity / intercompany / external sale; **current phase is physical-only** — no tax, invoices, accounting postings, valuation or settlement (documented as future).
 5. **Integration is optional and asynchronous-first.** Outbox → HTTPS → inbox, idempotent, versioned, audited; sync REST for queries.
 6. **PMS standalone first.** Integration code lives in an isolated, removable module and is built in Phase 6; PMS Phases 1–5 need no SMS change.
-7. **Backend-enforced scope.** Organization → business unit → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
+7. **Backend-enforced scope.** Organization → legal entity → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
 8. **One PMS deployable** (modular monolith), no microservices, no broker, no shared library on day one.
 
 Nothing in this folder has been implemented in code yet.

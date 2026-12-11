@@ -101,43 +101,57 @@ An item may be serial-tracked, lot-tracked, both, or neither; configured per ite
 |---|---|---|
 | serial | serials | one `stock_unit` per serial (existing model), source-trace fields filled |
 | serial | no serials | line parked as `PENDING_SERIALS` (discrepancy `MISSING_SERIAL`); not stocked until supplied/overridden by authorized user (audited) |
-| lot (not serial) | lot | SMS-owned lot reference on the receipt/units; *Phase 6 SMS change* (see §9) |
-| neither | any | units/quantity created; PMS serial/lot/pallet still stored as trace references, not enforced |
+| lot (not serial) | lot | **one `stock_unit` per physical unit, each retaining the source lot** — e.g. 20 units from `LOT-202612-001` → 20 SMS units, `manufacturer_serial` empty, `external_lot_no = LOT-202612-001`. No lot-quantity record is created. |
+| neither | any | one `stock_unit` per physical unit; PMS serial/lot/pallet still stored as trace references, not enforced |
 | serial | serials that already exist in SMS | line rejected `DUPLICATE_SERIAL`; shipment shows discrepancy |
 
-Rules: serial/lot/pallet counts must reconcile with line quantity; a serial may appear in at most one open shipment; pallet references remain on the SMS receipt and units even if SMS does not manage pallets. Full forward/backward trace works by `external_*` fields: customer sale → SMS unit → shipment/pallet/lot → PMS production lot → raw material lots. **SMS currently models only discrete serialized `stock_unit`s**; adding source-trace columns, lot references and a non-serial/lot receipt path are SMS changes in Phase 6 (additive, feature-flagged).
+Rules: serial/lot/pallet counts must reconcile with line quantity; a serial may appear in at most one open shipment; pallet references remain on the SMS receipt and units even if SMS does not manage pallets. Full forward/backward trace works by `external_*` fields: customer sale → SMS unit → shipment/pallet/lot → PMS production lot → raw material lots. **SMS inventory behavior (decision A3, current scope):** SMS sells and manages **discrete stock units only**. A received quantity always expands to individual `stock_unit` records; lot, pallet and shipment are *references on those units*, never a separate quantity inventory. **Bulk lot-quantity inventory in SMS is out of scope** (a separate, larger SMS enhancement, see doc 06 future list). The additive SMS changes are in §4.8.
+
+### 4.8 SMS additive data model (Phase 6, all optional/feature-flagged, new migrations V47+)
+
+Verified against the repo: `stock_unit.manufacturer_serial` is `varchar(100) unique` and nullable (V10), so non-serial units can exist; Postgres allows many NULLs under a unique constraint. No existing column changes.
+
+```
+stock_unit   ADD source_system varchar(20) NULL,            -- 'PMS' when created by integration
+             ADD external_shipment_id uuid NULL, ADD external_shipment_line_id uuid NULL,
+             ADD external_pallet_code varchar(40) NULL, ADD external_lot_no varchar(60) NULL,
+             ADD external_serial_no varchar(100) NULL        -- original PMS serial, kept even if SMS serial differs
+             INDEX on (external_shipment_id), (external_lot_no), (external_pallet_code)
+
+inbound_shipment(id, external_shipment_id UNIQUE, external_shipment_no, partner_id, store_id→store, status[EXPECTED|RECEIVING|RECEIVED|PARTIAL|REJECTED|CANCELLED],
+                 transfer_type, from_legal_entity_ref, to_legal_entity_id→, received_by, received_at, correlation_id)
+inbound_shipment_line(id, inbound_shipment_id→, external_line_id UNIQUE, pms_item_code, gtin, lot_no, pallet_code, qty_expected, qty_received, qty_rejected,
+                      product_variant_id NULL→ (from product_link), status[MAPPED|PENDING_MAPPING|PENDING_SERIALS|RECEIVED|REJECTED])
+inbound_shipment_line_serial(line_id→, serial_no, stock_unit_id NULL→)
+pms_product_link / pms_location_link / integration_partner / outbox_event / inbox_event   -- as in §2, §3, §6
+legal_entity(id, code, name, active) ; store ADD legal_entity_id (NOT NULL after backfill with one default entity)
+```
+Receiving a line creates `qty_received` stock units in the **same transaction** as the receipt update and the `stock_movement` (type `RECEIVING`) entries, with an idempotency unique key `(external_shipment_line_id, unit_index)` so a duplicate event or retry can never create extra units. Units for serial-tracked variants use the PMS serials; others get no serial. Receiving 20 units of lot `LOT-202612-001` therefore yields 20 `stock_unit` rows with the same `external_lot_no`, `external_shipment_id` and `external_pallet_code`, queryable together for recalls or reconciliation.
 
 ### 4.6 Reconciliation
 Per shipment line: `dispatched_qty` vs `received_qty` + `rejected_qty` + `unmapped_qty`. Variance reasons: SHORT, OVER, DAMAGED, WRONG_ITEM, UNMAPPED, LATE. A shipment can close only when every line balances or each variance has an accepted resolution (PMS side) and an accepted receipt (SMS side). Periodic **reconciliation job** (PMS) compares open shipments > N days and emits `ShipmentReconciliationDue`; a sync query API lets either side ask "status of shipment X". Both sides keep an immutable audit trail with `shipment_id`, `pallet_code`, lot, user, device, timestamps → full traceability factory-lot → pallet → shipment → store receipt → (SMS serial unit → customer sale).
 
-### 4.7 Transfer types, valuation and settlement (ADR-014)
+### 4.7 Legal entities and transfer types (current phase) — valuation and settlement (future)
 
-Three layers, deliberately independent. Each can change without touching the others.
+**Three concepts stay distinct** (ADR-015): *Organization* (the company group), *Legal Entity* (the contracting/owning party; an organization has 1..n), and *Operating Location* (a store in SMS, a factory/warehouse in PMS). Every factory and store belongs to exactly one legal entity; one legal entity may own many. The initial deployment may configure a single legal entity; nothing in the contracts assumes that.
 
-| Layer | Question it answers | Owner/record | Required? |
-|---|---|---|---|
-| **Physical transfer** | What goods, which serial/lot/pallet, moved when and where? | `shipment` (sender) + SMS receipt | Always |
-| **Valuation** | At what value is this transfer recognized? | `tp.valuation` snapshot on the shipment, produced by a configurable rule | Optional per transfer type/rule (`NONE` allowed) |
-| **Settlement** | How is it settled financially? | `tp.settlement` record: `NONE`, `INTERNAL_CHARGE`, `INTERCOMPANY_INVOICE`, `COMMERCIAL_INVOICE` | Optional; no invoice is ever mandatory |
+**Current phase — operational classification only.** A shipment carries `from_legal_entity_ref`, `to_legal_entity_ref` and a `transfer_type` derived from them (overridable by a permissioned user with a reason):
 
-**Transfer types** (on the shipment, derived from legal entities but overridable by an authorized user with reason):
-
-| Type | Typical valuation | Typical settlement |
+| Type | Derivation | What differs operationally (current phase) |
 |---|---|---|
-| `INTERNAL_SAME_ENTITY` (factory and store in same legal entity) | optional: standard cost, actual cost, or cost-plus for management reporting | usually `NONE` |
-| `INTERCOMPANY` (different legal entities, same group) | required by policy in most cases (cost-plus / arm's-length rule) | `INTERCOMPANY_INVOICE` or `INTERNAL_CHARGE` per rule |
-| `EXTERNAL_SALE` (customer outside the group, incl. a store treated as an independent buyer) | price list / negotiated price | `COMMERCIAL_INVOICE` (external accounting reference) |
+| `INTERNAL_SAME_ENTITY` | sender and receiver in the same legal entity | Standard dispatch/receipt flow. |
+| `INTERCOMPANY` | different legal entities within the organization | Same physical flow, plus: dispatch needs the `SHIPMENT_DISPATCH_INTERCOMPANY` permission, the receiving side acknowledges the legal entity on receipt, documents are labelled intercompany, and reporting can separate these shipments. Ownership of the goods passes from the sender's entity to the receiver's entity **at goods receipt**; while in transit they stay on the sender's books-of-record (PMS `IN_TRANSIT_OUT`). |
+| `EXTERNAL_SALE` | receiver is a party outside the organization | Standard dispatch to a `ship_to_party`; no receiving system. |
 
-**Configurable pricing rules** — no method is hard-coded. A rule has: `method_code`, scope (transfer type, from legal entity/factory, to legal entity/store/party, item or category), `priority`, `valid_from/to`, `currency`, `params` (JSON, schema per method), `rounding`, `approval_required`. Resolution picks the highest-priority applicable rule, evaluates it through a `TransferPricingStrategy` registered for the `method_code`, and **freezes the result on the shipment lines** (`unit_value, currency, method_code, rule_id, rule_version, cost_basis, computed_at`). Later rule edits never alter a dispatched shipment; corrections are explicit `valuation_adjusted` entries (new version, reason, approver).
+The **physical flow (shipment, pallets, serials, lots, receipt, reconciliation) is identical for all three types** and is never blocked by finance-related concerns. If PMS and SMS classify a transfer differently (e.g. their entity configuration disagrees), reconciliation flags `ENTITY_MISMATCH` instead of silently choosing one.
 
-Initial strategies (Phase 5): `NONE`, `STANDARD_COST`, `ACTUAL_COST` (from `cost`), `COST_PLUS_PERCENT`, `FIXED_PRICE_LIST`, `MANUAL` (entered/approved per shipment). Designed-for later: `PERCENT_OF_RETAIL_PRICE` (needs SMS price input via contract), `ARMS_LENGTH_BENCHMARK`, tiered/volume rules.
+**Explicitly out of scope in the current phase (A5):** tax calculation or reporting, invoice generation, accounting journal entries/postings, intercompany accounting settlement, and any transfer-price or valuation data. Shipment lines carry **no price or value fields** now. Any financial follow-up of a transfer (including intercompany) is handled outside the platform until a future phase.
 
-Where each side stands:
-- PMS computes valuation (it holds cost data) and includes it in the dispatched event. PMS standalone uses the same mechanism for external customers (`EXTERNAL_SALE`) with `settlement=COMMERCIAL_INVOICE` holding only an external document reference; PMS does not issue invoices or post a ledger.
-- SMS records the received valuation as the **inbound cost basis** of its own inventory records (plus its own landed costs) but is not bound to accept it blindly: a price/valuation disagreement raises a `PRICE` variance in reconciliation, handled outside stock.
-- Settlement documents are a separate lifecycle (`PLANNED → REQUESTED → CONFIRMED | CANCELLED`) and are emitted as optional events for a future accounting module (backlog H.*) or ERP; **physical receipt never waits for settlement**.
-
-Same-entity transfers need no internal invoice: the system keeps the valuation record for management reporting and, where configured, an `INTERNAL_CHARGE` for cost-center reporting. Legal entity ids are carried on the shipment (`from_legal_entity_ref`, `to_legal_entity_ref`) so each side can classify the transfer under its own configuration; if they disagree on classification, it is flagged in reconciliation rather than silently picking one.
+**Future capability (documented, not built): valuation and settlement.** Direction already agreed: keep *physical transfer*, *valuation* and *financial settlement* as three separate layers, with configurable (never hard-coded) transfer-pricing rules and optional settlement (no invoice mandatory for same-entity transfers). The sketch lives in [04 §10b](04-pms-database-design.md) as a **future appendix**. Why adding it later is cheap and non-breaking:
+- valuation/settlement would reference shipments **by id** in new tables, so no inventory or shipment table needs to change;
+- the event envelope and `pms.shipment.dispatched` v1 allow an optional `valuation` block to be added later as an additive change (consumers ignore unknown fields);
+- legal-entity refs and `transfer_type` already exist on every shipment;
+- SMS would record received valuation as cost basis in a separate step, not by changing the receipt flow.
 
 ## 5. Event catalog (v1)
 
@@ -159,9 +173,9 @@ Envelope (all events):
 
 | Event | Producer → Consumer | Payload essentials | Consumer effect |
 |---|---|---|---|
-| `pms.shipment.dispatched` v1 | PMS → SMS | shipment, destination ref, `transfer_type`, legal entity refs, pallets[ lines[ item, gtin, lot{no, mfg, exp}, qty, uom, serials[] ] ], optional `valuation{currency, method_code, rule_ref, lines[unit_value]}`, carrier/vehicle free-text | SMS creates EXPECTED inbound receipt (no stock) |
-| `pms.shipment.valuation_adjusted` v1 | PMS → SMS | shipment_id, new valuation version, reason | SMS updates cost basis of received units via adjustment (audited) |
-| `pms.settlement.requested` / `*.settlement.confirmed` v1 | either | shipment_id, settlement type, amount, currency, external doc ref | Optional; consumed by future accounting integration only |
+| `pms.shipment.dispatched` v1 | PMS → SMS | shipment, destination ref, `transfer_type`, legal entity refs, pallets[ lines[ item, gtin, lot{no, mfg, exp}, qty, uom, serials[] ] ], carrier/vehicle free-text. **No price/value fields in the current phase.** | SMS creates EXPECTED inbound receipt (no stock) |
+
+*Future (not in current phase, versions reserved):* optional `valuation` block on `dispatched` (additive), `pms.shipment.valuation_adjusted`, `*.settlement.requested/confirmed` — see §4.7 and doc 04 §10b.
 | `pms.shipment.cancelled` v1 | PMS → SMS | shipment_id, reason | Expected receipt cancelled if not started |
 | `sms.goods.received` v1 | SMS → PMS | shipment_id, per-line received/rejected/unmapped qty, receiver ref, received_at | PMS updates shipment, starts reconciliation |
 | `sms.goods.rejected` v1 | SMS → PMS | shipment_id, lines, reason | PMS flags variance |
@@ -194,7 +208,7 @@ Versioning: additive changes (new optional fields) keep `event_version`; breakin
 - Ledger idempotency unique constraint and `command_id` from day one (also needed for mobile offline).
 - Create outbox/inbox tables and the generic delivery worker disabled-by-default in the platform module (they are also useful for webhooks/ERP later).
 - Carry GTIN/lot/serial/SSCC fields on items/lots/serial units/pallets, with tracking configurable per item.
-- Model `legal_entity` and shipment `transfer_type` from the org phase, and keep valuation/settlement as separate records (they can stay `NONE`).
+- Model `legal_entity` (distinct from organization and from factory/warehouse) and shipment `transfer_type` + legal-entity refs from the org phase. Do **not** add price, valuation, tax or invoice columns now.
 - Keep `external_party` (ship-to) free of SMS-specific assumptions.
 
 ## 8. What PMS must **not** do
@@ -203,7 +217,7 @@ No SMS client, no SMS DTOs, no SMS DB credentials, no feature flag that assumes 
 
 ## 9. Open items to settle before Phase 6
 
-1. *Resolved by product owner:* serial and lot/batch both supported, configurable per SKU; pallets separate (§4.5). *Remaining:* exact SMS shape for lot-tracked non-serial goods (see assumptions A3 in doc 06).
+1. *Resolved by product owner:* serial and lot/batch both supported, configurable per SKU; pallets separate (§4.5); SMS expands lots to individual stock units with source lot reference, no bulk lot inventory (§4.5, §4.8).
 2. Transport auth choice (OAuth client credentials vs HMAC).
-3. *Resolved by product owner:* transfer pricing supported, no mandatory internal invoice; valuation/settlement are separate from physical transfer (§4.7). *Remaining:* initial rule set per legal entity pair, and tax treatment of intercompany transfers (finance input).
+3. *Resolved by product owner:* no tax, invoice, accounting posting or intercompany settlement in the current phase; valuation/transfer pricing is a documented future capability (§4.7).
 4. Who may create product links (SMS merchandising vs PMS planner) — recommended: consumer side approves.

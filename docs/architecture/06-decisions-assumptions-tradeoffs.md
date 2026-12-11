@@ -1,50 +1,64 @@
-# 06 — Product-Owner Decisions, Remaining Assumptions and Trade-offs
+# 06 — Product-Owner Decisions, Assumptions, Trade-offs and Phase Scope
 
-> Status: Draft · Date: 2026-12-11 · Records decisions made after the first review of docs 01–05, and where they changed those documents.
+> Status: Draft · Date: 2026-12-11 · Records decisions made after the first review of docs 01–05, where they changed those documents, and a clear line between **current-phase requirements** and **future capabilities**.
 
 ## 1. Decisions taken
 
 | # | Decision | Applied in |
 |---|---|---|
-| D1 | **One Supabase Auth project** initially, shared by staff and customers. Authentication ≠ authorization. SMS, PMS and E-commerce keep their own business profiles. Each management system manages its own staff roles, permissions and location assignments. Architecture stays flexible for separate identity infrastructure later. | 02 §6, ADR-002, ADR-012; 04 `iam.staff_profile`; 05 Phase 1, security track, R7 |
-| D2 | **Serial and lot/batch tracking both supported; pallet/container tracking is a separate logistics concept.** Tracking is configurable per product/SKU. PMS→SMS preserves serial, lot and pallet references; SMS creates its own inventory records with source traceability. | 02 ADR-013; 03 §4.5; 04 items/serial/pallet tables; 05 Phases 2, 3, 6 |
-| D3 | **Factory→store transfers separate physical transfer, valuation and settlement.** Transfer pricing supported, internal invoice never mandatory. Transfer types: same-legal-entity, intercompany, external commercial sale. Pricing rules are configurable, no hard-coded method. | 02 ADR-014; 03 §4.7, events; 04 `org.legal_entity`, `tp` schema; 05 Phases 5, 6, 7 |
+| D1 | **One Supabase Auth project** initially for staff and customers. Authentication ≠ authorization. SMS, PMS and E-commerce keep their own business profiles; each management system manages its own roles, permissions and location assignments. Stay flexible for separate identity infrastructure later. | 02 §6, ADR-002, ADR-012 |
+| D2 | **Serial and lot/batch tracking both supported; pallet/container tracking is a separate logistics concept**; configurable per SKU. PMS→SMS preserves serial, lot, pallet and shipment references; SMS creates its own records with source traceability. | ADR-013; 03 §4.5; 04 |
+| D3 *(revised)* | Transfers have three layers (physical / valuation / settlement). **Only the physical layer plus operational classification is built now.** Transfer pricing, valuation and settlement are documented future considerations; the earlier "configurable pricing rules" design is kept only as a future appendix (04 §10b). | ADR-014; 03 §4.7 |
+| D4 (A1) | **Multiple legal entities.** Organization, Legal Entity and Operating Location (store/factory) are distinct. Each factory and store belongs to exactly one legal entity; one entity may own many. Initial deployment may use one entity; no design may assume that. | ADR-015; 02 §8, §8.1; 04 `org`; 03 §4.7 |
+| D5 (A3) | **SMS manages discrete stock units only.** Lot-tracked goods from PMS become individual SMS stock units, each retaining its source lot (20 units of `LOT-202612-001` → 20 units). **No bulk lot-quantity inventory in SMS now.** Shipment, pallet, lot and serial references are preserved. | 03 §4.5, §4.8; 05 Phase 6 |
+| D6 (A5) | **No tax calculation/reporting, invoice generation, accounting journals/postings, or intercompany accounting settlement** in the current phase. Physical inventory movements and operational transfer documents are in scope. No partial accounting or tax subsystem. | 03 §4.7; 04 §10, §10b; 05 |
 
-## 2. What these decisions changed
+## 2. Current phase vs future capability
 
-- **Identity:** the earlier recommendation to split customer and staff pools now is withdrawn. The checks that made the shared pool safe (`principal_type`, mandatory local profile, audience/issuer validation, negative tests with customer tokens) become **mandatory design requirements**. Local profile key becomes `(issuer, subject)` and issuer configuration becomes a list, so a second pool or IdP is configuration, not a rewrite.
-- **Tracking model:** a single `tracking_mode` was replaced by two independent flags plus policies. Pallets are not an item property at all: they have their own tables and movement history, and a pallet can hold several lots; serials reference the pallet they currently sit on.
-- **Org model:** `legal_entity` was added (a factory and a store may belong to different entities within the same group). This is **not** multi-tenancy: it exists so a transfer can be classified, not to isolate data.
-- **New PMS module/schema:** `transferpricing` / `tp`. Dispatch never depends on it (`NONE` is valid).
-- **SMS Phase 6 scope** grew: source-trace fields, lot reference, non-serial receipt path, inbound cost basis, per-store legal entity.
+| Topic | **Current phase (in scope)** | **Future (documented, not built)** |
+|---|---|---|
+| Identity | One Supabase project; identity-only JWT; local profiles/roles/scopes per system; multi-issuer abstraction; customer-token rejection tests | Separate staff pool or other IdP; optional directory service |
+| Org structure | Organization config, 1..n legal entities, factories/stores each in one entity, `LEGAL_ENTITY` scope | Entity-level reporting packs; consolidation |
+| Tracking | Per-item serial/lot flags, pallets as logistics entity, full trace across PMS→SMS | Advanced serial formats/policies |
+| SMS inventory | Discrete `stock_unit`s with source-trace fields; lot as a reference on each unit | Bulk lot-quantity inventory (separate, larger SMS enhancement) |
+| Transfers | Shipment, pallets, serials, lots, dispatch/receipt, reconciliation; `transfer_type` (same-entity / intercompany / external) derived from entities; intercompany dispatch permission + receiver entity acknowledgement; ownership change at receipt | Valuation, configurable transfer-pricing rules, settlement (internal charge / intercompany / commercial invoice) |
+| Finance | Operational production costing in PMS (WO cost summary, no postings) | Tax, invoices, journal entries, accounting/ERP integration, intercompany settlement |
+| Integration | Shipment events, product/location links, outbox/inbox, idempotency (Phase 6, optional) | Optional `valuation` block on events, settlement events, sales-demand, production requests |
 
-## 3. Remaining assumptions (please confirm or correct)
+Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, it is future.
+
+## 3. What the clarifications changed
+
+- **Removed from current scope:** `tp` schema, `transferpricing` module, pricing strategies, valuation/settlement events, price columns on shipments, and "SMS records received valuation as cost basis". The design is retained as a labelled appendix; adding it later is additive because it references shipments by id.
+- **Added/clarified:** the three-concept org model and `LEGAL_ENTITY` scope; internal-vs-intercompany behavior (02 §8.1, 03 §4.7); SMS additive schema with unit-per-lot receipt (03 §4.8); `ENTITY_MISMATCH` reconciliation flag.
+- **Verified in repo:** `stock_unit.manufacturer_serial` is nullable-unique (V10), so non-serial units are representable without changing existing columns.
+
+## 4. Remaining assumptions
 
 | # | Assumption | If wrong |
 |---|---|---|
-| A1 | The group has 1..n legal entities; each factory and store belongs to exactly one. | Entity-per-warehouse or shared stores would need a finer model. |
-| A2 | Transfer classification is derived from the two entities, with a permissioned override. | If business wants per-shipment free choice, drop derivation. |
-| A3 | SMS sells **discrete units** (appliances, furniture). Lot-tracked non-serial goods can be received as individual units carrying a lot reference. A separate quantity-based SMS lot inventory is **not** built now. | If SMS must hold bulk lot quantities (e.g. loose goods), SMS needs a quantity inventory model — a much larger SMS change. |
-| A4 | Valuation is computed by the **sender (PMS)** and received by SMS as inbound cost basis; SMS may dispute via reconciliation but does not recompute. | If SMS must own valuation, add a pricing contract call before dispatch. |
-| A5 | No tax calculation, invoicing or GL posting in PMS or in this phase; settlement records carry references only. | Pulls accounting (backlog H.*) forward. |
-| A6 | A serial number is unique per item (per PMS) and must be globally unique in SMS; duplicates are rejected. | If vendors reuse serials per lot, uniqueness key must include lot. |
-| A7 | Pallets are optional; a shipment line may exist without a pallet. | Pallet-mandatory dispatch would change mobile flows. |
-| A8 | One shared Supabase project is acceptable for security/compliance; staff and customers differ only by `principal_type` claim set at account creation (not user-editable). | Compliance may force separation sooner; ADR-012 keeps cost low. |
-| A9 | Product-link approval sits with the consumer side (SMS). | Governance may prefer PMS or joint approval. |
-| A10 | Single currency per legal entity; cross-currency transfers are an extension. | Multi-currency affects `tp` and settlement. |
+| A1' | Entity codes are administered consistently in PMS and SMS (each keeps its own `legal_entity` rows; they match by code). | Mismatches surface as `ENTITY_MISMATCH`; a shared directory would reduce admin effort (ADR-003 revisit). |
+| A2 | Transfer type is derived from the two entities, with a permissioned override. | If free choice per shipment is wanted, drop derivation. |
+| A3' | SMS units are discrete; very large received quantities (hundreds of units per line) are acceptable as individual rows. | Performance tuning (batching) or a bulk lot model later. |
+| A4' | Intercompany finance follow-up is done outside the platform until the future finance phase; shipments provide the data (entity, type, items, quantities, dates). | An interim report/export may be needed — small, non-accounting. |
+| A6 | Serial numbers are unique per item in PMS and globally unique in SMS; duplicates are rejected. | If vendors reuse serials per lot, include lot in the key. |
+| A7 | Pallets are optional on shipments. | Pallet-mandatory dispatch changes mobile flows. |
+| A8 | One shared Supabase project is acceptable; `principal_type` is set server-side, not user-editable. | Compliance may force separation; ADR-012 keeps the cost low. |
+| A9 | Product-link approval sits with SMS (consumer). | Governance may prefer joint approval. |
+| A10 | Single currency per legal entity where amounts exist (only costing today). | Multi-currency affects future finance layer. |
 
-## 4. Trade-offs, stated plainly
+## 5. Trade-offs, stated plainly
 
-1. **Shared auth pool vs separation.** Cheaper and simpler now; larger blast radius and a token-misuse class of bug. Accepted, mitigated by mandatory checks and tests, reversible by configuration.
-2. **Tracking flexibility vs complexity.** Two flags + pallets + mismatch rules means more tables and edge cases (missing serials, duplicates, multi-lot pallets). Chosen because per-SKU configurability was required; mitigated with an explicit mismatch table and quarantine states instead of silent fixes.
-3. **SMS "creates its own records" vs convenience.** Requires source-trace fields and mapping logic in SMS, and means data exists in two places. It keeps inventories independently owned and auditable; reconciliation is the price.
-4. **Three-layer transfer vs a single price field.** More concepts to learn and configure, but physical movement is never blocked by finance rules and each accounting scenario (same-entity, intercompany, external) fits without code changes.
-5. **Rule engine vs hard-coded cost-plus.** A strategy registry and versioned rules cost more up front than one formula; it avoids rework when finance changes policy. Mitigation: ship six simple strategies only.
-6. **Sender-owned valuation vs receiver-owned.** Simple and deterministic (sender has cost data) but receivers must be able to challenge it, hence the `PRICE` variance and `valuation_adjusted` event.
-7. **Legal entity in the model vs deferring it.** Adds a master and a field on shipments now, to avoid retrofitting classification and settlement later. It is not multi-tenancy.
+1. **Shared auth pool vs separation.** Simpler now; larger blast radius and a token-misuse bug class. Mitigated by mandatory checks/tests; reversible by configuration.
+2. **Tracking flexibility vs complexity.** More tables and edge cases (missing/duplicate serials, multi-lot pallets). Mismatch table + quarantine states instead of silent fixes.
+3. **SMS creating its own records vs convenience.** Data exists in two places; source-trace fields and reconciliation are the price of independent ownership.
+4. **Unit-per-lot in SMS vs bulk lots.** Consistent with SMS's discrete-unit model and avoids a large SMS redesign now; costs many rows for big shipments and no quantity-level lot view in SMS. Lot queries still work via `external_lot_no`.
+5. **Legal entity now vs later.** One extra master and FK now, versus retrofitting every shipment, scope and report later. It is not multi-tenancy.
+6. **Deferring valuation/settlement vs building it now.** Avoids a half-built accounting/tax subsystem and keeps focus on physical flow; intercompany transfers carry no financial support until the future phase, so finance must follow up manually. The future layer is designed to be additive, so the deferral should not force rework of inventory or shipment tables.
+7. **Intercompany as an operational flag only.** It adds governance (permission, acknowledgement, reporting) without financial meaning; the risk is users expecting more from the flag than it does — mitigated by documentation and UI wording.
 
-## 5. Next steps
+## 6. Next steps
 
-1. Confirm assumptions A1–A10 (A3 and A5 matter most).
-2. Approve the full set; then Phase 0 (contracts skeleton, legal-entity structure, label standard) and Phase 1 scaffolding start.
-3. Run SMS hardening (Tier 1 in doc 05) independently if desired.
+1. Confirm remaining assumptions (A1', A4' matter most) and the initial legal-entity set.
+2. Approve the doc set; start Phase 0 (contracts skeleton, entity structure, label standard) and Phase 1 scaffolding.
+3. Optionally schedule SMS Tier-1 hardening (doc 05) independently.
