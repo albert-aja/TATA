@@ -2,11 +2,11 @@
 
 Standalone Production Management System backend (Spring Boot 4.1, Java 21, PostgreSQL 16). Own database, no dependency on SMS. Architecture: `../../docs/architecture/`.
 
-## Status — Phase 1, slice 1 (foundation)
+## Status — Phase 1 complete
 
-Done: project scaffold, error contract, schema `org`/`iam`/`audit` (+ seeded permissions and roles), identity-only JWT with multi-issuer config and a mandatory local staff profile, scope model (`ORG` / `LEGAL_ENTITY` / `FACTORY` / `WAREHOUSE`) enforced in queries, org and staff-admin APIs, append-only audit log, architecture tests (no `com.sms` dependency).
+Done: project scaffold, error contract, schemas `org`/`iam`/`audit`/`platform`/`integ`, identity-only JWT with multi-issuer config and a mandatory local staff profile, scope model (`ORG` / `LEGAL_ENTITY` / `FACTORY` / `WAREHOUSE`) enforced in queries, org and staff-admin APIs (`/me`, staff, grants, roles, deactivation), append-only audit log, document numbering, dormant outbox/inbox with a retrying dispatcher, CORS for `pms-web`, architecture tests (no `com.sms` dependency).
 
-Not yet: items, inventory, BOM, work orders, numbering, outbox/inbox, `pms-web`, `pms-mobile`, integration with SMS.
+Not yet: items, inventory, BOM, work orders, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
 
 ## Run locally
 
@@ -29,6 +29,14 @@ cd PMS/pms-backend
 ```
 
 DB-backed tests use Testcontainers and need Docker running. The surefire config sets `api.version=1.44` because Testcontainers 1.20.x otherwise cannot talk to Docker Engine 29+.
+
+## Document numbers
+
+`NumberingService.next(scopeId, scopeCode, docType)` returns `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}`, e.g. `WO/F1/06/2026/0001`. The month is part of the number; the running count is kept per (scope, doc type, year) and restarts each January (same as SMS). It runs inside the caller's transaction, so a rollback gives the number back.
+
+## Integration plumbing (dormant)
+
+`OutboxService.publish` stores events atomically with the business change; `InboxService.processOnce` makes consumers idempotent. `OutboxDispatcher` only exists when `pms.integration.enabled=true` and an `OutboxSender` bean is provided (none ships in Phase 1). Failed deliveries retry after 30 s, 2 min, 10 min, 1 h; the fifth failure marks the event `DEAD`.
 
 ## Conventions
 

@@ -217,7 +217,7 @@ Cross-cutting mobile decisions:
 | Supabase | shared project (staff) — ideally separate from customer project | |
 | contracts/ | repo folder (OpenAPI, JSON Schema) | validated in both CIs |
 
-Independent CI/CD pipelines per backend; migrations run only against their own DB. A customer can deploy SMS only, PMS only, or both; enabling integration is a configuration step (partner record + credentials), not a code change. Local dev: PMS has its **own** `PMS/docker-compose.yml` (`pms-postgres`, `pms-backend`, `pms-web`); `SMS/docker-compose.yml` is never edited for PMS.
+Local ports: `pms-postgres` 5433, `pms-backend` 8081, `pms-web` 5174 (SMS uses 5432 / 8080 / 5173). Independent CI/CD pipelines per backend; migrations run only against their own DB. A customer can deploy SMS only, PMS only, or both; enabling integration is a configuration step (partner record + credentials), not a code change. Local dev: PMS has its **own** `PMS/docker-compose.yml` (`pms-postgres`, `pms-backend`, `pms-web`); `SMS/docker-compose.yml` is never edited for PMS.
 
 Repository layout (monorepo; the repo root folder will be renamed to the company name — `<root>` below):
 ```
