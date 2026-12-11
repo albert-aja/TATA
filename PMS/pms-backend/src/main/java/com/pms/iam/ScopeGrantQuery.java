@@ -26,6 +26,21 @@ public class ScopeGrantQuery {
         this.jdbc = jdbc;
     }
 
+    /** Effective grants with their role code, for the "my access" view. */
+    public List<EffectiveGrant> effectiveGrantsOf(UUID staffProfileId) {
+        return jdbc.query("""
+                select r.code as role_code, g.scope_type, g.scope_id
+                  from iam.staff_scope_grant g join iam.role r on r.id = g.role_id
+                 where g.staff_profile_id = ? and g.revoked_at is null
+                   and (g.valid_from is null or g.valid_from <= now())
+                   and (g.valid_to is null or g.valid_to > now())
+                 order by g.created_at""",
+                (rs, i) -> new EffectiveGrant(rs.getString("role_code"), rs.getString("scope_type"), rs.getObject("scope_id", UUID.class)),
+                staffProfileId);
+    }
+
+    public record EffectiveGrant(String roleCode, String scopeType, UUID scopeId) { }
+
     public List<ScopeGrantView> activeGrantsFor(UUID staffProfileId) {
         return jdbc.query(SQL, (rs, i) -> new ScopeGrantView(
                 rs.getString("permission_code"), rs.getString("scope_type"), rs.getObject("scope_id", UUID.class)),

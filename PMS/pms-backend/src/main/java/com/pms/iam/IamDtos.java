@@ -19,5 +19,12 @@ record StaffResponse(UUID id, String issuer, String subject, String fullName, St
 record GrantRequest(@NotBlank String roleCode, @NotBlank String scopeType, UUID scopeId,
                     Instant validFrom, Instant validTo, @Size(max = 300) String reason) { }
 
-record GrantResponse(UUID id, UUID staffProfileId, String roleCode, String scopeType, UUID scopeId,
-                     Instant validFrom, Instant validTo) { }
+record GrantResponse(UUID id, UUID staffProfileId, String roleCode, String scopeType, UUID scopeId, String scopeName,
+                     Instant validFrom, Instant validTo, Instant revokedAt) { }
+
+record RoleResponse(UUID id, String code, String name, java.util.List<String> permissions) { }
+
+record MeGrant(String roleCode, String scopeType, UUID scopeId, String scopeName) { }
+
+record MeResponse(UUID staffProfileId, String fullName, String email, java.util.Set<String> permissions,
+                  java.util.List<MeGrant> grants) { }

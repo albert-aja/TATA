@@ -37,6 +37,20 @@ class OrgScopeCatalog implements ScopeCatalog, LocationDirectory {
     }
 
     @Override
+    public Optional<String> name(String scopeType, UUID scopeId) {
+        String table = switch (scopeType) {
+            case "LEGAL_ENTITY" -> "org.legal_entity";
+            case "FACTORY" -> "org.factory";
+            case "WAREHOUSE" -> "org.warehouse";
+            default -> null;
+        };
+        if (table == null || scopeId == null) {
+            return Optional.empty();
+        }
+        return jdbc.queryForList("select name from " + table + " where id = ?", String.class, scopeId).stream().findFirst();
+    }
+
+    @Override
     public boolean exists(String scopeType, UUID scopeId) {
         String table = switch (scopeType) {
             case "ORG" -> null;
