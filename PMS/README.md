@@ -1,8 +1,8 @@
 # PMS — Production Management System
 
-Standalone production management system (own backend, own database). **Not started yet** — see `docs/architecture/` for the approved architecture and roadmap.
+Standalone production management system (own backend, own database). **Phase 1 / slice 1 done in `pms-backend`** (identity, scope, org and staff APIs; see its README). Everything else is not started — see `docs/architecture/` for the approved architecture and roadmap.
 
-Planned layout (created when Phase 1 starts):
+Layout:
 
 ```
 PMS/

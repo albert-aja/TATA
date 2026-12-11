@@ -22,6 +22,7 @@
 - *Exit:* signed-off architecture, backlog of Phase 1 stories.
 
 ### Phase 1 — PMS platform foundation (≈4–6 weeks)
+> **Progress (2026-12-11):** slice 1 implemented in `PMS/pms-backend` — scaffold, identity (multi-issuer, principal-type, local profile), scope model and guard, org/legal-entity/factory/warehouse and staff/grant APIs, audit log, architecture tests; 75 tests passing. Remaining in Phase 1: numbering (Postgres sequences), outbox/inbox tables + dormant worker, `pms-web` shell.
 - `pms-backend` scaffold (Spring Boot 4.1/Java 21, Flyway, Testcontainers, springdoc), `pms-postgres` compose, CI.
 - Identity: multi-issuer JWT validation behind the `AuthenticatedIdentity` adapter (iss/aud/principal_type), `iam` tables keyed by `(issuer, subject)`, staff profile, invite/bind flow, role/permission seed; tests that a valid customer token is rejected.
 - Org: organization, **legal entity** (1..n; Organization, Legal Entity and Operating Location kept distinct), factory (each belongs to exactly one legal entity), warehouse, bin, workstation CRUD; `LEGAL_ENTITY` scope type.
