@@ -67,6 +67,7 @@ com.pms
 ├─ execution       material issue/return, consumption, output, scrap, progress (mobile-facing)
 ├─ quality         plans, checklists, inspections, defects, NCR/rework
 ├─ costing         standard cost, actual cost, WO cost roll-up
+├─ transferpricing configurable pricing rules (strategy per method), shipment valuation, settlement records (no GL)
 ├─ reporting       read models, dashboards, exports
 └─ integration     (Phase 6) partner config, product link, shipment, delivery worker — optional, off by default
 ```
@@ -84,7 +85,7 @@ Per your guideline: one PMS deployable. Module seams (own tables, interface-only
 
 - **SMS DB** — unchanged; owned only by `core-backend`.
 - **PMS DB** — separate PostgreSQL instance in all environments (separate compose service, credentials and backup). Owned only by `pms-backend`.
-- **Within PMS**, one schema per module (`org`, `item`, `inv`, `bom`, `wo`, `qc`, `cost`, `proc`, `integ`, `audit`, `iam`). Rule: FKs only within a schema, plus references to `org.*` and `item.*` reference data; across other modules use id columns validated by the owning service. This keeps modules extractable (doc 04).
+- **Within PMS**, one schema per module (`org`, `item`, `inv`, `bom`, `wo`, `qc`, `cost`, `tp`, `proc`, `integ`, `audit`, `iam`). Rule: FKs only within a schema, plus references to `org.*` and `item.*` reference data; across other modules use id columns validated by the owning service. This keeps modules extractable (doc 04).
 - No cross-system FK, view, dblink, FDW or shared credentials. CI check greps PMS migrations for `sms_`/foreign-server references; infrastructure ensures PMS credentials cannot even connect to the SMS DB.
 - Redis: SMS keeps it. PMS MVP uses Postgres for numbering and idempotency; Redis optional later for cache only.
 
@@ -120,7 +121,14 @@ Properties required by the product owner and how they hold:
 
 Provisioning: an admin in PMS creates a staff profile and **binds** it to a Supabase user via an explicit invite (Supabase admin API returns `auth_user_id`) — not by auto-matching email on first login (account-takeover risk). Deactivating a profile in either system blocks only that system; Supabase-level disable blocks both.
 
-Recommendation (separate task, not blocking): move customers to a **separate Supabase project/user pool** from staff, which removes the "customer token reaches staff API" class of risk at the root. Until then the `principal_type` + local-profile checks provide defense in depth.
+**Decision (product owner): one Supabase Auth project initially**, shared by staff and customers. Authentication identity does not imply authorization; SMS, PMS and E-commerce each keep their own business profile (employee/staff profile, customer profile). The `principal_type` + local-profile checks are therefore **mandatory**, not optional hardening.
+
+**Keeping separate identity infrastructure possible later (ADR-012):**
+- Each backend reads its trusted identity configuration from properties as a *list* of issuers (`issuer`, `jwks_uri`, `audience`, allowed `principal_type`s), not a hard-coded single Supabase URL. Adding a second issuer (e.g. a staff-only pool, or another IdP such as Entra ID/Keycloak) is then configuration.
+- Business code never reads Supabase-specific claims; it uses an `AuthenticatedIdentity(subject, issuer, principalType, email)` produced by one adapter class per backend. The local profile key is `(issuer, subject)`; today `issuer` is constant, so `auth_user_id` remains the practical key, but the column pair avoids a migration later.
+- No system stores or depends on Supabase-only features for authorization (no RLS on Supabase tables, no custom claims for roles).
+- Moving customers out later = new issuer for the storefront chain only; staff tokens and PMS are untouched.
+- The residual risk of a shared pool (a customer token being presented to a staff API) is handled by the three checks above plus tests that present a valid customer token to PMS and SMS staff endpoints and expect 401/403.
 
 ## 7. Integration architecture (summary; details in doc 03)
 
@@ -133,8 +141,9 @@ Recommendation (separate task, not blocking): move customers to a **separate Sup
 
 ```
 Organization (1 company group; ORG_ID config)
- ├─ Business Unit: RETAIL        → SMS stores        (SMS owns)
- └─ Business Unit: MANUFACTURING → PMS factories     (PMS owns)
+ ├─ Legal Entity (1..n)  -- needed for same-entity vs intercompany transfers (ADR-014)
+ ├─ Business Unit: RETAIL        → SMS stores        (SMS owns; each store belongs to a legal entity in SMS config)
+ └─ Business Unit: MANUFACTURING → PMS factories     (PMS owns; each factory belongs to a legal entity in PMS)
         Factory
          ├─ Warehouse  (RM, WIP, FG, QUARANTINE, SCRAP, PACKAGING …)
          │    └─ Bin/Location (rack-aisle-level-position)
@@ -206,7 +215,7 @@ Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, at
 | ADR | Decision | Alternatives rejected | Key trade-off |
 |---|---|---|---|
 | 001 | Two backends, two databases; PMS standalone first | PMS as module/schema in `core-backend` | Cost of duplicate foundations vs strict ownership, independent deploy/sale. Accepted. |
-| 002 | Supabase Auth shared; JWT identity-only with `principal_type`; local profile required | Roles in JWT claims; central authorization service | Per-system admin work vs zero runtime coupling and instant independent revocation. |
+| 002 | One Supabase Auth project (staff + customers) for now; JWT identity-only with `principal_type`; local profile required in every system | Roles in JWT claims; central authorization service; separate staff pool immediately | Per-system admin work and a shared-pool token-misuse risk (mitigated by mandatory checks + tests) vs zero runtime coupling, simplest operations, instant independent revocation. |
 | 003 | Staff profiles independent; no org/directory service now | Platform directory service (Option B) | Double data entry vs no third service. Revisit if admin effort becomes painful; design keeps `auth_user_id` as the stable key so a directory can be added later. |
 | 004 | Independent product catalogs + many-to-many `product_link` owned by the consuming side | Shared product master service; PMS reading SMS catalog | Mapping effort vs autonomy; avoids forcing retail attributes on manufacturing items and vice versa. |
 | 005 | One PMS deployable (modular monolith) | Microservices per domain | Simplicity vs scale granularity. |
@@ -216,3 +225,6 @@ Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, at
 | 009 | Shipment-based factory→store transfer with separate ledgers and reconciliation | Shared stock record, or "internal sale/PO" fiction | Reconciliation work vs no accidental merge of inventories. |
 | 010 | Outbox + inbox + HTTPS delivery, no message broker initially | Kafka/RabbitMQ now | Latency/throughput limits vs operational simplicity. Broker can slot behind the same outbox later. |
 | 011 | Scope enforced in data layer (+ optional RLS) | Controller-level checks only | Developer discipline/tests vs real isolation. |
+| 012 | Identity provider abstraction: multi-issuer config, `AuthenticatedIdentity` adapter, profile key `(issuer, subject)` | Hard-wire Supabase everywhere | Small up-front indirection vs painless future split or IdP change. |
+| 013 | Tracking is configurable per item/SKU on three independent axes: serial, lot/batch, and pallet (logistics, not an item property); PMS→SMS preserves all references and SMS creates its own records with source-trace fields | One tracking mode per item; SMS adopting PMS records; ignoring pallets | More tables and mismatch rules vs full traceability and configurability. |
+| 014 | Transfer = three separate layers: physical shipment, valuation (configurable pricing rules), settlement (optional, typed). Transfer types: same-entity, intercompany, external sale. Legal entity is a first-class org concept | One "transfer price" field; mandatory internal invoice; hard-coded pricing | Extra concepts and a rule engine vs flexibility for accounting/tax scenarios without touching stock logic. |

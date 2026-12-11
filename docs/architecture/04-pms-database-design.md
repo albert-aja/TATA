@@ -28,6 +28,7 @@
 | `wo` | workorder/execution/planning | plan, work orders, requirements, issues, outputs, scrap |
 | `qc` | quality | plans, inspections, defects, NCR |
 | `cost` | costing | rates, cost ledger, WO cost snapshots |
+| `tp` | transferpricing | pricing rules, shipment valuation, settlement records |
 | `integ` | platform (generic) / integration | outbox, inbox, partner, delivery log, product link mirror |
 | `audit` | platform | append-only audit log |
 
@@ -35,12 +36,13 @@
 
 ```
 org.organization(id, code, name, active)                       -- single row for this group
-org.factory(id, organization_id→, code UNIQUE, name, address, timezone, active)
+org.legal_entity(id, organization_id→, code UNIQUE, name, tax_id, base_currency, active)   -- 1..n; drives transfer type
+org.factory(id, organization_id→, legal_entity_id→, code UNIQUE, name, address, timezone, active)
 org.warehouse(id, factory_id→, code, name, type[RAW|WIP|FG|QUARANTINE|SCRAP|PACKAGING|MIXED], active)
 org.bin(id, warehouse_id→, code, zone, aisle, rack, level, position, bin_type, capacity_note, active, UNIQUE(warehouse_id, code))
 org.workstation(id, factory_id→, code, name, type, capacity_per_hour, active)
 
-iam.staff_profile(id, auth_user_id UNIQUE, employee_no, full_name, email, status, last_login_at)
+iam.staff_profile(id, identity_issuer, auth_subject, UNIQUE(identity_issuer, auth_subject) /*ADR-012; issuer constant today*/, employee_no, full_name, email, status, last_login_at)
 iam.permission(code PK, description)
 iam.role(id, code UNIQUE, name, system_role bool)
 iam.role_permission(role_id, permission_code)
@@ -56,7 +58,9 @@ item.uom(code PK, name, dimension)                                    -- PCS, KG
 item.uom_conversion(item_id nullable, from_uom, to_uom, factor)       -- item-specific or global
 item.category(id, code, name, parent_id)
 item.item(id, code UNIQUE, name, kind[RAW_MATERIAL|PACKAGING|SEMI_FINISHED|FINISHED_GOOD|CONSUMABLE|BY_PRODUCT],
-          category_id→, base_uom→, tracking_mode[NONE|LOT|SERIAL], shelf_life_days, gtin NULL,
+          category_id→, base_uom→, is_lot_tracked, is_serial_tracked,        -- independent flags: none, lot, serial, or both
+          lot_policy jsonb /*expiry required, FEFO/FIFO, lot format*/, serial_policy jsonb /*format/prefix, assign at[OUTPUT|PACK|DISPATCH]*/,
+          shelf_life_days, gtin NULL,
           is_purchased, is_manufactured, is_sold_externally, standard_cost NULL, status, attributes jsonb)
 item.item_supplier(id, item_id→, supplier_id (proc), supplier_sku, lead_time_days, min_order_qty, preferred)
 ```
@@ -84,9 +88,12 @@ Routing mirrors it: `rtg.routing`, `rtg.routing_version`, `rtg.routing_operation
 ```
 inv.lot(id, item_id, lot_no, supplier_lot_no, manufactured_at, expires_at, origin[RECEIPT|PRODUCTION], status[AVAILABLE|QUARANTINE|REJECTED|EXPIRED],
         source_doc_type, source_doc_id, UNIQUE(item_id, lot_no))
+inv.serial_unit(id, item_id, serial_no, lot_id NULL, status[IN_STOCK|RESERVED|ISSUED|CONSUMED|IN_TRANSIT_OUT|DISPATCHED|SCRAPPED|REJECTED],
+                warehouse_id NULL, bin_id NULL, pallet_id NULL, source_doc_type, source_doc_id, UNIQUE(item_id, serial_no))   -- only for is_serial_tracked items
 inv.pallet(id, code UNIQUE /*SSCC-18*/, warehouse_id, bin_id NULL, status[OPEN|CLOSED|STAGED|LOADED|DISPATCHED|CONSUMED],
-           created_for[RECEIPT|PRODUCTION|DISPATCH], label_printed_at, weight_kg, factory_id)
-inv.pallet_content(id, pallet_id→, item_id, lot_id→, qty, uom)
+           created_for[RECEIPT|PRODUCTION|DISPATCH], label_printed_at, weight_kg, factory_id, container_type NULL[PALLET|CAGE|BOX|CONTAINER], parent_pallet_id NULL)
+inv.pallet_content(id, pallet_id→, item_id, lot_id NULL→, qty, uom)           -- serials on a pallet = serial_unit.pallet_id
+inv.pallet_movement(id, pallet_id, from_bin, to_bin, shipment_id NULL, at, by, command_id)   -- logistics history, separate from stock ledger
 inv.stock_balance(warehouse_id, bin_id, item_id, lot_id, pallet_id NULL, inventory_class, qty_on_hand, qty_reserved,
                   PRIMARY KEY(warehouse_id, coalesce(bin_id), item_id, coalesce(lot_id), coalesce(pallet_id), inventory_class),
                   CHECK(qty_on_hand >= 0), CHECK(qty_reserved <= qty_on_hand))
@@ -94,14 +101,17 @@ inv.stock_ledger(id, occurred_at, factory_id, warehouse_id, bin_id, item_id, lot
                  inventory_class[RAW|WIP|FG|REJECTED|SCRAP|PACKAGING|IN_TRANSIT_OUT], movement_kind, qty_delta, uom, qty_delta_base,
                  source_doc_type, source_doc_id, source_line_id, reverses_ledger_id, command_id, correlation_id, user_id,
                  UNIQUE(source_doc_type, source_doc_id, source_line_id, movement_kind))   -- idempotency
+inv.stock_ledger_serial(ledger_id→, serial_unit_id→, PRIMARY KEY(ledger_id, serial_unit_id))   -- which serials a movement touched; ledger qty must equal count
 inv.reservation(id, factory_id, item_id, lot_id NULL, warehouse_id, qty, status[ACTIVE|PARTIAL|CONSUMED|RELEASED], wo_id, requirement_id, expires_at)
 inv.putaway_task(id, warehouse_id, pallet_id, from_bin, to_bin, status, assigned_to)
 inv.transfer(id, no, from_warehouse, to_warehouse, status, …) + inv.transfer_line(...)        -- internal only (same factory or factory→factory in PMS)
 inv.adjustment(id, no, warehouse_id, reason, status[DRAFT|APPROVED|POSTED], approved_by) + inv.adjustment_line
 inv.count_session(id, warehouse_id, type[CYCLE|FULL], status, …) + inv.count_line(bin, item, lot, system_qty, counted_qty, variance, status)
-inv.shipment(id, no, factory_id, warehouse_id, ship_to_party_id, status, dispatched_at, carrier_ref, vehicle_ref, correlation_id)
-inv.shipment_pallet(id, shipment_id→, pallet_id→)            inv.shipment_line(id, shipment_pallet_id→, item_id, lot_id, qty, uom, serials text[])
-inv.ship_to_party(id, type[CUSTOMER|STORE|WAREHOUSE|OTHER], code, name, address, external_ref, integration_partner_id NULL)
+inv.shipment(id, no, factory_id, warehouse_id, ship_to_party_id, transfer_type[INTERNAL_SAME_ENTITY|INTERCOMPANY|EXTERNAL_SALE], transfer_type_overridden_by NULL,
+             from_legal_entity_id→, to_legal_entity_ref, status, dispatched_at, carrier_ref, vehicle_ref, correlation_id)
+inv.shipment_pallet(id, shipment_id→, pallet_id→)            inv.shipment_line(id, shipment_pallet_id→, item_id, lot_id NULL, qty, uom)
+inv.shipment_line_serial(shipment_line_id→, serial_unit_id→)   -- serial_unit.status moves IN_STOCK→IN_TRANSIT_OUT→DISPATCHED
+inv.ship_to_party(id, type[CUSTOMER|STORE|WAREHOUSE|OTHER], code, name, address, legal_entity_ref NULL, external_ref, integration_partner_id NULL)
 ```
 - `movement_kind` examples: `RECEIPT, PUTAWAY, TRANSFER_OUT/IN, ISSUE_TO_WO, RETURN_FROM_WO, CONSUME, OUTPUT, SCRAP, REJECT, ADJUST_IN/OUT, COUNT_ADJUST, DISPATCH_OUT, DISPATCH_CONFIRM`.
 - Every posting (`InventoryPostingService.post(PostingCommand)`) writes ledger rows and updates `stock_balance` in one TX using `SELECT … FOR UPDATE` on the balance rows (ordered by key to avoid deadlocks). Duplicate command → unique violation mapped to "already posted" (idempotent success).
@@ -162,6 +172,22 @@ cost.wo_cost_summary(id, wo_id, material, labor, machine, overhead, scrap, total
 ```
 Initial costing: **moving average** for materials, rate × actual time for labor/machine, overhead as % or per-hour; WO cost summary on completion; variance vs BOM standard. Costing consumes inventory events (ledger ids) — it does not write inventory. Exports to a future GL are an integration contract, not a table share.
 
+## 10b. Transfer valuation & settlement (`tp`)
+
+Owned by `transferpricing`; reads cost via the `costing` service API, reads shipments by id, writes nothing in `inv`.
+
+```
+tp.pricing_rule(id, code, method_code, transfer_type NULL, from_legal_entity_id NULL, to_party_scope jsonb /*legal entity/party/store ref*/,
+                item_id NULL, category_id NULL, priority, currency, params jsonb, rounding jsonb, approval_required bool,
+                valid_from, valid_to, status[DRAFT|ACTIVE|RETIRED], version)         -- versioned; no hard-coded method
+tp.valuation(id, shipment_id (id only), version, transfer_type, status[PROPOSED|APPROVED|FROZEN|ADJUSTED], currency, total_value,
+             approved_by, frozen_at, reason)                                           -- FROZEN at dispatch; changes = new version
+tp.valuation_line(id, valuation_id→, shipment_line_id (id only), item_id, qty, unit_value, method_code, rule_id, rule_version, cost_basis jsonb, computed_at)
+tp.settlement(id, shipment_id (id only), valuation_id→ NULL, type[NONE|INTERNAL_CHARGE|INTERCOMPANY_INVOICE|COMMERCIAL_INVOICE],
+              status[PLANNED|REQUESTED|CONFIRMED|CANCELLED], amount, currency, external_doc_ref, requested_at, confirmed_at)
+```
+`method_code` values resolve to `TransferPricingStrategy` beans (`NONE, STANDARD_COST, ACTUAL_COST, COST_PLUS_PERCENT, FIXED_PRICE_LIST, MANUAL`); adding a method = new strategy + params schema, no schema change. Valuation and settlement are **separate from the shipment and from stock**: dispatch posting never depends on them (a `NONE` valuation is valid), and settlement status never blocks goods receipt. No GL postings, invoices or tax are produced here; settlement carries references for a future accounting integration.
+
 ## 11. Integration & audit (`integ`, `audit`)
 
 ```
@@ -196,4 +222,4 @@ Outbox/inbox exist from the platform phase but are **dormant** until a partner i
 
 ## 14. Deliberately deferred
 
-Serial-number tracking inside PMS (columns present via `tracking_mode`, tables later), MRP/capacity tables, machine maintenance, subcontracting (use `proc` + `wo` extension), by-product costing, multi-currency, RLS policies (decide in Phase 2).
+Serial/lot policy engines beyond the `*_policy` JSON (e.g. complex serial formats), tax and GL postings for transfers, MRP/capacity tables, machine maintenance, subcontracting (use `proc` + `wo` extension), by-product costing, multi-currency, RLS policies (decide in Phase 2).
