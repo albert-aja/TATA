@@ -68,6 +68,12 @@ Items are **factory-agnostic masters** (global for the organization), but are *a
 
 Relation to SMS: none in the schema. `FINISHED_GOOD` items optionally carry `gtin` and `external_attributes jsonb` for labels; linking to SMS variants is a Phase 6 concern in `integ.product_link_mirror` (optional).
 
+**Phase 2a decisions (implemented):**
+- Items, categories and UoM are **global masters**; only activation (`item_factory`) is factory-scoped. `ITEM_VIEW` at any scope shows the master; `ITEM_MANAGE` at **ORG** scope edits masters, at **factory** scope activates items there. `item_factory.factory_id`/`default_warehouse_id` are plain ids (no FK to `org`), validated through `ScopeCatalog`.
+- `code` is stored upper-case, unique case-insensitively, and immutable; `kind` and `base_uom` are immutable; updates use optimistic locking (`version`).
+- Conversions: global ones must stay within one dimension; item-specific ones may cross dimensions (e.g. 1 CTN = 12 PCS). Lookup order: same unit, item direct, item inverse, global direct, global inverse; **no multi-hop chains**.
+- Tracking flags are editable until the item has ledger entries; slice 2b makes them immutable from the first posting.
+
 ## 5. BOM & versioning (`bom`)
 
 ```
