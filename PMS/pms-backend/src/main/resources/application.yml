@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: pms-backend
+  datasource:
+    url: ${PMS_DB_URL:jdbc:postgresql://localhost:5433/pms}
+    username: ${PMS_DB_USER:postgres}
+    password: ${PMS_DB_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${PMS_SERVER_PORT:8081}
+
+pms:
+  identity:
+    # Trusted token issuers (ADR-012). Add a second entry to introduce another pool/IdP.
+    allowed-principal-types: [staff]
+    issuers:
+      - issuer: ${PMS_JWT_ISSUER:https://localhost/auth/v1}
+        jwks-uri: ${PMS_JWKS_URI:https://localhost/auth/v1/.well-known/jwks.json}
+        audience: ${PMS_JWT_AUDIENCE:authenticated}
+  bootstrap:
+    admin-issuer: ${PMS_BOOTSTRAP_ADMIN_ISSUER:}
+    admin-subject: ${PMS_BOOTSTRAP_ADMIN_SUBJECT:}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.pms: INFO

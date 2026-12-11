@@ -1,0 +1,22 @@
+# PMS local infrastructure. Own database; never shares a DB with SMS.
+services:
+  pms-postgres:
+    image: postgres:16-alpine
+    container_name: pms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PMS_POSTGRES_DB:-pms}
+      POSTGRES_USER: ${PMS_POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${PMS_POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${PMS_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pms-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PMS_POSTGRES_USER:-postgres} -d ${PMS_POSTGRES_DB:-pms}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pms-postgres-data:
