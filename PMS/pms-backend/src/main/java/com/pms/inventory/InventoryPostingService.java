@@ -7,6 +7,7 @@ import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
 import com.pms.platform.web.BusinessRuleException;
+import com.pms.platform.web.ConflictException;
 import com.pms.platform.web.NotFoundException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -88,32 +89,27 @@ public class InventoryPostingService {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    private PostingResult doPost(PostingCommand c, UUID reverses, boolean reversal) {
-        if (c.qty() == null || c.qty().signum() == 0) {
-            throw new BusinessRuleException("Quantity must not be zero");
-        }
-        MovementKind.Direction dir = c.kind().direction();
-        if ((dir == MovementKind.Direction.IN && c.qty().signum() < 0) || (dir == MovementKind.Direction.OUT && c.qty().signum() > 0)) {
-            throw new BusinessRuleException(c.kind() + " needs a " + (dir == MovementKind.Direction.IN ? "positive" : "negative") + " quantity");
-        }
-        UUID warehouseFactory = catalog.factoryOfWarehouse(c.warehouseId()).orElseThrow(() -> new BusinessRuleException("Warehouse not found"));
-        if (!warehouseFactory.equals(c.factoryId())) {
-            throw new BusinessRuleException("The warehouse does not belong to this factory");
-        }
-        if (c.binId() != null && !locations.warehouseOfBin(c.binId()).map(c.warehouseId()::equals).orElse(false)) {
-            throw new BusinessRuleException("The bin does not belong to this warehouse");
-        }
-        ItemInfo item = items.find(c.itemId()).orElseThrow(() -> new BusinessRuleException("Item not found"));
-        if (!reversal && !items.isActiveInFactory(c.itemId(), c.factoryId())) {
-            throw new BusinessRuleException("The item is not active in this factory");
-        }
+    /** Checks everything a posting would check, without touching stock, lots or serials (used when a document is saved, not only when it is posted). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void validate(PostingCommand c) {
+        ItemInfo item = checkBasics(c);
         String uom = c.uom() == null ? item.baseUom() : c.uom().toUpperCase();
         BigDecimal qtyBase = uoms.convert(c.itemId(), c.qty(), uom, item.baseUom(), SCALE);
-        if (qtyBase.signum() == 0) {
-            throw new BusinessRuleException("The quantity is too small to record in " + item.baseUom());
+        checkContent(c, item, qtyBase, false);
+        checkLotExists(item, c, qtyBase.signum() > 0);
+    }
+
+    private PostingResult doPost(PostingCommand c, UUID reverses, boolean reversal) {
+        ItemInfo item = checkBasics(c);
+        String uom = c.uom() == null ? item.baseUom() : c.uom().toUpperCase();
+        BigDecimal qtyBase = uoms.convert(c.itemId(), c.qty(), uom, item.baseUom(), SCALE);
+
+        // A retry is answered from the ledger before anything else is checked or created (idempotent even if the item changed since).
+        List<Map<String, Object>> existing = findExisting(c);
+        if (!existing.isEmpty()) {
+            return duplicateOf(c, existing, qtyBase);
         }
-        List<String> serials = validateSerials(item, c, qtyBase);
-        validateLotUsage(item, c);
+        List<String> serials = checkContent(c, item, qtyBase, reversal);
 
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         UUID lotId = item.lotTracked() ? resolveLot(item, c, qtyBase.signum() > 0, now) : null;
@@ -127,11 +123,11 @@ public class InventoryPostingService {
                 ledgerId, now, c.factoryId(), c.warehouseId(), c.binId(), c.itemId(), lotId, c.inventoryClass().name(), c.kind().name(),
                 c.qty(), uom, qtyBase, c.sourceDocType(), c.sourceDocId(), c.sourceLineId(), reverses, c.commandId(), c.correlationId(), currentUser());
         if (inserted.isEmpty()) {
-            return duplicate(c, lotId);
+            return duplicateOf(c, findExisting(c), qtyBase);
         }
 
         if (!serials.isEmpty()) {
-            applySerials(item, c, lotId, serials, qtyBase.signum() > 0, ledgerId);
+            applySerials(item, c, lotId, serials.stream().sorted().toList(), qtyBase.signum() > 0, ledgerId);
         }
 
         UUID binKey = c.binId() == null ? NIL : c.binId();
@@ -157,6 +153,60 @@ public class InventoryPostingService {
             after = updated.get(0);
         }
         return new PostingResult(ledgerId, false, qtyBase, after);
+    }
+
+    private ItemInfo checkBasics(PostingCommand c) {
+        if (c.qty() == null || c.qty().signum() == 0) {
+            throw new BusinessRuleException("Quantity must not be zero");
+        }
+        MovementKind.Direction dir = c.kind().direction();
+        if ((dir == MovementKind.Direction.IN && c.qty().signum() < 0) || (dir == MovementKind.Direction.OUT && c.qty().signum() > 0)) {
+            throw new BusinessRuleException(c.kind() + " needs a " + (dir == MovementKind.Direction.IN ? "positive" : "negative") + " quantity");
+        }
+        UUID warehouseFactory = catalog.factoryOfWarehouse(c.warehouseId()).orElseThrow(() -> new BusinessRuleException("Warehouse not found"));
+        if (!warehouseFactory.equals(c.factoryId())) {
+            throw new BusinessRuleException("The warehouse does not belong to this factory");
+        }
+        if (c.binId() != null && !locations.warehouseOfBin(c.binId()).map(c.warehouseId()::equals).orElse(false)) {
+            throw new BusinessRuleException("The bin does not belong to this warehouse");
+        }
+        return items.find(c.itemId()).orElseThrow(() -> new BusinessRuleException("Item not found"));
+    }
+
+    private List<String> checkContent(PostingCommand c, ItemInfo item, BigDecimal qtyBase, boolean reversal) {
+        if (!reversal && !items.isActiveInFactory(c.itemId(), c.factoryId())) {
+            throw new BusinessRuleException("The item is not active in this factory");
+        }
+        if (qtyBase.signum() == 0) {
+            throw new BusinessRuleException("The quantity is too small to record in " + item.baseUom());
+        }
+        List<String> serials = validateSerials(item, c, qtyBase);
+        validateLotUsage(item, c);
+        return serials;
+    }
+
+    /** Read-only twin of resolveLot: the lot must exist (or be creatable with valid dates) without creating it. */
+    private void checkLotExists(ItemInfo item, PostingCommand c, boolean receiving) {
+        LotSpec spec = c.lot();
+        if (!item.lotTracked() || spec == null) {
+            return;
+        }
+        if (spec.lotId() != null) {
+            if (jdbc.queryForList("select id from inv.lot where id = ? and item_id = ?", UUID.class, spec.lotId(), item.id()).isEmpty()) {
+                throw new BusinessRuleException("The lot does not belong to this item");
+            }
+            return;
+        }
+        String lotNo = spec.lotNo().trim();
+        if (!jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo).isEmpty()) {
+            return;
+        }
+        if (!receiving) {
+            throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
+        }
+        if (item.shelfLifeDays() != null && spec.expiresAt() == null && spec.manufacturedAt() == null) {
+            throw new BusinessRuleException(item.code() + " has a shelf life: give the expiry date or the manufacturing date of the new lot");
+        }
     }
 
     // ------------------------------------------------------------ tracking rules
@@ -229,19 +279,20 @@ public class InventoryPostingService {
     private void applySerials(ItemInfo item, PostingCommand c, UUID lotId, List<String> serials, boolean receiving, UUID ledgerId) {
         List<UUID> touched = new ArrayList<>();
         for (String serial : serials) {
-            List<Map<String, Object>> rows = jdbc.queryForList("select id, status, warehouse_id, bin_id, lot_id from inv.serial_unit where item_id = ? and serial_no = ? for update",
+            List<Map<String, Object>> rows = jdbc.queryForList("select id, status, warehouse_id, bin_id, lot_id, inventory_class from inv.serial_unit where item_id = ? and serial_no = ? for update",
                     item.id(), serial);
             if (receiving) {
                 if (rows.isEmpty()) {
                     UUID id = UUID.randomUUID();
                     jdbc.update("""
-                            insert into inv.serial_unit(id, item_id, serial_no, lot_id, status, factory_id, warehouse_id, bin_id, source_doc_type, source_doc_id)
-                            values (?, ?, ?, ?, 'IN_STOCK', ?, ?, ?, ?, ?)""", id, item.id(), serial, lotId, c.factoryId(), c.warehouseId(), c.binId(), c.sourceDocType(), c.sourceDocId());
+                            insert into inv.serial_unit(id, item_id, serial_no, lot_id, status, factory_id, warehouse_id, bin_id, source_doc_type, source_doc_id, inventory_class)
+                            values (?, ?, ?, ?, 'IN_STOCK', ?, ?, ?, ?, ?, ?)""", id, item.id(), serial, lotId, c.factoryId(), c.warehouseId(), c.binId(), c.sourceDocType(), c.sourceDocId(),
+                            c.inventoryClass().name());
                     touched.add(id);
                 } else if ("ADJUSTED_OUT".equals(rows.get(0).get("status"))) {
                     UUID id = (UUID) rows.get(0).get("id");
-                    jdbc.update("update inv.serial_unit set status = 'IN_STOCK', lot_id = ?, factory_id = ?, warehouse_id = ?, bin_id = ?, updated_at = now() where id = ?",
-                            lotId, c.factoryId(), c.warehouseId(), c.binId(), id);
+                    jdbc.update("update inv.serial_unit set status = 'IN_STOCK', lot_id = ?, factory_id = ?, warehouse_id = ?, bin_id = ?, inventory_class = ?, updated_at = now() where id = ?",
+                            lotId, c.factoryId(), c.warehouseId(), c.binId(), c.inventoryClass().name(), id);
                     touched.add(id);
                 } else {
                     throw new BusinessRuleException("Serial number " + serial + " already exists for " + item.code());
@@ -249,7 +300,8 @@ public class InventoryPostingService {
             } else {
                 Map<String, Object> row = rows.isEmpty() ? null : rows.get(0);
                 boolean here = row != null && "IN_STOCK".equals(row.get("status")) && c.warehouseId().equals(row.get("warehouse_id"))
-                        && java.util.Objects.equals(c.binId(), row.get("bin_id")) && java.util.Objects.equals(lotId, row.get("lot_id"));
+                        && java.util.Objects.equals(c.binId(), row.get("bin_id")) && java.util.Objects.equals(lotId, row.get("lot_id"))
+                        && c.inventoryClass().name().equals(row.get("inventory_class"));
                 if (!here) {
                     throw new BusinessRuleException("Serial number " + serial + " is not in stock at this location");
                 }
@@ -263,23 +315,52 @@ public class InventoryPostingService {
         }
     }
 
-    private PostingResult duplicate(PostingCommand c, UUID lotId) {
-        List<Map<String, Object>> rows = jdbc.queryForList("""
-                select id, qty_delta_base from inv.stock_ledger
+    /** Ledger rows already holding this command's idempotency key or its command id (at most two). */
+    private List<Map<String, Object>> findExisting(PostingCommand c) {
+        return jdbc.queryForList("""
+                select id, item_id, warehouse_id, bin_id, lot_id, inventory_class, movement_kind, qty_delta_base, command_id,
+                       source_doc_type, source_doc_id, source_line_id
+                  from inv.stock_ledger
                  where (source_doc_type = ? and source_doc_id = ? and source_line_id = ? and movement_kind = ?)
                     or (?::uuid is not null and command_id = ?::uuid)
-                 limit 1""", c.sourceDocType(), c.sourceDocId(), c.sourceLineId(), c.kind().name(), c.commandId(), c.commandId());
+                 limit 2""", c.sourceDocType(), c.sourceDocId(), c.sourceLineId(), c.kind().name(), c.commandId(), c.commandId());
+    }
+
+    /** The retry must be the same posting: a different payload under the same key (or a reused command id) is a conflict, never a silent no-op. */
+    private PostingResult duplicateOf(PostingCommand c, List<Map<String, Object>> rows, BigDecimal qtyBase) {
         if (rows.isEmpty()) {
             throw new IllegalStateException("Conflicting ledger entry vanished");
         }
-        UUID binKey = c.binId() == null ? NIL : c.binId();
-        UUID lotKey = lotId == null ? NIL : lotId;
+        Map<String, Object> row = rows.get(0);
+        boolean sameKey = c.sourceDocType().equals(row.get("source_doc_type")) && c.sourceDocId().equals(row.get("source_doc_id"))
+                && c.sourceLineId().equals(row.get("source_line_id")) && c.kind().name().equals(row.get("movement_kind"));
+        boolean samePayload = rows.size() == 1 && sameKey
+                && c.itemId().equals(row.get("item_id")) && c.warehouseId().equals(row.get("warehouse_id"))
+                && java.util.Objects.equals(c.binId(), row.get("bin_id")) && c.inventoryClass().name().equals(row.get("inventory_class"))
+                && qtyBase.compareTo((BigDecimal) row.get("qty_delta_base")) == 0 && sameLot(c, (UUID) row.get("lot_id"));
+        if (!samePayload) {
+            throw new ConflictException("This source line was already posted with different details (or the command id was reused)");
+        }
+        UUID lotId = (UUID) row.get("lot_id");
         List<BigDecimal> current = jdbc.queryForList("""
                 select qty_on_hand from inv.stock_balance
                  where warehouse_id = ? and bin_key = ? and item_id = ? and lot_key = ? and inventory_class = ?""", BigDecimal.class,
-                c.warehouseId(), binKey, c.itemId(), lotKey, c.inventoryClass().name());
-        return new PostingResult((UUID) rows.get(0).get("id"), true, (BigDecimal) rows.get(0).get("qty_delta_base"),
-                current.isEmpty() ? BigDecimal.ZERO : current.get(0));
+                c.warehouseId(), c.binId() == null ? NIL : c.binId(), c.itemId(), lotId == null ? NIL : lotId, c.inventoryClass().name());
+        return new PostingResult((UUID) row.get("id"), true, (BigDecimal) row.get("qty_delta_base"), current.isEmpty() ? BigDecimal.ZERO : current.get(0));
+    }
+
+    private boolean sameLot(PostingCommand c, UUID postedLotId) {
+        LotSpec spec = c.lot();
+        if (spec == null || (spec.lotId() == null && (spec.lotNo() == null || spec.lotNo().isBlank()))) {
+            return postedLotId == null;
+        }
+        if (postedLotId == null) {
+            return false;
+        }
+        if (spec.lotId() != null) {
+            return spec.lotId().equals(postedLotId);
+        }
+        return jdbc.queryForList("select 1 from inv.lot where id = ? and lot_no = ?", postedLotId, spec.lotNo().trim()).size() == 1;
     }
 
     private static UUID currentUser() {

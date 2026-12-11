@@ -161,6 +161,19 @@ class StockApiIT extends PostgresIT {
         mvc.perform(get("/api/v1/serials").param("serialNo", "SER-B").header("Authorization", adminOrg.bearer())).andExpect(jsonPath("$[0].status").value("IN_STOCK"));
     }
 
+    @Test void aSerialThatNowLivesInAnotherFactoryDoesNotRevealItsCurrentLocation() throws Exception {
+        post(fa, wa1, serialItem, "1", null, List.of("SX"));
+        post(fa, wa1, serialItem, "-1", null, List.of("SX"));
+        post(fb, wb1, serialItem, "1", null, List.of("SX"));
+        mvc.perform(get("/api/v1/serials").param("serialNo", "SX").header("Authorization", viewerA.bearer()))
+           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].status").value("ELSEWHERE"))
+           .andExpect(jsonPath("$[0].warehouseId").doesNotExist()).andExpect(jsonPath("$[0].binId").doesNotExist());
+        mvc.perform(get("/api/v1/serials").param("serialNo", "SX").header("Authorization", viewerB.bearer()))
+           .andExpect(jsonPath("$[0].status").value("IN_STOCK")).andExpect(jsonPath("$[0].warehouseId").value(wb1.toString()));
+        mvc.perform(get("/api/v1/serials").param("serialNo", "SX").header("Authorization", adminOrg.bearer()))
+           .andExpect(jsonPath("$[0].status").value("IN_STOCK"));
+    }
+
     @Test void reconciliationIsCleanAfterPostingsAndReversalsAndCatchesCorruption() throws Exception {
         post(fa, wa1, plain, "5", null, null);
         PostingResult mistake = post(fa, wa1, plain, "3", null, null);

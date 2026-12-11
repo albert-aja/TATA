@@ -102,7 +102,7 @@ class AdjustmentService {
     AdjustmentResponse create(AdjustmentRequest req) {
         UUID factoryId = catalog.factoryOfWarehouse(req.warehouseId()).orElseThrow(() -> new NotFoundException("Warehouse not found"));
         require(factoryId, req.warehouseId(), ADJUST);
-        validate(req);
+        validate(factoryId, req);
         FactoryDirectory.FactoryRef ref = factories.find(factoryId).orElseThrow(() -> new NotFoundException("Factory not found"));
         Adjustment a = new Adjustment();
         a.setNo(numbering.next(factoryId, ref.code(), "ADJ", ZoneId.of(ref.timezone())));
@@ -123,7 +123,7 @@ class AdjustmentService {
         if (!req.warehouseId().equals(a.getWarehouseId())) {
             throw new BusinessRuleException("The warehouse of an adjustment cannot change");
         }
-        validate(req);
+        validate(a.getFactoryId(), req);
         AdjustmentResponse before = toResponse(a);
         a.setReason(req.reason().trim());
         a = adjustments.saveAndFlush(a);
@@ -138,6 +138,7 @@ class AdjustmentService {
         require(a, ADJUST);
         requireCreator(a);
         requireStatus(a, AdjustmentStatus.DRAFT, "Only a draft can be submitted");
+        validateLines(a, lines(id));
         a.setStatus(AdjustmentStatus.SUBMITTED);
         a.setSubmittedBy(currentStaff());
         a = adjustments.saveAndFlush(a);
@@ -150,13 +151,11 @@ class AdjustmentService {
         require(a, APPROVE);
         requireStatus(a, AdjustmentStatus.SUBMITTED, "Only a submitted adjustment can be approved");
         requireDifferentPerson(a);
-        List<AdjustmentLineResponse> lines = lines(id);
+        List<AdjustmentLineResponse> lines = new ArrayList<>(lines(id));
+        lines.sort(postingOrder()); // one global lock order, so two approvals touching the same stock can never deadlock
         for (AdjustmentLineResponse l : lines) {
             try {
-                posting.post(new PostingCommand(a.getFactoryId(), a.getWarehouseId(), l.binId(), l.itemId(),
-                        InventoryClass.valueOf(l.inventoryClass()), l.qtyDelta().signum() > 0 ? MovementKind.ADJUST_IN : MovementKind.ADJUST_OUT,
-                        l.qtyDelta(), l.uom(), l.lotNo() == null && l.lotId() == null ? null : new LotSpec(l.lotNo(), l.lotId(), l.manufacturedAt(), l.expiresAt()),
-                        l.serials().isEmpty() ? null : l.serials(), "ADJUSTMENT", id, String.valueOf(l.lineNo()), null, id));
+                posting.post(command(a.getFactoryId(), a.getWarehouseId(), id, l));
             } catch (BusinessRuleException e) {
                 throw new BusinessRuleException("Line " + l.lineNo() + ": " + e.getMessage());
             }
@@ -236,16 +235,46 @@ class AdjustmentService {
         }
     }
 
-    private void validate(AdjustmentRequest req) {
+    /** Same item, tracking, unit and location rules the posting applies, checked when the document is saved. */
+    private void validate(UUID factoryId, AdjustmentRequest req) {
+        int no = 1;
         for (AdjustmentLineRequest l : req.lines()) {
-            if (l.qtyDelta().signum() == 0) {
-                throw new BusinessRuleException("A line quantity must not be zero");
-            }
-            ItemInfo item = items.find(l.itemId()).orElseThrow(() -> new BusinessRuleException("Item not found: " + l.itemId()));
-            if (l.binId() != null && !locations.warehouseOfBin(l.binId()).map(req.warehouseId()::equals).orElse(false)) {
-                throw new BusinessRuleException("The bin of " + item.code() + " does not belong to this warehouse");
-            }
+            List<String> serials = l.serials() == null ? List.of() : l.serials().stream().map(String::trim).toList();
+            AdjustmentLineResponse line = new AdjustmentLineResponse(no++, l.itemId(), "", l.binId(), blankToNull(l.lotNo()), l.lotId(), l.manufacturedAt(), l.expiresAt(),
+                    l.qtyDelta(), l.uom().toUpperCase(), (l.inventoryClass() == null ? InventoryClass.RAW : l.inventoryClass()).name(), serials);
+            checkLine(factoryId, req.warehouseId(), line);
         }
+    }
+
+    private void validateLines(Adjustment a, List<AdjustmentLineResponse> lines) {
+        lines.forEach(l -> checkLine(a.getFactoryId(), a.getWarehouseId(), l));
+    }
+
+    private void checkLine(UUID factoryId, UUID warehouseId, AdjustmentLineResponse l) {
+        try {
+            posting.validate(command(factoryId, warehouseId, UUID.randomUUID(), l));
+        } catch (BusinessRuleException e) {
+            throw new BusinessRuleException("Line " + l.lineNo() + ": " + e.getMessage());
+        }
+    }
+
+    private static PostingCommand command(UUID factoryId, UUID warehouseId, UUID docId, AdjustmentLineResponse l) {
+        return new PostingCommand(factoryId, warehouseId, l.binId(), l.itemId(), InventoryClass.valueOf(l.inventoryClass()),
+                l.qtyDelta().signum() > 0 ? MovementKind.ADJUST_IN : MovementKind.ADJUST_OUT, l.qtyDelta(), l.uom(),
+                l.lotNo() == null && l.lotId() == null ? null : new LotSpec(l.lotNo(), l.lotId(), l.manufacturedAt(), l.expiresAt()),
+                l.serials().isEmpty() ? null : l.serials(), "ADJUSTMENT", docId, String.valueOf(l.lineNo()), null, docId);
+    }
+
+    /** Global, deterministic order of balance keys (item, bin, lot, class) with the line number as the final tie-break. */
+    static java.util.Comparator<AdjustmentLineResponse> postingOrder() {
+        java.util.Comparator<String> nullsFirst = java.util.Comparator.nullsFirst(java.util.Comparator.<String>naturalOrder());
+        java.util.Comparator<UUID> nullFirstId = java.util.Comparator.nullsFirst(java.util.Comparator.<UUID>naturalOrder());
+        return java.util.Comparator.comparing(AdjustmentLineResponse::itemId)
+                .thenComparing(AdjustmentLineResponse::binId, nullFirstId)
+                .thenComparing(AdjustmentLineResponse::lotNo, nullsFirst)
+                .thenComparing(AdjustmentLineResponse::lotId, nullFirstId)
+                .thenComparing(AdjustmentLineResponse::inventoryClass)
+                .thenComparingInt(AdjustmentLineResponse::lineNo);
     }
 
     // ------------------------------------------------------------ persistence helpers

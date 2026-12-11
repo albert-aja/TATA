@@ -21,6 +21,7 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/t/rule") void br() { throw new BusinessRuleException("bad state"); }
         @GetMapping("/t/denied") void ad() { throw new AccessDeniedException("x"); }
         @GetMapping("/t/locked") void locked() { throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, "x"); }
+        @GetMapping("/t/deadlock") void deadlock() { throw new org.springframework.dao.CannotAcquireLockException("deadlock detected"); }
         @GetMapping("/t/crash") void crash() { throw new IllegalStateException("secret internals"); }
         @GetMapping("/t/uuid/{id}") void uuid(@org.springframework.web.bind.annotation.PathVariable java.util.UUID id) { }
         @org.springframework.web.bind.annotation.PostMapping("/t/body") void body(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> b) { }
@@ -53,6 +54,10 @@ class GlobalExceptionHandlerTest {
 
     @Test void concurrentModificationIs409NotServerError() throws Exception {
         mvc.perform(get("/t/locked")).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("changed by someone else")));
+    }
+
+    @Test void lockFailuresAreAskedToRetryWith409() throws Exception {
+        mvc.perform(get("/t/deadlock")).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("retry")));
     }
 
     @Test void unhandledIs500AndDoesNotLeakMessage() throws Exception {

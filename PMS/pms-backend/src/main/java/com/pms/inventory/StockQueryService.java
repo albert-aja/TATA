@@ -105,8 +105,17 @@ class StockQueryService {
             where.add("u.serial_no = :serialNo");
             p.addValue("serialNo", serialNo.trim());
         }
+        String here = scopeSql("u", p);
         return jdbc.query("""
-                select u.id, u.item_id, i.code item_code, u.serial_no, lot.lot_no, u.status, u.factory_id, u.warehouse_id, u.bin_id
+                select u.id, u.item_id, i.code item_code, u.serial_no, lot.lot_no,
+                       case when u.status = 'IN_STOCK' and not""" + " " + here + """
+                            then 'ELSEWHERE' else u.status end status,
+                       case when""" + " " + here + """
+                            or u.status <> 'IN_STOCK' then u.factory_id end factory_id,
+                       case when""" + " " + here + """
+                            then u.warehouse_id end warehouse_id,
+                       case when""" + " " + here + """
+                            then u.bin_id end bin_id
                   from inv.serial_unit u join item.item i on i.id = u.item_id left join inv.lot lot on lot.id = u.lot_id
                  where""" + " " + String.join(" and ", where) + " order by i.code, u.serial_no limit " + MAX_LIMIT, p,
                 (rs, n) -> new SerialRow(uuid(rs, "id"), uuid(rs, "item_id"), rs.getString("item_code"), rs.getString("serial_no"), rs.getString("lot_no"),

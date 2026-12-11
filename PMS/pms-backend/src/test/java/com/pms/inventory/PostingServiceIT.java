@@ -104,6 +104,35 @@ class PostingServiceIT extends PostgresIT {
         assertQty(balance(plain), "5");
     }
 
+    @Test void repostingTheSameKeyWithDifferentDetailsIsAConflictNotASilentDuplicate() {
+        UUID doc = UUID.randomUUID();
+        post(cmd(plain, MovementKind.ADJUST_IN, "5", "KG", doc, "1"));
+        assertThatThrownBy(() -> post(cmd(plain, MovementKind.ADJUST_IN, "6", "KG", doc, "1"))).isInstanceOf(com.pms.platform.web.ConflictException.class);
+        assertThatThrownBy(() -> post(cmd(boxed, MovementKind.ADJUST_IN, "5", "PCS", doc, "1"))).isInstanceOf(com.pms.platform.web.ConflictException.class);
+        PostingCommand otherWarehouseCmd = new PostingCommand(factory, otherWarehouse, null, plain, InventoryClass.RAW, MovementKind.ADJUST_IN, new BigDecimal("5"), "KG", null, null, "TEST", doc, "1", null, null);
+        assertThatThrownBy(() -> post(otherWarehouseCmd)).isInstanceOf(com.pms.platform.web.ConflictException.class);
+        assertThat(ledgerRows(plain)).isEqualTo(1);
+        assertQty(balance(plain), "5");
+    }
+
+    @Test void reusingACommandIdForADifferentSourceLineIsAConflict() {
+        UUID commandId = UUID.randomUUID();
+        PostingCommand first = new PostingCommand(factory, warehouse, bin, plain, InventoryClass.RAW, MovementKind.ADJUST_IN, new BigDecimal("2"), "KG", null, null, "TEST", UUID.randomUUID(), "1", commandId, null);
+        PostingCommand second = new PostingCommand(factory, warehouse, bin, plain, InventoryClass.RAW, MovementKind.ADJUST_IN, new BigDecimal("2"), "KG", null, null, "TEST", UUID.randomUUID(), "1", commandId, null);
+        post(first);
+        assertThatThrownBy(() -> post(second)).isInstanceOf(com.pms.platform.web.ConflictException.class);
+        assertThat(ledgerRows(plain)).isEqualTo(1);
+    }
+
+    @Test void aRetryAfterTheItemWasDeactivatedIsStillAnIdempotentSuccess() {
+        UUID doc = UUID.randomUUID();
+        PostingResult first = post(cmd(plain, MovementKind.ADJUST_IN, "5", "KG", doc, "1"));
+        jdbc.update("update item.item set status = 'INACTIVE' where id = ?", plain);
+        PostingResult retry = post(cmd(plain, MovementKind.ADJUST_IN, "5", "KG", doc, "1"));
+        assertThat(retry.duplicate()).isTrue();
+        assertThat(retry.ledgerId()).isEqualTo(first.ledgerId());
+    }
+
     @Test void concurrentIdenticalPostsApplyExactlyOnce() throws Exception {
         UUID doc = UUID.randomUUID();
         ExecutorService pool = Executors.newFixedThreadPool(8);

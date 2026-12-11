@@ -214,6 +214,30 @@ class AdjustmentApiIT extends PostgresIT {
         assertThat(jdbc.queryForObject("select count(*) from inv.adjustment where warehouse_id = ?", Integer.class, wa1)).isZero();
     }
 
+    @Test void linesThatBreakPostingRulesAreRejectedWhenCreatedNotOnlyWhenApproved() throws Exception {
+        UUID inactive = item(false, false);
+        jdbc.update("update item.item_factory set active = false where item_id = ? and factory_id = ?", inactive, fa);
+        createRaw(creator, body(wa1, "r", line(lotItem, "4", null))).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", line(plain, "4", "\"lotNo\":\"X\""))).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", line(serialItem, "3", "\"serials\":[\"A\"]"))).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", line(serialItem, "1.5", "\"serials\":[\"A\"]"))).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", line(inactive, "1", null))).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", "{\"itemId\":\"" + plain + "\",\"qtyDelta\":1,\"uom\":\"NOPE\"}")).andExpect(status().isUnprocessableEntity());
+        createRaw(creator, body(wa1, "r", line(lotItem, "1", "\"lotNo\":\"" + "L".repeat(61) + "\""))).andExpect(status().isBadRequest());
+        createRaw(creator, body(wa1, "r", line(serialItem, "1", "\"serials\":[\"" + "S".repeat(101) + "\"]"))).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("select count(*) from inv.adjustment where warehouse_id = ?", Integer.class, wa1)).isZero();
+    }
+
+    @Test void editsAndSubmitAreValidatedToo() throws Exception {
+        UUID id = create(creator, body(wa1, "r", line(plain, "5", null)));
+        mvc.perform(put("/api/v1/adjustments/" + id).header("Authorization", creator.bearer()).contentType(MediaType.APPLICATION_JSON).content(body(wa1, "r", line(lotItem, "4", null))))
+           .andExpect(status().isUnprocessableEntity());
+        assertThat(jdbc.queryForObject("select item_id from inv.adjustment_line where adjustment_id = ?", UUID.class, id)).isEqualTo(plain);
+        jdbc.update("update item.item_factory set active = false where item_id = ? and factory_id = ?", plain, fa);
+        act(creator, id, "submit", null).andExpect(status().isUnprocessableEntity());
+        assertThat(statusOf(id)).isEqualTo("DRAFT");
+    }
+
     @Test void cancelledAdjustmentsCannotBeApproved() throws Exception {
         UUID id = submitted(line(plain, "5", null));
         act(approver, id, "cancel", null).andExpect(status().isForbidden());

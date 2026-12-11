@@ -131,6 +131,16 @@ class TrackingRulesIT extends PostgresIT {
         assertThat(jdbc.queryForObject("select count(*) from inv.stock_ledger_serial ls join inv.serial_unit u on u.id = ls.serial_unit_id where u.item_id = ?", Integer.class, serialItem)).isEqualTo(3);
     }
 
+    @Test void aSerialCanOnlyBeRemovedFromTheClassItWasReceivedInto() {
+        post(cmd(serialItem, warehouse, MovementKind.ADJUST_IN, "1", null, List.of("SN-FG")));       // received as FG (helper default)
+        PostingCommand rawIn = new PostingCommand(factory, warehouse, bin, serialItem, InventoryClass.RAW, MovementKind.ADJUST_IN, BigDecimal.ONE, "PCS", null, List.of("SN-RAW"), "TEST", UUID.randomUUID(), "1", null, null);
+        tx.execute(s -> posting.post(rawIn));
+        PostingCommand wrongClass = new PostingCommand(factory, warehouse, bin, serialItem, InventoryClass.FG, MovementKind.ADJUST_OUT, BigDecimal.ONE.negate(), "PCS", null, List.of("SN-RAW"), "TEST", UUID.randomUUID(), "1", null, null);
+        assertThatThrownBy(() -> tx.execute(s -> posting.post(wrongClass))).isInstanceOf(BusinessRuleException.class).hasMessageContaining("not in stock");
+        assertThat(serialStatus(serialItem, "SN-RAW")).isEqualTo("IN_STOCK");
+        assertThat(jdbc.queryForObject("select qty_on_hand from inv.stock_balance where item_id = ? and inventory_class = 'FG'", BigDecimal.class, serialItem).compareTo(BigDecimal.ONE)).isZero();
+    }
+
     @Test void reversingSerialMovementsRestoresTheirStates() {
         PostingResult received = post(in(serialItem, "1", null, List.of("SN-1")));
         PostingResult removed = post(out(serialItem, "-1", null, List.of("SN-1")));
@@ -148,6 +158,15 @@ class TrackingRulesIT extends PostgresIT {
             return posting.post(in(bothItem, "1", lot("B-1"), List.of("X")));
         })).isInstanceOf(BusinessRuleException.class);
         assertThat(count("inv.stock_ledger", bothItem) + count("inv.serial_unit", bothItem) + count("inv.lot", bothItem)).isZero();
+    }
+
+    @Test void repostingTheSameKeyWithANewLotNumberIsAConflictAndLeavesNoOrphanLot() {
+        UUID doc = UUID.randomUUID();
+        PostingCommand first = new PostingCommand(factory, warehouse, bin, lotItem, InventoryClass.FG, MovementKind.ADJUST_IN, new BigDecimal("3"), "PCS", lot("L-ONE"), null, "TEST", doc, "1", null, null);
+        PostingCommand again = new PostingCommand(factory, warehouse, bin, lotItem, InventoryClass.FG, MovementKind.ADJUST_IN, new BigDecimal("3"), "PCS", lot("L-TWO"), null, "TEST", doc, "1", null, null);
+        tx.execute(s -> posting.post(first));
+        assertThatThrownBy(() -> tx.execute(s -> posting.post(again))).isInstanceOf(com.pms.platform.web.ConflictException.class);
+        assertThat(count("inv.lot", lotItem)).isEqualTo(1);
     }
 
     @Test void itemsTrackedByLotAndSerialKeepBoth() {

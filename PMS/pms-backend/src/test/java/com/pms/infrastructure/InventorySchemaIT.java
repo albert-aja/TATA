@@ -64,8 +64,8 @@ class InventorySchemaIT extends PostgresIT {
     }
 
     @Test void serialNumbersAreUniquePerItem() {
-        jdbc.update("insert into inv.serial_unit(id, item_id, serial_no, status, factory_id) values (?, ?, 'SN-1', 'IN_STOCK', ?)", UUID.randomUUID(), item, factory);
-        assertThatThrownBy(() -> jdbc.update("insert into inv.serial_unit(id, item_id, serial_no, status, factory_id) values (?, ?, 'SN-1', 'IN_STOCK', ?)", UUID.randomUUID(), item, factory))
+        jdbc.update("insert into inv.serial_unit(id, item_id, serial_no, status, factory_id, inventory_class) values (?, ?, 'SN-1', 'IN_STOCK', ?, 'RAW')", UUID.randomUUID(), item, factory);
+        assertThatThrownBy(() -> jdbc.update("insert into inv.serial_unit(id, item_id, serial_no, status, factory_id, inventory_class) values (?, ?, 'SN-1', 'IN_STOCK', ?, 'RAW')", UUID.randomUUID(), item, factory))
                 .isInstanceOf(DataAccessException.class);
     }
 
