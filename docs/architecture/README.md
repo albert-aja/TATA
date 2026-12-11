@@ -24,4 +24,14 @@ Architecture set for introducing the Production Management System (PMS) next to 
 7. **Backend-enforced scope.** Organization → legal entity → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
 8. **One PMS deployable** (modular monolith), no microservices, no broker, no shared library on day one.
 
-Nothing in this folder has been implemented in code yet.
+## Repository layout
+
+```
+<root>/        (to be renamed to the company name)
+├─ SMS/        existing system: core-backend, sms-web, workerapp-mobile, ecommerce-web, ecommerce-mobile, compose
+├─ PMS/        new system (placeholder until Phase 1)
+├─ contracts/  shared OpenAPI + event schemas (specs only)
+└─ docs/       this architecture set + infrastructure guide
+```
+
+No PMS application code exists yet; the only code-adjacent change so far is moving SMS into `SMS/` (paths only).

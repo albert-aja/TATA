@@ -1,6 +1,7 @@
 # 01 — Repository Assessment (Phase 1)
 
 > Status: Draft for approval · Date: 2026-12-11 · Scope: `C:\D\Project\SMS` at commit `4b8f429` (v1.2.0)
+> Path note: this assessment was written when the SMS projects sat at the repo root. They now live under `SMS/` (e.g. `SMS/core-backend`, `SMS/about_project.md`); `docs/` and `contracts/` stay at the root (see 02 §11).
 > Method: read-only inspection of `core-backend`, migrations V1–V46, security config, product/inventory/procurement/numbering modules, and the layout of `sms-web`, `workerapp-mobile`, `ecommerce-*`. Not every file was read; claims below cite what was actually inspected. Items marked **(verify)** need a deeper check before relying on them.
 
 ## 1. What exists today

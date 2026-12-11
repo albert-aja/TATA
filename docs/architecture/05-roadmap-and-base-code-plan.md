@@ -16,7 +16,7 @@
 ### Phase 0 — Decisions & contracts (≈1–2 weeks)
 - Approve docs 01–05; finalize ADRs 001–011.
 - Decided: one Supabase project for now (ADR-002/012); serial + lot + pallet tracking (ADR-013); multiple legal entities (ADR-015); physical transfers only, no valuation/tax/invoicing/postings in this phase (ADR-014).
-- Decide: legal-entity structure of the group (which factories/stores belong to which entity); monorepo layout; SSCC/GS1 company prefix source; label printer models; label formats.
+- Decide: legal-entity structure of the group (which factories/stores belong to which entity); repo layout (decided: `SMS/`, `PMS/`, `contracts/`, `docs/`); SSCC/GS1 company prefix source; label printer models; label formats.
 - Draft `contracts/` skeleton: event envelope schema, shipment event schemas (draft only).
 - Create the PMS repo folders with README/CI skeletons — **no features**.
 - *Exit:* signed-off architecture, backlog of Phase 1 stories.
@@ -99,10 +99,11 @@ SMS outbox/inbox + integration config; product/location link tables; inbound shi
 ### Tier 3 — Not recommended
 Splitting Fleet/E-commerce from `core-backend`; sharing a library with PMS day one; introducing an API gateway or broker.
 
-### Immediate low-risk repo preparation (proposed for your approval; docs/scaffold only)
-1. Commit `docs/architecture/*` (this set).
-2. Add `contracts/README.md` with the contract rules (no schemas yet).
-3. Add `pms-*` folder placeholders **only when Phase 1 starts**.
+### Repo preparation (done; path-only, no code changes)
+1. `docs/architecture/*` committed.
+2. Existing SMS projects moved into `SMS/` (`core-backend`, `sms-web`, `workerapp-mobile`, `ecommerce-web`, `ecommerce-mobile`, compose, `.env.example`, `RUN.md`, `about_project.md`); relative paths between them are unchanged. Verified: `docker compose config` valid, `core-backend` compiles.
+3. `PMS/README.md` and `contracts/README.md` placeholders added. `pms-*` project folders are created only when Phase 1 starts.
+4. Not verified after the move: full test suites, Flutter builds, web builds. Run them once before relying on the new layout. The repo root folder will be renamed to the company name later (no path inside the repo depends on the root name).
 
 ## 5. Risk register
 

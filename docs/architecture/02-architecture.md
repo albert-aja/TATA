@@ -217,17 +217,22 @@ Cross-cutting mobile decisions:
 | Supabase | shared project (staff) — ideally separate from customer project | |
 | contracts/ | repo folder (OpenAPI, JSON Schema) | validated in both CIs |
 
-Independent CI/CD pipelines per backend; migrations run only against their own DB. A customer can deploy SMS only, PMS only, or both; enabling integration is a configuration step (partner record + credentials), not a code change. Local dev: add `pms-postgres`, `pms-backend`, `pms-web` to a **separate** compose file so SMS compose stays untouched.
+Independent CI/CD pipelines per backend; migrations run only against their own DB. A customer can deploy SMS only, PMS only, or both; enabling integration is a configuration step (partner record + credentials), not a code change. Local dev: PMS has its **own** `PMS/docker-compose.yml` (`pms-postgres`, `pms-backend`, `pms-web`); `SMS/docker-compose.yml` is never edited for PMS.
 
-Repository layout (monorepo, new top-level folders only):
+Repository layout (monorepo; the repo root folder will be renamed to the company name — `<root>` below):
 ```
-contracts/            OpenAPI + event JSON Schemas (spec only)
-pms-backend/          Spring Boot (Phase 1)
-pms-web/              React
-pms-mobile/           Flutter
-docs/architecture/    this documentation
+<root>/
+├─ SMS/                       the existing system, moved here unchanged (done)
+│  ├─ core-backend/           Spring Boot monolith (incl. Fleet + storefront API)
+│  ├─ sms-web/  workerapp-mobile/  ecommerce-web/  ecommerce-mobile/
+│  ├─ docker-compose.yml  .env.example  RUN.md  about_project.md
+├─ PMS/                       new system (README placeholder only until Phase 1)
+│  ├─ pms-backend/  pms-web/  pms-mobile/   (created in Phase 1/2)
+│  └─ docker-compose.yml      own Postgres + backend + web; never shares a DB with SMS
+├─ contracts/                 OpenAPI + event JSON Schemas (spec only, the only shared artifact)
+└─ docs/                      architecture/ (this set) + infrastructure_setup_guide.md
 ```
-Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, atomic doc/contract changes); folder boundaries are strict so splitting later is mechanical.
+Rules: nothing under `SMS/` may import from `PMS/` or vice versa; each folder builds, tests and deploys on its own; shared specs live only in `contracts/`. Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, atomic doc/contract changes); the strict folder boundaries make a later split mechanical (`git subtree split`/filter-repo).
 
 ## 12. Architectural decision records
 
@@ -248,3 +253,4 @@ Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, at
 | 013 | Tracking is configurable per item/SKU on three independent axes: serial, lot/batch, and pallet (logistics, not an item property); PMS→SMS preserves all references and SMS creates its own records with source-trace fields | One tracking mode per item; SMS adopting PMS records; ignoring pallets | More tables and mismatch rules vs full traceability and configurability. |
 | 014 | Transfers separate three layers: physical movement, valuation, financial settlement. **Current phase builds only the physical layer** plus operational classification (`transfer_type`, legal-entity refs). Valuation/pricing rules/settlement/tax/invoices/postings are documented future work | Build a pricing engine and settlement now; one "transfer price" field | Deferring avoids a half-built accounting/tax subsystem; cost is that finance follow-up of intercompany transfers is manual until the future phase. Design keeps the future layer additive (references shipments by id; optional event fields). |
 | 015 | Organization, Legal Entity and Operating Location are distinct; every store/factory belongs to exactly one legal entity; 1..n entities supported from day one even if one is configured | Entity = organization; entity = location; single-entity assumption | Extra master and FK now vs no retrofit when a second entity appears. Not multi-tenancy: no data isolation by entity unless a scope grant says so. |
+| 016 | Monorepo with system-level folders: `SMS/`, `PMS/`, shared `contracts/` and `docs/` at the root; SMS moved into `SMS/` as a path-only change | Flat root with `pms-*` beside existing folders; repo per system | One-time move of existing paths (all relative refs moved together; compose config and backend compile verified) vs a layout that mirrors the architecture and makes ownership obvious. |
