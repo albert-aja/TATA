@@ -7,7 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.pms.iam.ScopeGrantQuery;
+import com.pms.platform.scope.ScopeContext;
+import com.pms.platform.scope.ScopeService;
 import com.pms.iam.StaffProfile;
 import com.pms.iam.StaffProfileRepository;
 import com.pms.iam.StaffStatus;
@@ -27,7 +28,7 @@ class IdentityJwtConverterTest {
 
     static final String ISS = "https://idp.example/auth/v1";
     StaffProfileRepository profiles = mock(StaffProfileRepository.class);
-    ScopeGrantQuery grants = mock(ScopeGrantQuery.class);
+    ScopeService scopeService = mock(ScopeService.class);
     IdentityJwtConverter converter;
 
     @BeforeEach
@@ -35,7 +36,7 @@ class IdentityJwtConverterTest {
         var props = new IdentityProperties(
                 List.of(new IdentityProperties.Issuer(ISS, "https://idp.example/jwks", "authenticated")),
                 List.of("staff"));
-        converter = new IdentityJwtConverter(props, profiles, grants);
+        converter = new IdentityJwtConverter(props, profiles, scopeService);
     }
 
     private Jwt jwt(String iss, String sub, Map<String, Object> appMetadata) {
@@ -56,8 +57,13 @@ class IdentityJwtConverterTest {
     void acceptsActiveStaffAndMapsPermissionsToAuthorities() {
         StaffProfile p = profile(StaffStatus.ACTIVE);
         when(profiles.findByIdentityIssuerAndAuthSubject(ISS, "u1")).thenReturn(Optional.of(p));
-        when(grants.activeGrantsFor(any())).thenReturn(List.of(
-                new ScopeGrantView("ORG_VIEW", "ORG", null), new ScopeGrantView("ORG_VIEW", "FACTORY", UUID.randomUUID())));
+        var catalog = new com.pms.platform.scope.ScopeCatalog() {
+            public java.util.Set<UUID> allFactories() { return java.util.Set.of(); }
+            public java.util.Set<UUID> factoriesOfLegalEntity(UUID id) { return java.util.Set.of(); }
+            public Optional<UUID> factoryOfWarehouse(UUID id) { return Optional.empty(); }
+        };
+        when(scopeService.contextFor(any())).thenReturn(ScopeContext.of(List.of(
+                new ScopeGrantView("ORG_VIEW", "ORG", null), new ScopeGrantView("ORG_VIEW", "FACTORY", UUID.randomUUID())), catalog));
         var auth = converter.convert(jwt(ISS, "u1", Map.of("principal_type", "staff")));
         assertThat(auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)).containsExactly("ORG_VIEW");
         assertThat(auth.getPrincipal()).isInstanceOf(PmsPrincipal.class);

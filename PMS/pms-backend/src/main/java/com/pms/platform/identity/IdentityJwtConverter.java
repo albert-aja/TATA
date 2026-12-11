@@ -1,12 +1,10 @@
 package com.pms.platform.identity;
 
-import com.pms.iam.ScopeGrantQuery;
 import com.pms.iam.StaffProfile;
 import com.pms.iam.StaffProfileRepository;
 import com.pms.iam.StaffStatus;
 import com.pms.platform.scope.ScopeContext;
-import com.pms.platform.scope.ScopeGrantView;
-import java.util.List;
+import com.pms.platform.scope.ScopeService;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -26,12 +24,12 @@ public class IdentityJwtConverter implements Converter<Jwt, AbstractAuthenticati
 
     private final IdentityProperties properties;
     private final StaffProfileRepository profiles;
-    private final ScopeGrantQuery grantQuery;
+    private final ScopeService scopeService;
 
-    public IdentityJwtConverter(IdentityProperties properties, StaffProfileRepository profiles, ScopeGrantQuery grantQuery) {
+    public IdentityJwtConverter(IdentityProperties properties, StaffProfileRepository profiles, ScopeService scopeService) {
         this.properties = properties;
         this.profiles = profiles;
-        this.grantQuery = grantQuery;
+        this.scopeService = scopeService;
     }
 
     @Override
@@ -47,10 +45,9 @@ public class IdentityJwtConverter implements Converter<Jwt, AbstractAuthenticati
                 .filter(p -> p.getStatus() == StaffStatus.ACTIVE)
                 .orElseThrow(() -> new BadCredentialsException("No active staff profile"));
 
-        List<ScopeGrantView> grants = grantQuery.activeGrantsFor(profile.getId());
-        Set<String> permissions = grants.stream().map(ScopeGrantView::permissionCode).collect(Collectors.toSet());
-        PmsPrincipal principal = new PmsPrincipal(profile.getId(), identity.issuer(), identity.subject(),
-                permissions, ScopeContext.empty());
+        ScopeContext scope = scopeService.contextFor(profile.getId());
+        Set<String> permissions = scope.permissions();
+        PmsPrincipal principal = new PmsPrincipal(profile.getId(), identity.issuer(), identity.subject(), permissions, scope);
         return new PmsAuthenticationToken(principal, jwt,
                 permissions.stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList()));
     }
