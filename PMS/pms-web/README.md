@@ -2,7 +2,9 @@
 
 Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
 
-## Status — Phase 2a
+## Status — Phase 2b
+
+Inventory (Phase 2b): **Warehouse → Stock** (filters, lot/expiry, reconcile ledger vs balances), **Ledger** (signed movements, serials, reversals, limit and date range) and **Adjustments** (list, create/edit form with lot and serial rules, detail with submit / approve / reject / cancel; the approver can never be the submitter). Bins are managed from the warehouse rows on the factory page. Phase 2a:
 
 Item master (Phase 2a): **Items** (list with search/kind filter, create/edit with lot/serial tracking, GTIN and shelf-life rules, detail page with per-factory activation) and **Units & categories** (units, global conversions, category tree). Masters are global; "Set in factory" is per factory. Phase 1 features:
 
