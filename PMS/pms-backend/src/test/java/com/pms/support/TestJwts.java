@@ -41,6 +41,29 @@ public final class TestJwts {
         return NimbusJwtDecoder.withPublicKey(PUBLIC).build();
     }
 
+    /** JWKS document (public key only) as served by an identity provider. */
+    public static String jwksJson() {
+        return new com.nimbusds.jose.jwk.JWKSet(new com.nimbusds.jose.jwk.RSAKey.Builder(PUBLIC).keyID("test-key").build()).toString();
+    }
+
+    /** Fully controllable token for validator tests. alg is RS256 or HS256 (signed with a throwaway secret). */
+    public static String custom(String issuer, String audience, Instant expiresAt, String alg) {
+        try {
+            JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(issuer).subject("s").audience(audience)
+                    .issueTime(Date.from(expiresAt.minusSeconds(1200))).expirationTime(Date.from(expiresAt)).build();
+            if (alg.equals("HS256")) {
+                SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+                jwt.sign(new com.nimbusds.jose.crypto.MACSigner(new byte[32]));
+                return jwt.serialize();
+            }
+            SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+            jwt.sign(new RSASSASigner(PRIVATE));
+            return jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** principalType null = claim absent. */
     public static String token(String issuer, String subject, String principalType) {
         try {

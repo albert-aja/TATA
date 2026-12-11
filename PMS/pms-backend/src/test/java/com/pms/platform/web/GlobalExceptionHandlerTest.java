@@ -21,6 +21,8 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/t/rule") void br() { throw new BusinessRuleException("bad state"); }
         @GetMapping("/t/denied") void ad() { throw new AccessDeniedException("x"); }
         @GetMapping("/t/crash") void crash() { throw new IllegalStateException("secret internals"); }
+        @GetMapping("/t/uuid/{id}") void uuid(@org.springframework.web.bind.annotation.PathVariable java.util.UUID id) { }
+        @org.springframework.web.bind.annotation.PostMapping("/t/body") void body(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> b) { }
     }
 
     MockMvc mvc;
@@ -51,5 +53,24 @@ class GlobalExceptionHandlerTest {
     @Test void unhandledIs500AndDoesNotLeakMessage() throws Exception {
         mvc.perform(get("/t/crash")).andExpect(status().isInternalServerError())
            .andExpect(jsonPath("$.message").value("Unexpected error"));
+    }
+
+    @Test void malformedPathVariableIs400NotServerError() throws Exception {
+        mvc.perform(get("/t/uuid/not-a-uuid")).andExpect(status().isBadRequest());
+    }
+
+    @Test void malformedJsonBodyIs400() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/t/body")
+                .contentType("application/json").content("{not json")).andExpect(status().isBadRequest());
+    }
+
+    @Test void wrongHttpMethodIs405() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/t/notfound"))
+           .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test void unsupportedMediaTypeIs415() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/t/body")
+                .contentType("text/plain").content("x")).andExpect(status().isUnsupportedMediaType());
     }
 }

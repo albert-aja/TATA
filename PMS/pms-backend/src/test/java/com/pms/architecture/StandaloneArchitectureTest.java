@@ -1,5 +1,6 @@
 package com.pms.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -34,4 +35,12 @@ class StandaloneArchitectureTest {
             noClasses().that().resideInAPackage("com.pms.platform..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.org..")
                     .because("platform is the foundation; org implements platform interfaces, not the reverse");
+
+    /** Scoped data must be read through the service that applies ScopeContext (docs 02 §9 data-layer guard). */
+    @ArchTest
+    static final ArchRule orgRepositoriesAreOnlyUsedByOrgService =
+            classes().that().resideInAPackage("com.pms.org..")
+                    .and().areAssignableTo(org.springframework.data.repository.Repository.class)
+                    .should().onlyHaveDependentClassesThat().haveSimpleName("OrgService")
+                    .because("controllers and other classes must not fetch scoped aggregates without the scope checks in OrgService");
 }
