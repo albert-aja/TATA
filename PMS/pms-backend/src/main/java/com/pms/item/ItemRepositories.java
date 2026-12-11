@@ -12,3 +12,9 @@ interface CategoryRepository extends JpaRepository<Category, UUID> {
 interface ItemRepository extends JpaRepository<Item, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Item> {
     boolean existsByCodeIgnoreCase(String code);
 }
+
+interface ItemFactoryRepository extends JpaRepository<ItemFactory, UUID> {
+    java.util.Optional<ItemFactory> findByItemIdAndFactoryId(UUID itemId, UUID factoryId);
+    List<ItemFactory> findAllByFactoryId(UUID factoryId);
+    List<ItemFactory> findAllByItemId(UUID itemId);
+}
