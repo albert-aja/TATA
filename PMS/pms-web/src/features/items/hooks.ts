@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { itemsApi } from "./api";
-import type { ItemFactoryInput, ItemInput, ItemListParams, ItemUpdateInput } from "./types";
+import type { Uom, ItemFactoryInput, ItemInput, ItemListParams, ItemUpdateInput } from "./types";
 
 export const useItems = (params: ItemListParams) => useQuery({ queryKey: ["items", params], queryFn: () => itemsApi.list(params) });
 export const useItem = (id: string) => useQuery({ queryKey: ["item", id], queryFn: () => itemsApi.get(id) });
@@ -49,3 +49,22 @@ export function useSetItemActive(itemId: string) {
     },
   });
 }
+
+export const useConversions = () => useQuery({ queryKey: ["conversions"], queryFn: () => itemsApi.conversions() });
+
+function useInvalidating<T, R>(fn: (v: T) => Promise<R>, keys: string[], message: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => { keys.forEach((k) => void qc.invalidateQueries({ queryKey: [k] })); enqueueSnackbar(message, { variant: "success" }); },
+  });
+}
+
+export const useCreateUom = () => useInvalidating((input: Uom) => itemsApi.createUom(input), ["uoms"], "Unit created");
+export const useCreateConversion = () =>
+  useInvalidating((input: { itemId?: string; fromUom: string; toUom: string; factor: number }) => itemsApi.createConversion(input), ["conversions"], "Conversion created");
+export const useCreateCategory = () =>
+  useInvalidating((input: { code: string; name: string; parentId?: string | null }) => itemsApi.createCategory(input), ["item-categories"], "Category created");
+export const useUpdateCategory = () =>
+  useInvalidating((v: { id: string; name: string; parentId: string | null; active: boolean; version: number }) =>
+    itemsApi.updateCategory(v.id, { name: v.name, parentId: v.parentId, active: v.active, version: v.version }), ["item-categories"], "Category saved");
