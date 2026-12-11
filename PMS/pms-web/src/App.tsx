@@ -10,6 +10,7 @@ const HomePage = lazy(() => import("./features/home/HomePage"));
 const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
 const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
 const ItemListPage = lazy(() => import("./features/items/ItemListPage"));
+const ItemDetailPage = lazy(() => import("./features/items/ItemDetailPage"));
 const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
 const RolesPage = lazy(() => import("./features/roles/RolesPage"));
 
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="admin/factories" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryListPage /></ProtectedRoute>} />
           <Route path="admin/factories/:id" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryDetailPage /></ProtectedRoute>} />
           <Route path="items" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemListPage /></ProtectedRoute>} />
+          <Route path="items/:id" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemDetailPage /></ProtectedRoute>} />
           <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
           <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
         </Route>
