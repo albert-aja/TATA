@@ -37,17 +37,19 @@ class OrgService {
     private final LegalEntityRepository legalEntities;
     private final FactoryRepository factories;
     private final WarehouseRepository warehouses;
+    private final BinRepository bins;
     private final ScopeGuard scope;
     private final AuditService audit;
     private final String organizationCode;
 
     OrgService(OrganizationRepository organizations, LegalEntityRepository legalEntities, FactoryRepository factories,
-               WarehouseRepository warehouses, ScopeGuard scope, AuditService audit,
+               WarehouseRepository warehouses, BinRepository bins, ScopeGuard scope, AuditService audit,
                @Value("${pms.organization.code:ORG1}") String organizationCode) {
         this.organizations = organizations;
         this.legalEntities = legalEntities;
         this.factories = factories;
         this.warehouses = warehouses;
+        this.bins = bins;
         this.scope = scope;
         this.audit = audit;
         this.organizationCode = organizationCode;
@@ -177,6 +179,49 @@ class OrgService {
         w = warehouses.saveAndFlush(w);
         audit.record("WAREHOUSE_CREATED", "warehouse", w.getId(), factoryId, null, WarehouseResponse.of(w));
         return WarehouseResponse.of(w);
+    }
+
+    // ------------------------------------------------------------ bins
+    @Transactional(readOnly = true)
+    List<BinResponse> listBins(UUID warehouseId) {
+        visibleWarehouse(warehouseId);
+        return bins.findAllByWarehouseIdOrderByCode(warehouseId).stream().map(BinResponse::of).toList();
+    }
+
+    BinResponse createBin(UUID warehouseId, BinRequest req) {
+        Warehouse w = visibleWarehouse(warehouseId);
+        if (!scope.current().can(MANAGE, w.getFactoryId())) {
+            throw new AccessDeniedException("Missing ORG_MANAGE for this factory");
+        }
+        String code = req.code().trim();
+        if (code.isEmpty()) {
+            throw new BusinessRuleException("Bin code is required");
+        }
+        if (bins.existsByWarehouseIdAndCode(warehouseId, code)) {
+            throw new ConflictException("Bin code already exists in this warehouse: " + code);
+        }
+        Bin b = new Bin();
+        b.setWarehouseId(warehouseId);
+        b.setCode(code);
+        b.setZone(req.zone());
+        b.setAisle(req.aisle());
+        b.setRack(req.rack());
+        b.setLevel(req.level());
+        b.setPosition(req.position());
+        b.setBinType(req.binType());
+        b.setCapacityNote(req.capacityNote());
+        b = bins.saveAndFlush(b);
+        audit.record("BIN_CREATED", "bin", b.getId(), w.getFactoryId(), null, BinResponse.of(b));
+        return BinResponse.of(b);
+    }
+
+    /** The warehouse if the caller may see it (factory scope or direct warehouse grant), else 404. */
+    private Warehouse visibleWarehouse(UUID warehouseId) {
+        Warehouse w = warehouses.findById(warehouseId).orElseThrow(() -> new NotFoundException("Warehouse not found"));
+        if (!scope.current().canWarehouse(VIEW, w.getFactoryId(), w.getId())) {
+            throw new NotFoundException("Warehouse not found");
+        }
+        return w;
     }
 
     // ------------------------------------------------------------ helpers

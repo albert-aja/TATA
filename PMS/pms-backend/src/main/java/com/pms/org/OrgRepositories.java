@@ -24,3 +24,8 @@ interface WarehouseRepository extends JpaRepository<Warehouse, UUID>, JpaSpecifi
     boolean existsByFactoryIdAndCode(UUID factoryId, String code);
     List<Warehouse> findAllByFactoryId(UUID factoryId);
 }
+
+interface BinRepository extends JpaRepository<Bin, UUID> {
+    boolean existsByWarehouseIdAndCode(UUID warehouseId, String code);
+    List<Bin> findAllByWarehouseIdOrderByCode(UUID warehouseId);
+}
