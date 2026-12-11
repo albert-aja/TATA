@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useAuthStore } from "../../store/authStore";
+import ItemFormDialog from "./ItemFormDialog";
 import { useItems } from "./hooks";
 import { ITEM_KINDS, KIND_LABELS, type ItemKind } from "./types";
 
@@ -14,7 +15,7 @@ export default function ItemListPage() {
   const [kind, setKind] = useState<ItemKind | "">("");
   const q = useDebouncedValue(search.trim(), 300);
   const items = useItems({ q: q || undefined, kind: kind || undefined });
-  const [, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
 
   return (
     <Box>
@@ -57,6 +58,7 @@ export default function ItemListPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      {canManage && <ItemFormDialog open={formOpen} onClose={() => setFormOpen(false)} />}
     </Box>
   );
 }
