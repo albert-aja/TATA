@@ -1,0 +1,218 @@
+# 02 — Proposed Architecture (Phase 2)
+
+> Status: Draft for approval · Date: 2026-12-11 · Depends on: [01-assessment.md](01-assessment.md)
+> Decisions already agreed with the product owner: Option A (shared login, local ownership); PMS standalone first, SMS integration later; single company group (no multi-company tenancy).
+
+## 1. Platform overview
+
+```
+                         ┌──────────────────────────┐
+                         │      Supabase Auth       │  identity only: sub, iss, aud, principal_type
+                         └────────────┬─────────────┘
+              JWT (identity only)     │      JWT (identity only)
+        ┌─────────────────────────────┴───────────────────────────────┐
+        ▼                                                             ▼
+┌────────────────────────────────┐                     ┌────────────────────────────────┐
+│ SMS  (existing)                │                     │ PMS  (new, standalone)         │
+│ sms-web · workerapp-mobile     │                     │ pms-web · pms-mobile (Flutter) │
+│ ecommerce-web/mobile           │                     │                                │
+│ ┌────────────────────────────┐ │                     │ ┌────────────────────────────┐ │
+│ │ core-backend (monolith)    │ │                     │ │ pms-backend (monolith)     │ │
+│ │ + Fleet + Storefront       │ │                     │ │ modular, own packages      │ │
+│ └─────────────┬──────────────┘ │                     │ └─────────────┬──────────────┘ │
+│               ▼                │                     │               ▼                │
+│        SMS PostgreSQL          │                     │        PMS PostgreSQL          │
+│        (+ Redis)               │                     │        (no Redis required)     │
+└───────────────┬────────────────┘                     └───────────────┬────────────────┘
+                │          OPTIONAL, explicitly enabled per partner    │
+                └──── sync REST (queries/validation) + async events ───┘
+                      outbox ─► HTTPS delivery ─► inbox (idempotent)
+                      contracts/ (OpenAPI + JSON Schema) is the only shared artifact
+```
+
+Principles: two deployables, two databases, no shared runtime code, no shared tables, integration off by default, each side fully functional if the other is down or absent.
+
+## 2. SMS and PMS boundaries
+
+| | SMS owns | PMS owns |
+|---|---|---|
+| Locations | Stores, showrooms, retail warehouses | Factories, factory warehouses, bins, workstations |
+| Products | Commercial products/variants, price, promotions, e-commerce content, serial/warranty | Items: raw material, packaging, semi-finished, finished good; BOMs; routings |
+| Inventory | Serialized `stock_unit`, store stock | Lot/pallet/bin quantity ledger: RM, WIP, FG, rejected, scrap, packaging |
+| Documents | Sales, purchase from external suppliers, delivery notes, installment, payroll… | PO for materials, goods receipt, work orders, issues, outputs, inspections, shipments |
+| People | Employee (HR, payroll, attendance) | Staff profile (lean) + role grants + scope grants |
+| Cross-cutting | Own approvals, audit, numbering, notifications | Own approvals, audit, numbering, notifications |
+
+Anything that crosses the line is a **contract** (doc 03). There is no "shared service" with business logic.
+
+## 3. Backend structure
+
+### 3.1 SMS
+**Unchanged** for PMS Phases 1–5. Later (Phase 6) it gains a bounded `integration` package: outbox, inbox, partner config, product/location link, shipment receipt. No other package is allowed to reference it.
+
+### 3.2 PMS (`pms-backend`, new)
+Same stack as SMS: Java 21, Spring Boot 4.1, JPA/Hibernate, Flyway, Testcontainers, springdoc. A **modular monolith** with package-per-module (`com.pms.<module>`), each exposing a small service interface and domain events; enforced by ArchUnit (or Spring Modulith) tests.
+
+```
+com.pms
+├─ platform        identity (JWT→profile), scope guard, audit, numbering, outbox, inbox, errors
+├─ org             organization(1 row), factory, warehouse, bin, workstation
+├─ item            item master, categories, UoM + conversions, supplier-item
+├─ procurement     supplier, purchase order, goods receipt (material inbound)
+├─ inventory       lots, pallets, ledger, balances, reservation, putaway, transfer, adjustment, count
+├─ bom             BOM header, versions, lines, effectivity, approval
+├─ routing         routing, versions, operations, workstation assignment
+├─ planning        production plan, (later: MRP, capacity, scheduling)
+├─ workorder       work order, operations, material requirements, status machine
+├─ execution       material issue/return, consumption, output, scrap, progress (mobile-facing)
+├─ quality         plans, checklists, inspections, defects, NCR/rework
+├─ costing         standard cost, actual cost, WO cost roll-up
+├─ reporting       read models, dashboards, exports
+└─ integration     (Phase 6) partner config, product link, shipment, delivery worker — optional, off by default
+```
+
+Dependency rules (checked by tests):
+- `platform` and `org`, `item` are leaf-ish foundations; every module may depend on them.
+- `workorder → bom, routing, item, inventory(service API)`; `execution → workorder, inventory`; `costing → inventory ledger events, workorder`; `reporting → read-only on any`.
+- Cross-module calls go through service interfaces or domain events — never through another module's repository/entity.
+- `integration` may depend inward; **nothing depends on `integration`**. Removing the package must leave PMS compiling and fully working. This is how "standalone" is enforced in code, not just in policy.
+
+### 3.3 Why not microservices (ADR-005)
+Per your guideline: one PMS deployable. Module seams (own tables, interface-only access) keep extraction possible later (likely candidates: `reporting`, `integration`). A broker, API gateway or separate identity service is not needed at this scale.
+
+## 4. Database ownership
+
+- **SMS DB** — unchanged; owned only by `core-backend`.
+- **PMS DB** — separate PostgreSQL instance in all environments (separate compose service, credentials and backup). Owned only by `pms-backend`.
+- **Within PMS**, one schema per module (`org`, `item`, `inv`, `bom`, `wo`, `qc`, `cost`, `proc`, `integ`, `audit`, `iam`). Rule: FKs only within a schema, plus references to `org.*` and `item.*` reference data; across other modules use id columns validated by the owning service. This keeps modules extractable (doc 04).
+- No cross-system FK, view, dblink, FDW or shared credentials. CI check greps PMS migrations for `sms_`/foreign-server references; infrastructure ensures PMS credentials cannot even connect to the SMS DB.
+- Redis: SMS keeps it. PMS MVP uses Postgres for numbering and idempotency; Redis optional later for cache only.
+
+## 5. Shared capabilities — what is shared and what is not
+
+| Capability | Decision | Rationale |
+|---|---|---|
+| Authentication | **Shared** (Supabase Auth) | Same person, one login, one MFA/password policy. |
+| Identity claim set | Shared **contract**: `sub`, `iss`, `aud`, `email`, `principal_type=staff` | Identity only; no roles/permissions. |
+| Organization name/ID | Shared **config value** (`ORG_ID`) in both systems | Single company group; no org service needed. |
+| Employee profile | **Independent** per system | A manufacturer may have no SMS; PMS must not read SMS HR data. |
+| Roles/permissions/scopes | **Independent** | Different domains, different roles; identity in one ≠ access in other. |
+| Locations | **Independent** (stores in SMS, factories in PMS), linked only by integration config | |
+| Product master | **Independent** (ADR-004) | |
+| Integration management | Each side owns its half; contracts shared as files | |
+| Technical utilities | Copy small code; shared package only after stabilizing (ADR-006) | Avoid a runtime/version coupling. |
+
+## 6. Identity, authentication and authorization (Option A in detail)
+
+**JWT** (Supabase-issued) used by both systems contains identity only:
+`sub` (= `auth_user_id`), `iss`, `aud`, `exp`, `email`, and a custom `app_metadata.principal_type` of `staff` or `customer`. **No** role, permission, store, factory or tenant claims.
+
+Each backend, per request:
+1. Validate signature (JWKS), `iss`, `exp`, and that `aud` includes that system's audience (`sms` or `pms`) — or, if a single Supabase audience is used, require the principal type claim.
+2. Reject `principal_type != staff`.
+3. Load the **local** staff profile by `auth_user_id`. **None → 401/403.** (SMS already behaves this way; PMS replicates.)
+4. Load local role grants and scope grants → build principal. Authorities are derived from local DB each request (cache with short TTL later), so revocation is immediate and independent per system.
+
+Properties required by the product owner and how they hold:
+- *Identity in one system never grants access to the other*: access exists only if a local profile + grant exists.
+- *Different roles per system*: separate tables.
+- *Backend enforcement*: the scope guard is in the service/data layer (§9), not in menus.
+
+Provisioning: an admin in PMS creates a staff profile and **binds** it to a Supabase user via an explicit invite (Supabase admin API returns `auth_user_id`) — not by auto-matching email on first login (account-takeover risk). Deactivating a profile in either system blocks only that system; Supabase-level disable blocks both.
+
+Recommendation (separate task, not blocking): move customers to a **separate Supabase project/user pool** from staff, which removes the "customer token reaches staff API" class of risk at the root. Until then the `principal_type` + local-profile checks provide defense in depth.
+
+## 7. Integration architecture (summary; details in doc 03)
+
+- Off by default: no PMS code path requires SMS; no `integration` config → module is inert.
+- **Sync REST** for queries/validation/commands needing an immediate answer (e.g. resolve a store, validate a product link, fetch shipment status).
+- **Async events** via transactional outbox → HTTPS delivery with retry/backoff/dead-letter → receiver inbox with idempotency.
+- Versioned, schema-validated payloads; service-to-service credentials separate from user tokens; every delivery audited.
+
+## 8. Organization and location hierarchy
+
+```
+Organization (1 company group; ORG_ID config)
+ ├─ Business Unit: RETAIL        → SMS stores        (SMS owns)
+ └─ Business Unit: MANUFACTURING → PMS factories     (PMS owns)
+        Factory
+         ├─ Warehouse  (RM, WIP, FG, QUARANTINE, SCRAP, PACKAGING …)
+         │    └─ Bin/Location (rack-aisle-level-position)
+         └─ Workstation / Line
+```
+
+- PMS stores `organization` as a single row and `factory.organization_id` for forward-compat; no tenant filter machinery (single group).
+- A **location scope** in PMS = `FACTORY` or `WAREHOUSE`. A scope of `ORG` means "all factories" (HQ).
+- SMS keeps its `store` untouched. A factory and a store are linked only by an optional **location link** in the integration layer (a store may be the destination of shipments from factory X).
+- A shared item master does **not** imply shared stock: stock balance is always keyed by (warehouse/bin, item, lot, status), and visible only to staff with a scope covering that warehouse.
+
+## 9. Role and permission model (PMS)
+
+Three layers, all evaluated server-side:
+
+1. **Permission** — `RESOURCE_ACTION` codes, e.g. `WO_CREATE`, `WO_RELEASE`, `INV_ADJUST`, `BOM_APPROVE`, `QC_INSPECT`, `SHIPMENT_DISPATCH`.
+2. **Role** — named bundle of permissions (Factory Manager, Warehouse Operator, QC Inspector, Production Planner, Cost Accountant, HQ Viewer…). Roles are data, editable per deployment.
+3. **Scope grant** — `(staff_profile, role, scope_type, scope_id, valid_from/to, granted_by)` where `scope_type ∈ {ORG, FACTORY, WAREHOUSE}`. A staff member can hold several grants (e.g. Operator @ Factory A, Viewer @ Factory B = explicit cross-location access).
+
+Enforcement design:
+- `ScopeContext` built per request from grants: `Set<permission → Set<scopeId>>`.
+- Method guard: `@PreAuthorize("@scope.can('WO_RELEASE', #factoryId)")` for command endpoints.
+- **Data-layer guard** (the important one): every repository query for scoped aggregates takes the allowed scope set (Spring Data `Specification` helper `ScopedSpec.inScope(ctx)`); list endpoints cannot be written without it. ArchUnit test: scoped entities may only be fetched through scope-aware repository methods.
+- ID-based fetches (`GET /work-orders/{id}`) verify the entity's factory against the context → 404 (not 403) for out-of-scope to avoid existence leaks.
+- Optional defense in depth: Postgres RLS using a per-transaction `SET LOCAL app.scope_ids`. Recommended for `inv.*` (highest risk). Decision deferred to Phase 2; trade-off is test/ops complexity.
+- Mandatory negative tests: for each scoped endpoint, a user from Factory B gets empty/404 on Factory A data. Part of the definition of done.
+- Audit: grant changes, cross-location access, adjustments, approvals, dispatches.
+
+## 10. Web and mobile structure
+
+### Production Web (`pms-web`)
+React 19 + TypeScript + Vite + MUI (same as `sms-web`, forking its shell: layout, protected routes, command palette, bulk actions, i18n, Vitest). Feature folders mirror backend modules: `items`, `boms`, `planning`, `work-orders`, `routing`, `workstations`, `warehouse`, `quality`, `costing`, `reports`, `admin` (factories, staff, roles, scopes). Location selector in the header drives the *requested* scope; the backend decides what is *allowed*.
+
+### Production Mobile (`pms-mobile`, Flutter)
+New app (not a flavor of `workerapp-mobile`: different users, scope model, release cadence, offline data). Reuse design from worker app cores: `network`, `offline`, `security`, `storage`, `hardware`. Feature folders: `warehouse` (receive, putaway, transfer, issue, return, count, dispatch), `production` (work orders, start/complete, consume, output, defects), `quality` (inspection checklist, photos, rework), `logistics` (staging, pallets, loading verification, dispatch docs).
+
+Cross-cutting mobile decisions:
+- **Offline**: local encrypted DB (SQLCipher/drift) + operation queue; every queued command has a client-generated `command_id` (UUID) → server idempotency key. Server is authoritative; conflicts return explicit business errors (e.g. insufficient stock), never silent overwrite.
+- **Scanning**: camera + hardware scanner (Zebra DataWedge intent); GS1-style labels (SSCC for pallets, GTIN, lot).
+- **Label printing**: server renders ZPL/PDF for pallet/lot labels; mobile sends to Bluetooth printer or prints via server queue. Printer abstraction behind one interface.
+- **Secure storage**: tokens in Keystore/Keychain; local DB encrypted; wipe on logout/deactivation.
+
+## 11. Deployment architecture
+
+| Component | Deployable | Notes |
+|---|---|---|
+| core-backend | existing container | unchanged |
+| pms-backend | new container (same Dockerfile pattern) | own env vars, own DB URL |
+| sms-postgres / pms-postgres | two separate instances | different credentials/volumes; **never** same DB or schema |
+| pms-web | static build + nginx (same pattern as `sms-web`) | |
+| pms-mobile | Flutter app store / MDM distribution | |
+| Supabase | shared project (staff) — ideally separate from customer project | |
+| contracts/ | repo folder (OpenAPI, JSON Schema) | validated in both CIs |
+
+Independent CI/CD pipelines per backend; migrations run only against their own DB. A customer can deploy SMS only, PMS only, or both; enabling integration is a configuration step (partner record + credentials), not a code change. Local dev: add `pms-postgres`, `pms-backend`, `pms-web` to a **separate** compose file so SMS compose stays untouched.
+
+Repository layout (monorepo, new top-level folders only):
+```
+contracts/            OpenAPI + event JSON Schemas (spec only)
+pms-backend/          Spring Boot (Phase 1)
+pms-web/              React
+pms-mobile/           Flutter
+docs/architecture/    this documentation
+```
+Monorepo vs repo-per-system: monorepo for now (single team, shared contracts, atomic doc/contract changes); folder boundaries are strict so splitting later is mechanical.
+
+## 12. Architectural decision records
+
+| ADR | Decision | Alternatives rejected | Key trade-off |
+|---|---|---|---|
+| 001 | Two backends, two databases; PMS standalone first | PMS as module/schema in `core-backend` | Cost of duplicate foundations vs strict ownership, independent deploy/sale. Accepted. |
+| 002 | Supabase Auth shared; JWT identity-only with `principal_type`; local profile required | Roles in JWT claims; central authorization service | Per-system admin work vs zero runtime coupling and instant independent revocation. |
+| 003 | Staff profiles independent; no org/directory service now | Platform directory service (Option B) | Double data entry vs no third service. Revisit if admin effort becomes painful; design keeps `auth_user_id` as the stable key so a directory can be added later. |
+| 004 | Independent product catalogs + many-to-many `product_link` owned by the consuming side | Shared product master service; PMS reading SMS catalog | Mapping effort vs autonomy; avoids forcing retail attributes on manufacturing items and vice versa. |
+| 005 | One PMS deployable (modular monolith) | Microservices per domain | Simplicity vs scale granularity. |
+| 006 | Copy small utilities; extract shared package only after ≥3 stable duplicated pieces | Day-one shared library | Duplication vs version coupling. |
+| 007 | PMS numbering in Postgres sequences per (factory, doc type, year) | Redis counters as in SMS | Slight contention vs no Redis dependency, transactional rollback safety. |
+| 008 | Quantity-based, append-only inventory ledger (lot/pallet/bin) | Reuse SMS serialized `stock_unit` | More complex vs fits bulk/lot/WIP reality. |
+| 009 | Shipment-based factory→store transfer with separate ledgers and reconciliation | Shared stock record, or "internal sale/PO" fiction | Reconciliation work vs no accidental merge of inventories. |
+| 010 | Outbox + inbox + HTTPS delivery, no message broker initially | Kafka/RabbitMQ now | Latency/throughput limits vs operational simplicity. Broker can slot behind the same outbox later. |
+| 011 | Scope enforced in data layer (+ optional RLS) | Controller-level checks only | Developer discipline/tests vs real isolation. |

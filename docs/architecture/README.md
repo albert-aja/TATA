@@ -1,0 +1,24 @@
+# Platform Architecture — SMS + PMS
+
+Architecture set for introducing the Production Management System (PMS) next to the existing Store Management System (SMS). Status: **draft for approval**. Date: 2026-12-11.
+
+| Doc | Content |
+|---|---|
+| [01-assessment.md](01-assessment.md) | Phase 1 — what the repo really contains, reuse, limits, gaps |
+| [02-architecture.md](02-architecture.md) | Phase 2 — boundaries, backend, identity/authorization, scope, web/mobile, deployment, ADRs |
+| [03-integration-contracts.md](03-integration-contracts.md) | Optional SMS⇄PMS integration: product linking, shipments, events, idempotency, reconciliation |
+| [04-pms-database-design.md](04-pms-database-design.md) | Phase 3 — PMS schema by domain, ownership, ledgers |
+| [05-roadmap-and-base-code-plan.md](05-roadmap-and-base-code-plan.md) | Phases 4–5 — roadmap, base-code changes, risks, open questions |
+
+## Decisions in one page
+
+1. **Two systems, two backends, two databases.** SMS unchanged; PMS new and standalone.
+2. **Shared login, local ownership.** Supabase Auth, identity-only JWT (`sub`, `iss`, `aud`, `principal_type`). Each system owns its staff profiles, roles, permissions and location scopes; identity in one grants nothing in the other.
+3. **Independent product catalogs.** Manufactured item (PMS) ≠ commercial variant (SMS). Many-to-many `product_link`, owned by the consuming side, with UoM ratio, scope and validity; unmapped goods are quarantined.
+4. **Independent inventories.** PMS: lot/pallet/bin quantity ledger. SMS: serialized units. Factory→store movement is a **shipment**: PMS dispatch moves stock to a PMS-owned in-transit class; SMS posts only on goods receipt; variances reconcile.
+5. **Integration is optional and asynchronous-first.** Outbox → HTTPS → inbox, idempotent, versioned, audited; sync REST for queries.
+6. **PMS standalone first.** Integration code lives in an isolated, removable module and is built in Phase 6; PMS Phases 1–5 need no SMS change.
+7. **Backend-enforced scope.** Organization → business unit → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
+8. **One PMS deployable** (modular monolith), no microservices, no broker, no shared library on day one.
+
+Nothing in this folder has been implemented in code yet.
