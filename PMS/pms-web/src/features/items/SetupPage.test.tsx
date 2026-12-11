@@ -118,6 +118,7 @@ describe("SetupPage", () => {
     await userEvent.click(screen.getByRole("button", { name: /^create/i }));
     await waitFor(() => expect(createCategory).toHaveBeenCalledWith({ code: "ALLOY", name: "Alloys", parentId: "c1" }));
 
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const row = screen.getByText("Steel").closest("tr") as HTMLElement;
     await userEvent.click(within(row).getByRole("switch", { name: /active steel/i }));
     await waitFor(() => expect(updateCategory).toHaveBeenCalledWith("c2", { name: "Steel", parentId: "c1", active: false, version: 0 }));
