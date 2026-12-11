@@ -11,7 +11,7 @@ vi.mock("./api", () => ({
 
 import { useAuthStore } from "../../store/authStore";
 import FactoryDetailPage from "./FactoryDetailPage";
-import { renderWithProviders } from "./testUtils";
+import { renderWithProviders } from "../../test/renderWithProviders";
 
 function as(permissions: string[]) {
   useAuthStore.setState({ profile: { id: "1", fullName: "A", permissions, grants: [] }, loaded: true });

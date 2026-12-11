@@ -7,7 +7,7 @@ const legalEntities = vi.fn();
 vi.mock("./api", () => ({ orgApi: { createFactory: (v: unknown) => createFactory(v), legalEntities: () => legalEntities() } }));
 
 import FactoryFormDialog from "./FactoryFormDialog";
-import { renderWithProviders } from "./testUtils";
+import { renderWithProviders } from "../../test/renderWithProviders";
 
 describe("FactoryFormDialog", () => {
   beforeEach(() => {

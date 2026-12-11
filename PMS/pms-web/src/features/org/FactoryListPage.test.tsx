@@ -11,7 +11,7 @@ vi.mock("./api", () => ({
 
 import { useAuthStore } from "../../store/authStore";
 import FactoryListPage from "./FactoryListPage";
-import { renderWithProviders } from "./testUtils";
+import { renderWithProviders } from "../../test/renderWithProviders";
 
 const rows = [
   { id: "f1", code: "F1", name: "Plant One", legalEntityId: "le1", timezone: "UTC", active: true },
