@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,14 +29,17 @@ class ItemService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final JsonMapper json;
+    private final ObjectProvider<ItemUsageChecker> usageCheckers;
 
-    ItemService(ItemRepository items, UomRepository uoms, CategoryRepository categories, ScopeGuard scope, AuditService audit, JsonMapper json) {
+    ItemService(ItemRepository items, UomRepository uoms, CategoryRepository categories, ScopeGuard scope, AuditService audit, JsonMapper json,
+                ObjectProvider<ItemUsageChecker> usageCheckers) {
         this.items = items;
         this.uoms = uoms;
         this.categories = categories;
         this.scope = scope;
         this.audit = audit;
         this.json = json;
+        this.usageCheckers = usageCheckers;
     }
 
     @Transactional(readOnly = true)
@@ -90,6 +94,10 @@ class ItemService {
             throw new ConflictException("The item was changed by someone else; reload and try again");
         }
         validateShared(req.categoryId(), req.isLotTracked(), req.shelfLifeDays(), req.gtin());
+        boolean trackingChanged = req.isLotTracked() != item.isLotTracked() || req.isSerialTracked() != item.isSerialTracked();
+        if (trackingChanged && usageCheckers.orderedStream().anyMatch(c -> c.isUsed(id))) {
+            throw new BusinessRuleException("Tracking cannot change after stock movements exist for this item");
+        }
         ItemResponse before = toResponse(item);
         apply(item, req.name(), req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.lotPolicy(), req.serialPolicy(),
                 req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes(), true);
