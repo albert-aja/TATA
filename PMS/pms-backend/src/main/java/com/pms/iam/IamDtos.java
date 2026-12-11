@@ -27,4 +27,4 @@ record RoleResponse(UUID id, String code, String name, java.util.List<String> pe
 record MeGrant(String roleCode, String scopeType, UUID scopeId, String scopeName) { }
 
 record MeResponse(UUID staffProfileId, String fullName, String email, java.util.Set<String> permissions,
-                  java.util.List<MeGrant> grants) { }
+                  java.util.Set<String> orgWidePermissions, java.util.List<MeGrant> grants) { }

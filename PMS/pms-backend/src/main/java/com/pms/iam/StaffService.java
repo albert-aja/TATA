@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class StaffService {
 
+    private static final String LAST_ADMIN = "This would remove the last organization-wide administrator";
     private static final Set<String> SCOPE_TYPES = Set.of("ORG", "LEGAL_ENTITY", "FACTORY", "WAREHOUSE");
 
     private final StaffProfileRepository profiles;
@@ -30,15 +31,17 @@ class StaffService {
     private final LocationDirectory locations;
     private final ScopeGuard scope;
     private final AuditService audit;
+    private final ScopeGrantQuery grantQuery;
 
     StaffService(StaffProfileRepository profiles, RoleRepository roles, StaffScopeGrantRepository grants,
-                 LocationDirectory locations, ScopeGuard scope, AuditService audit) {
+                 LocationDirectory locations, ScopeGuard scope, AuditService audit, ScopeGrantQuery grantQuery) {
         this.profiles = profiles;
         this.roles = roles;
         this.grants = grants;
         this.locations = locations;
         this.scope = scope;
         this.audit = audit;
+        this.grantQuery = grantQuery;
     }
 
     StaffResponse create(StaffRequest req) {
@@ -119,6 +122,9 @@ class StaffService {
         if (!active && staffId.equals(currentStaffId())) {
             throw new BusinessRuleException("You cannot deactivate your own profile");
         }
+        if (!active && grantQuery.holdsOrgAdminGrant(staffId) && grantQuery.countOrgAdmins(staffId, null) == 0) {
+            throw new BusinessRuleException(LAST_ADMIN);
+        }
         StaffStatus target = active ? StaffStatus.ACTIVE : StaffStatus.INACTIVE;
         if (p.getStatus() != target) {
             p.setStatus(target);
@@ -140,6 +146,9 @@ class StaffService {
                 .orElseThrow(() -> new NotFoundException("Grant not found"));
         if (g.getRevokedAt() != null) {
             return;
+        }
+        if (grantQuery.isEffectiveOrgAdminGrant(grantId) && grantQuery.countOrgAdmins(null, grantId) == 0) {
+            throw new BusinessRuleException(LAST_ADMIN);
         }
         g.setRevokedAt(Instant.now());
         grants.saveAndFlush(g);

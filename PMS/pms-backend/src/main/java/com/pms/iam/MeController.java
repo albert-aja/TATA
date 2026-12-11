@@ -30,6 +30,7 @@ class MeController {
         List<MeGrant> grants = grantQuery.effectiveGrantsOf(p.getId()).stream()
                 .map(g -> new MeGrant(g.roleCode(), g.scopeType(), g.scopeId(), locations.name(g.scopeType(), g.scopeId()).orElse(null)))
                 .toList();
-        return new MeResponse(p.getId(), p.getFullName(), p.getEmail(), principal.permissions(), grants);
+        return new MeResponse(p.getId(), p.getFullName(), p.getEmail(), principal.permissions(),
+                principal.scope().orgWidePermissions(), grants);
     }
 }

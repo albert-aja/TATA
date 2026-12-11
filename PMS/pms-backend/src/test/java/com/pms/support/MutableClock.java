@@ -18,6 +18,13 @@ public class MutableClock extends Clock {
     public void advance(Duration d) { this.now = this.now.plus(d); }
 
     @Override public ZoneId getZone() { return ZoneOffset.UTC; }
-    @Override public Clock withZone(ZoneId zone) { return this; }
+    @Override public Clock withZone(ZoneId zone) {
+        MutableClock self = this;
+        return new Clock() {
+            @Override public ZoneId getZone() { return zone; }
+            @Override public Clock withZone(ZoneId z) { return self.withZone(z); }
+            @Override public Instant instant() { return self.instant(); }
+        };
+    }
     @Override public Instant instant() { return now; }
 }

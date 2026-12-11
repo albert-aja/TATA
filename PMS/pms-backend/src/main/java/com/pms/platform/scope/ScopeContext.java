@@ -67,6 +67,10 @@ public final class ScopeContext {
         return orgWide.contains(permission);
     }
 
+    public Set<String> orgWidePermissions() {
+        return orgWide;
+    }
+
     public Set<UUID> factoryIds(String permission) {
         return Set.copyOf(factoriesByPermission.getOrDefault(permission, Set.of()));
     }

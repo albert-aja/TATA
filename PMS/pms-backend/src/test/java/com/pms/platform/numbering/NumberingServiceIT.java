@@ -50,7 +50,7 @@ class NumberingServiceIT extends PostgresIT {
     }
 
     private String next(UUID scopeId, String code, String type) {
-        return tx.execute(s -> numbering.next(scopeId, code, type));
+        return tx.execute(s -> numbering.next(scopeId, code, type, java.time.ZoneOffset.UTC));
     }
 
     @Test void numbersCarryTypeScopeMonthYearAndRunningNumber() {
@@ -78,12 +78,12 @@ class NumberingServiceIT extends PostgresIT {
     }
 
     @Test void callingOutsideATransactionIsRejected() {
-        assertThatThrownBy(() -> numbering.next(scope, "F1", "WO")).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> numbering.next(scope, "F1", "WO", java.time.ZoneOffset.UTC)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test void rolledBackTransactionDoesNotConsumeANumber() {
         assertThatThrownBy(() -> tx.execute(s -> {
-            numbering.next(scope, "F1", "WO");
+            numbering.next(scope, "F1", "WO", java.time.ZoneOffset.UTC);
             throw new IllegalStateException("boom");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(next(scope, "F1", "WO")).isEqualTo("WO/F1/06/2026/0001");
@@ -113,5 +113,14 @@ class NumberingServiceIT extends PostgresIT {
         assertThat(all).hasSize(400);
         assertThat(all.iterator().next()).isEqualTo("WO/F1/06/2026/0001");
         assertThat(((TreeSet<String>) all).last()).isEqualTo("WO/F1/06/2026/0400");
+    }
+
+    @Test void dateIsTakenInTheGivenTimeZoneNotUtc() {
+        // 20:00 UTC on 31 Dec is already 03:00 on 1 Jan in Jakarta (UTC+7)
+        clock.set(Instant.parse("2026-12-31T20:00:00Z"));
+        String jakarta = tx.execute(s -> numbering.next(scope, "F1", "WO", java.time.ZoneId.of("Asia/Jakarta")));
+        String utc = tx.execute(s -> numbering.next(scope, "F1", "GR", java.time.ZoneOffset.UTC));
+        assertThat(jakarta).isEqualTo("WO/F1/01/2027/0001");
+        assertThat(utc).isEqualTo("GR/F1/12/2026/0001");
     }
 }

@@ -111,4 +111,14 @@ class MeAndStaffReadIT extends PostgresIT {
         mvc.perform(post("/api/v1/staff/" + UUID.randomUUID() + "/deactivate").header("Authorization", adminOrg.bearer())).andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/staff/" + target.profileId() + "/deactivate").header("Authorization", adminA.bearer())).andExpect(status().isForbidden());
     }
+
+    @Test void meReportsWhichPermissionsAreOrganizationWide() throws Exception {
+        mvc.perform(get("/api/v1/me").header("Authorization", adminOrg.bearer()))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.orgWidePermissions", hasItem("STAFF_VIEW")));
+        // SUPER_ADMIN limited to one factory has the permission but not organization-wide
+        mvc.perform(get("/api/v1/me").header("Authorization", adminA.bearer()))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.permissions", hasItem("STAFF_VIEW")))
+           .andExpect(jsonPath("$.orgWidePermissions", hasSize(0)));
+    }
 }

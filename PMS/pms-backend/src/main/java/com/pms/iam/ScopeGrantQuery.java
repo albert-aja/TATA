@@ -39,6 +39,40 @@ public class ScopeGrantQuery {
                 staffProfileId);
     }
 
+    private static final String EFFECTIVE =
+            " g.revoked_at is null and (g.valid_from is null or g.valid_from <= now()) and (g.valid_to is null or g.valid_to > now()) ";
+
+    /** Distinct ACTIVE profiles holding an effective ORG-scope grant with SCOPE_GRANT, ignoring one profile and/or one grant. */
+    public long countOrgAdmins(UUID excludeProfileId, UUID excludeGrantId) {
+        Long n = jdbc.queryForObject("""
+                select count(distinct p.id)
+                  from iam.staff_scope_grant g
+                  join iam.staff_profile p on p.id = g.staff_profile_id and p.status = 'ACTIVE'
+                  join iam.role_permission rp on rp.role_id = g.role_id and rp.permission_code = 'SCOPE_GRANT'
+                 where g.scope_type = 'ORG' and """ + EFFECTIVE + """
+                   and (?::uuid is null or p.id <> ?::uuid) and (?::uuid is null or g.id <> ?::uuid)""",
+                Long.class, excludeProfileId, excludeProfileId, excludeGrantId, excludeGrantId);
+        return n == null ? 0 : n;
+    }
+
+    /** True when this grant is an effective organization-wide administrator grant. */
+    public boolean isEffectiveOrgAdminGrant(UUID grantId) {
+        Integer n = jdbc.queryForObject("""
+                select count(*) from iam.staff_scope_grant g
+                  join iam.role_permission rp on rp.role_id = g.role_id and rp.permission_code = 'SCOPE_GRANT'
+                 where g.id = ? and g.scope_type = 'ORG' and """ + EFFECTIVE, Integer.class, grantId);
+        return n != null && n > 0;
+    }
+
+    /** True when the profile currently holds at least one effective organization-wide administrator grant. */
+    public boolean holdsOrgAdminGrant(UUID staffProfileId) {
+        Integer n = jdbc.queryForObject("""
+                select count(*) from iam.staff_scope_grant g
+                  join iam.role_permission rp on rp.role_id = g.role_id and rp.permission_code = 'SCOPE_GRANT'
+                 where g.staff_profile_id = ? and g.scope_type = 'ORG' and """ + EFFECTIVE, Integer.class, staffProfileId);
+        return n != null && n > 0;
+    }
+
     public record EffectiveGrant(String roleCode, String scopeType, UUID scopeId) { }
 
     public List<ScopeGrantView> activeGrantsFor(UUID staffProfileId) {
