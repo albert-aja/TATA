@@ -3,6 +3,8 @@ export interface NavItem {
   label: string;
   /** Permission needed to SEE the entry. UI only — the backend still enforces access. */
   permission?: string;
+  /** The backend needs this permission organization-wide, so the entry is hidden when it is only held for part of the organization. */
+  orgWide?: boolean;
   /** false = planned for a later phase; never rendered. */
   enabled: boolean;
 }
@@ -27,15 +29,18 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Admin",
     items: [
       { path: "/admin/factories", label: "Factories", permission: "ORG_VIEW", enabled: true },
-      { path: "/admin/staff", label: "Staff", permission: "STAFF_VIEW", enabled: true },
-      { path: "/admin/roles", label: "Roles & scopes", permission: "STAFF_VIEW", enabled: true },
+      { path: "/admin/staff", label: "Staff", permission: "STAFF_VIEW", orgWide: true, enabled: true },
+      { path: "/admin/roles", label: "Roles & scopes", permission: "STAFF_VIEW", orgWide: true, enabled: true },
     ],
   },
 ];
 
-export function visibleNav(hasPermission: (permission: string) => boolean): NavGroup[] {
+export function visibleNav(
+  hasPermission: (permission: string) => boolean,
+  hasOrgWide: (permission: string) => boolean,
+): NavGroup[] {
   return NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((i) => i.enabled && (!i.permission || hasPermission(i.permission))),
+    items: g.items.filter((i) => i.enabled && (!i.permission || (i.orgWide ? hasOrgWide(i.permission) : hasPermission(i.permission)))),
   })).filter((g) => g.items.length > 0);
 }

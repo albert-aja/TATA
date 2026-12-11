@@ -9,7 +9,7 @@ import type { StaffMember } from "./types";
 export default function StaffListPage() {
   const staff = useStaff();
   const me = useAuthStore((s) => s.profile?.id);
-  const canManage = useAuthStore((s) => s.hasPermission("STAFF_MANAGE"));
+  const canManage = useAuthStore((s) => s.hasOrgWide("STAFF_MANAGE"));
   const setActive = useSetStaffActive();
   const [formOpen, setFormOpen] = useState(false);
   const [grantsFor, setGrantsFor] = useState<StaffMember | null>(null);

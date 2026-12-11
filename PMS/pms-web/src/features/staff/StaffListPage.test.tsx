@@ -21,8 +21,8 @@ const people = [
   { id: "p3", issuer: "i", subject: "s3", fullName: "Gone Person", email: null, status: "INACTIVE" },
 ];
 
-function as(permissions: string[]) {
-  useAuthStore.setState({ profile: { id: "me", fullName: "Admin Me", permissions, grants: [] }, loaded: true });
+function as(permissions: string[], orgWide: string[] = permissions) {
+  useAuthStore.setState({ profile: { id: "me", fullName: "Admin Me", permissions, orgWidePermissions: orgWide, grants: [] }, loaded: true });
 }
 const rowOf = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
 
@@ -43,6 +43,14 @@ describe("StaffListPage", () => {
 
   it("hides management actions without STAFF_MANAGE", async () => {
     as(["STAFF_VIEW"]);
+    renderWithProviders(<StaffListPage />);
+    await screen.findByText("Pat Other");
+    expect(screen.queryByRole("button", { name: /new staff/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /deactivate/i })).not.toBeInTheDocument();
+  });
+
+  it("hides management actions when STAFF_MANAGE is not organization-wide", async () => {
+    as(["STAFF_VIEW", "STAFF_MANAGE"], ["STAFF_VIEW"]);
     renderWithProviders(<StaffListPage />);
     await screen.findByText("Pat Other");
     expect(screen.queryByRole("button", { name: /new staff/i })).not.toBeInTheDocument();

@@ -8,6 +8,7 @@ interface MeResponse {
   fullName: string;
   email?: string | null;
   permissions: string[];
+  orgWidePermissions?: string[];
   grants: Grant[];
 }
 
@@ -24,10 +25,13 @@ export function useSessionBootstrap() {
         setLoaded(true);
         return;
       }
+      // A fresh sign-in must wait for /me; otherwise ProtectedRoute sees loaded + no profile and bounces to /login.
+      // A token refresh with a profile already loaded must not flash the spinner.
+      if (!useAuthStore.getState().profile) setLoaded(false);
       try {
         const { data } = await apiClient.get<MeResponse>("/api/v1/me");
         if (!cancelled) {
-          setProfile({ id: data.staffProfileId, fullName: data.fullName, email: data.email, permissions: data.permissions, grants: data.grants });
+          setProfile({ id: data.staffProfileId, fullName: data.fullName, email: data.email, permissions: data.permissions, orgWidePermissions: data.orgWidePermissions ?? [], grants: data.grants });
         }
       } catch {
         if (!cancelled) setProfile(null);

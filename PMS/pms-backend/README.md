@@ -32,11 +32,16 @@ DB-backed tests use Testcontainers and need Docker running. The surefire config 
 
 ## Document numbers
 
-`NumberingService.next(scopeId, scopeCode, docType)` returns `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}`, e.g. `WO/F1/06/2026/0001`. The month is part of the number; the running count is kept per (scope, doc type, year) and restarts each January (same as SMS). It runs inside the caller's transaction, so a rollback gives the number back.
+`NumberingService.next(scopeId, scopeCode, docType, zone)` returns `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}`, e.g. `WO/F1/06/2026/0001`. The month and year are taken in the given time zone (the factory's `timezone`, not UTC). The month is part of the number; the running count is kept per (scope, doc type, year) and restarts each January (same as SMS). It runs inside the caller's transaction, so a rollback gives the number back.
 
 ## Integration plumbing (dormant)
 
 `OutboxService.publish` stores events atomically with the business change; `InboxService.processOnce` makes consumers idempotent. `OutboxDispatcher` only exists when `pms.integration.enabled=true` and an `OutboxSender` bean is provided (none ships in Phase 1). Failed deliveries retry after 30 s, 2 min, 10 min, 1 h; the fifth failure marks the event `DEAD`.
+
+## Safety rules
+
+- Nobody can revoke the last effective organization-wide `SCOPE_GRANT` holder's grant or deactivate that profile (422), so the system cannot lock itself out.
+- `/me` returns `permissions` and `orgWidePermissions`; admin actions need the permission with ORG scope, and the web UI hides them otherwise.
 
 ## Conventions
 

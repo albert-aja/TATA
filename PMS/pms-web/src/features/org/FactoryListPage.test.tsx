@@ -18,8 +18,8 @@ const rows = [
   { id: "f2", code: "F2", name: "Plant Two", legalEntityId: "le1", timezone: "UTC", active: true },
 ];
 
-function as(permissions: string[]) {
-  useAuthStore.setState({ profile: { id: "1", fullName: "A", permissions, grants: [] }, loaded: true });
+function as(permissions: string[], orgWide: string[] = permissions) {
+  useAuthStore.setState({ profile: { id: "1", fullName: "A", permissions, orgWidePermissions: orgWide, grants: [] }, loaded: true });
 }
 
 describe("FactoryListPage", () => {
@@ -43,6 +43,13 @@ describe("FactoryListPage", () => {
     await screen.findByText("Plant One");
     expect(screen.queryByRole("button", { name: /new factory/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /new legal entity/i })).not.toBeInTheDocument();
+  });
+
+  it("hides creation buttons when ORG_MANAGE is held only for one factory", async () => {
+    as(["ORG_VIEW", "ORG_MANAGE"], []);
+    renderWithProviders(<FactoryListPage />);
+    await screen.findByText("Plant One");
+    expect(screen.queryByRole("button", { name: /new factory/i })).not.toBeInTheDocument();
   });
 
   it("shows creation buttons with ORG_MANAGE and creates a legal entity", async () => {

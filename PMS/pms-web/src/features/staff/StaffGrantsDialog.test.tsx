@@ -35,7 +35,7 @@ async function pick(label: RegExp, option: string | RegExp) {
 
 describe("StaffGrantsDialog", () => {
   beforeEach(() => {
-    useAuthStore.setState({ profile: { id: "me", fullName: "Admin", permissions: ["STAFF_VIEW", "SCOPE_GRANT"], grants: [] }, loaded: true });
+    useAuthStore.setState({ profile: { id: "me", fullName: "Admin", permissions: ["STAFF_VIEW", "SCOPE_GRANT"], orgWidePermissions: ["STAFF_VIEW", "SCOPE_GRANT"], grants: [] }, loaded: true });
     grants.mockReset().mockResolvedValue([
       { id: "g1", staffProfileId: "p2", roleCode: "VIEWER", scopeType: "FACTORY", scopeId: "f1", scopeName: "Plant One", validFrom: null, validTo: null, revokedAt: null },
       { id: "g2", staffProfileId: "p2", roleCode: "VIEWER", scopeType: "ORG", scopeId: null, scopeName: null, validFrom: null, validTo: null, revokedAt: iso(-day) },
@@ -88,7 +88,7 @@ describe("StaffGrantsDialog", () => {
   });
 
   it("does not offer grant management without SCOPE_GRANT", async () => {
-    useAuthStore.setState({ profile: { id: "me", fullName: "Admin", permissions: ["STAFF_VIEW"], grants: [] }, loaded: true });
+    useAuthStore.setState({ profile: { id: "me", fullName: "Admin", permissions: ["STAFF_VIEW", "SCOPE_GRANT"], orgWidePermissions: ["STAFF_VIEW"], grants: [] }, loaded: true });
     open();
     await screen.findByText("Plant One");
     expect(screen.queryByRole("button", { name: /add grant/i })).not.toBeInTheDocument();

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { queryClient } from "../lib/queryClient";
 
 export type ScopeType = "ORG" | "LEGAL_ENTITY" | "FACTORY" | "WAREHOUSE";
 
@@ -14,6 +15,8 @@ export interface StaffProfile {
   fullName: string;
   email?: string | null;
   permissions: string[];
+  /** Permissions held with organization-wide scope (the backend requires these for admin actions). Defaults to none. */
+  orgWidePermissions?: string[];
   grants: Grant[];
 }
 
@@ -23,6 +26,7 @@ interface AuthState {
   setProfile: (profile: StaffProfile | null) => void;
   setLoaded: (loaded: boolean) => void;
   hasPermission: (permission: string) => boolean;
+  hasOrgWide: (permission: string) => boolean;
   clear: () => void;
 }
 
@@ -30,8 +34,16 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => ({
   profile: null,
   loaded: false,
-  setProfile: (profile) => set({ profile }),
+  setProfile: (profile) => {
+    // Never let one user's cached server data be shown to the next user in the same tab.
+    if (get().profile?.id !== profile?.id) queryClient.clear();
+    set({ profile });
+  },
   setLoaded: (loaded) => set({ loaded }),
   hasPermission: (permission) => get().profile?.permissions.includes(permission) ?? false,
-  clear: () => set({ profile: null }),
+  hasOrgWide: (permission) => get().profile?.orgWidePermissions?.includes(permission) ?? false,
+  clear: () => {
+    queryClient.clear();
+    set({ profile: null });
+  },
 }));

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, visibleNav } from "./navigation";
 
-const paths = (perms: string[]) =>
-  visibleNav((p) => perms.includes(p)).flatMap((g) => g.items.map((i) => i.path));
+const paths = (perms: string[], orgWide: string[] = perms) =>
+  visibleNav((p) => perms.includes(p), (p) => orgWide.includes(p)).flatMap((g) => g.items.map((i) => i.path));
 
 describe("navigation", () => {
   it("shows only Home to a user with no permissions", () => {
@@ -17,8 +17,12 @@ describe("navigation", () => {
     expect(paths(["STAFF_VIEW"])).toEqual(["/", "/admin/staff", "/admin/roles"]);
   });
 
+  it("hides Staff and Roles when STAFF_VIEW is held only for part of the organization", () => {
+    expect(paths(["STAFF_VIEW", "ORG_VIEW"], [])).toEqual(["/", "/admin/factories"]);
+  });
+
   it("never returns items that are not implemented yet, nor empty groups", () => {
-    const all = visibleNav(() => true);
+    const all = visibleNav(() => true, () => true);
     expect(all.flatMap((g) => g.items).every((i) => i.enabled)).toBe(true);
     expect(all.every((g) => g.items.length > 0)).toBe(true);
     expect(all.map((g) => g.label)).not.toContain("Planning");

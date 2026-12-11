@@ -22,8 +22,8 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="admin/factories" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryListPage /></ProtectedRoute>} />
           <Route path="admin/factories/:id" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryDetailPage /></ProtectedRoute>} />
-          <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
-          <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
+          <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
+          <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

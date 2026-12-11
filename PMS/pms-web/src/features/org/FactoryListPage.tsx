@@ -9,7 +9,7 @@ import LegalEntityFormDialog from "./LegalEntityFormDialog";
 export default function FactoryListPage() {
   const factories = useFactories();
   const entities = useLegalEntities();
-  const canManage = useAuthStore((s) => s.hasPermission("ORG_MANAGE"));
+  const canManage = useAuthStore((s) => s.hasOrgWide("ORG_MANAGE"));
   const [factoryOpen, setFactoryOpen] = useState(false);
   const [entityOpen, setEntityOpen] = useState(false);
   const entityName = (id: string) => entities.data?.find((e) => e.id === id)?.code ?? "";

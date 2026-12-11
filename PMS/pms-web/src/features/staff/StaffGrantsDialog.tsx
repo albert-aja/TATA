@@ -14,7 +14,7 @@ function describeScope(g: { scopeType: ScopeType; scopeName: string | null; scop
 }
 
 export default function StaffGrantsDialog({ staff, open, onClose }: { staff: StaffMember; open: boolean; onClose: () => void }) {
-  const canGrant = useAuthStore((s) => s.hasPermission("SCOPE_GRANT"));
+  const canGrant = useAuthStore((s) => s.hasOrgWide("SCOPE_GRANT"));
   const grants = useGrants(staff.id, open);
   const roles = useQuery({ queryKey: ["roles"], queryFn: rolesApi.list, enabled: open && canGrant });
   const entities = useQuery({ queryKey: ["legal-entities"], queryFn: orgApi.legalEntities, enabled: open && canGrant });

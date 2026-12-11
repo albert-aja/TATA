@@ -15,10 +15,11 @@ const DRAWER_WIDTH = 240;
 export default function AppLayout() {
   const profile = useAuthStore((s) => s.profile);
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const hasOrgWide = useAuthStore((s) => s.hasOrgWide);
   const clear = useAuthStore((s) => s.clear);
   const toggleTheme = useThemeStore((s) => s.toggle);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const groups = visibleNav(hasPermission);
+  const groups = visibleNav(hasPermission, hasOrgWide);
 
   const logout = async () => {
     setAnchor(null);
