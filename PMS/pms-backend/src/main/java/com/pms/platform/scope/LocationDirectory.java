@@ -9,4 +9,7 @@ public interface LocationDirectory {
 
     /** Display name of a scope target (ORG has none). */
     Optional<String> name(String scopeType, UUID scopeId);
+
+    /** The warehouse a bin belongs to. */
+    Optional<UUID> warehouseOfBin(UUID binId);
 }
