@@ -1,0 +1,3 @@
+package com.pms.item;
+
+public enum ItemKind { RAW_MATERIAL, PACKAGING, SEMI_FINISHED, FINISHED_GOOD, CONSUMABLE, BY_PRODUCT }

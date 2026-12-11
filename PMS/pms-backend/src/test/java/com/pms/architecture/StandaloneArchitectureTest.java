@@ -43,4 +43,17 @@ class StandaloneArchitectureTest {
                     .and().areAssignableTo(org.springframework.data.repository.Repository.class)
                     .should().onlyHaveDependentClassesThat().haveSimpleName("OrgService")
                     .because("controllers and other classes must not fetch scoped aggregates without the scope checks in OrgService");
+
+    @ArchTest
+    static final ArchRule itemModuleDoesNotTouchOrgOrIam =
+            noClasses().that().resideInAPackage("com.pms.item..")
+                    .should().dependOnClassesThat().resideInAnyPackage("com.pms.org..", "com.pms.iam..")
+                    .because("item reaches locations only through platform.scope interfaces (ScopeCatalog, LocationDirectory)");
+
+    @ArchTest
+    static final ArchRule itemRepositoriesAreOnlyUsedByItemServices =
+            classes().that().resideInAPackage("com.pms.item..")
+                    .and().areAssignableTo(org.springframework.data.repository.Repository.class)
+                    .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service")
+                    .because("scoped item data must be read through services that apply the scope and permission checks");
 }

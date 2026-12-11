@@ -2,7 +2,9 @@
 
 Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
 
-## Status — Phase 1
+## Status — Phase 2a
+
+Item master (Phase 2a): **Items** (list with search/kind filter, create/edit with lot/serial tracking, GTIN and shelf-life rules, detail page with per-factory activation) and **Units & categories** (units, global conversions, category tree). Masters are global; "Set in factory" is per factory. Phase 1 features:
 
 Login (Supabase email/password), session loaded from `GET /api/v1/me`, permission-filtered navigation, Home, and Admin pages: factories/warehouses/legal entities, staff with scope grants, roles. Menu groups for later phases (Planning, Work Orders, Items & BOM, Warehouse, Quality, Shipping, Costing, Reports) are defined in `src/lib/navigation.ts` and stay hidden until built.
 

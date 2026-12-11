@@ -20,6 +20,7 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/t/conflict") void cf() { throw new ConflictException("dup"); }
         @GetMapping("/t/rule") void br() { throw new BusinessRuleException("bad state"); }
         @GetMapping("/t/denied") void ad() { throw new AccessDeniedException("x"); }
+        @GetMapping("/t/locked") void locked() { throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, "x"); }
         @GetMapping("/t/crash") void crash() { throw new IllegalStateException("secret internals"); }
         @GetMapping("/t/uuid/{id}") void uuid(@org.springframework.web.bind.annotation.PathVariable java.util.UUID id) { }
         @org.springframework.web.bind.annotation.PostMapping("/t/body") void body(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> b) { }
@@ -48,6 +49,10 @@ class GlobalExceptionHandlerTest {
 
     @Test void accessDeniedIs403() throws Exception {
         mvc.perform(get("/t/denied")).andExpect(status().isForbidden());
+    }
+
+    @Test void concurrentModificationIs409NotServerError() throws Exception {
+        mvc.perform(get("/t/locked")).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("changed by someone else")));
     }
 
     @Test void unhandledIs500AndDoesNotLeakMessage() throws Exception {

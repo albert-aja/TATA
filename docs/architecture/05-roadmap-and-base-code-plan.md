@@ -32,6 +32,7 @@
 - *Exit:* two factories, two staff, scope isolation proven by tests; PMS deploys alone.
 
 ### Phase 2 — Item master & warehouse core (≈6–8 weeks)
+> **Slicing:** Phase 2 is delivered in four slices, each with its own plan and review — **2a** item master (UoM + conversions, categories, items + tracking config, per-factory activation, web pages) · **2b** inventory core (bins, lots, serial units, pallets, ledger + balances + idempotent posting, adjustments with approval, RLS decision) · **2c** procurement lite, receiving, putaway, internal transfer, stock count, labels · **2d** `pms-mobile` v0 (Flutter, offline queue). Plan for 2a: `docs/superpowers/plans/2026-12-11-pms-phase2a-item-master.md` (**2a complete on `feat/pms-phase2a-items`**: UoM + conversions, categories, items + tracking config, per-factory activation, architecture rules, web pages; backend 156 tests, web 93 tests).
 - Items, categories, UoM + conversions, per-factory activation; **per-item tracking configuration** (serial / lot / both / none, policies).
 - Inventory ledger/balance/posting service with idempotency; lots; **serial units** (+ ledger-serial links); pallets/containers + SSCC as a separate logistics concept with their own movement history; bins.
 - Procurement lite: supplier, PO, goods receipt → inbound posting; putaway; internal transfer; adjustment (with approval); stock count.

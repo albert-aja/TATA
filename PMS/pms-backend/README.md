@@ -30,6 +30,10 @@ cd PMS/pms-backend
 
 DB-backed tests use Testcontainers and need Docker running. The surefire config sets `api.version=1.44` because Testcontainers 1.20.x otherwise cannot talk to Docker Engine 29+.
 
+## Item master (Phase 2a)
+
+`/api/v1/uoms`, `/uom-conversions`, `/item-categories`, `/items` (+ `/factories/{id}/items`, `/items/{id}/factories`). Items are global; activation per factory is scoped. Permissions `ITEM_VIEW` / `ITEM_MANAGE`; master writes need ORG scope. See `docs/architecture/04-pms-database-design.md` §4.
+
 ## Document numbers
 
 `NumberingService.next(scopeId, scopeCode, docType, zone)` returns `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}`, e.g. `WO/F1/06/2026/0001`. The month and year are taken in the given time zone (the factory's `timezone`, not UTC). The month is part of the number; the running count is kept per (scope, doc type, year) and restarts each January (same as SMS). It runs inside the caller's transaction, so a rollback gives the number back.
