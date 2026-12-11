@@ -7,6 +7,8 @@ import { useSessionBootstrap } from "./hooks/useSessionBootstrap";
 
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const HomePage = lazy(() => import("./features/home/HomePage"));
+const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
+const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
 
 export default function App() {
   useSessionBootstrap();
@@ -16,6 +18,8 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
           <Route index element={<HomePage />} />
+          <Route path="admin/factories" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryListPage /></ProtectedRoute>} />
+          <Route path="admin/factories/:id" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryDetailPage /></ProtectedRoute>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
