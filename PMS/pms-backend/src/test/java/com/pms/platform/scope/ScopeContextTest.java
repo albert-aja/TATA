@@ -76,4 +76,11 @@ class ScopeContextTest {
         var c = ctx(new ScopeGrantView("ORG_VIEW", "FACTORY", FA), new ScopeGrantView("ORG_MANAGE", "FACTORY", FB));
         assertThat(c.permissions()).containsExactlyInAnyOrder("ORG_VIEW", "ORG_MANAGE");
     }
+
+    @Test void orgWideOnlyForOrgScopeGrants() {
+        var c = ctx(new ScopeGrantView("ORG_MANAGE", "ORG", null), new ScopeGrantView("ORG_VIEW", "FACTORY", FA));
+        assertThat(c.isOrgWide("ORG_MANAGE")).isTrue();
+        assertThat(c.isOrgWide("ORG_VIEW")).isFalse();
+        assertThat(c.isOrgWide("STAFF_MANAGE")).isFalse();
+    }
 }

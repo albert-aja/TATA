@@ -1,5 +1,6 @@
 package com.pms.org;
 
+import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
 import java.util.HashSet;
 import java.util.Optional;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 /** The org module answers location questions for the platform scope resolver. */
 @Component
-class OrgScopeCatalog implements ScopeCatalog {
+class OrgScopeCatalog implements ScopeCatalog, LocationDirectory {
 
     private final JdbcTemplate jdbc;
 
@@ -33,5 +34,21 @@ class OrgScopeCatalog implements ScopeCatalog {
     public Optional<UUID> factoryOfWarehouse(UUID warehouseId) {
         return jdbc.queryForList("select factory_id from org.warehouse where id = ?", UUID.class, warehouseId)
                 .stream().findFirst();
+    }
+
+    @Override
+    public boolean exists(String scopeType, UUID scopeId) {
+        String table = switch (scopeType) {
+            case "ORG" -> null;
+            case "LEGAL_ENTITY" -> "org.legal_entity";
+            case "FACTORY" -> "org.factory";
+            case "WAREHOUSE" -> "org.warehouse";
+            default -> throw new IllegalArgumentException("Unknown scope type " + scopeType);
+        };
+        if (table == null) {
+            return true;
+        }
+        Integer n = jdbc.queryForObject("select count(*) from " + table + " where id = ?", Integer.class, scopeId);
+        return n != null && n > 0;
     }
 }

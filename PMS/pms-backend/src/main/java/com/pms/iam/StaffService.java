@@ -1,0 +1,111 @@
+package com.pms.iam;
+
+import com.pms.platform.audit.AuditService;
+import com.pms.platform.scope.LocationDirectory;
+import com.pms.platform.scope.ScopeGuard;
+import com.pms.platform.web.BusinessRuleException;
+import com.pms.platform.web.ConflictException;
+import com.pms.platform.web.NotFoundException;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Staff profiles and grants are organization-wide administration: they need the permission with ORG scope. */
+@Service
+@Transactional
+class StaffService {
+
+    private static final Set<String> SCOPE_TYPES = Set.of("ORG", "LEGAL_ENTITY", "FACTORY", "WAREHOUSE");
+
+    private final StaffProfileRepository profiles;
+    private final RoleRepository roles;
+    private final StaffScopeGrantRepository grants;
+    private final LocationDirectory locations;
+    private final ScopeGuard scope;
+    private final AuditService audit;
+
+    StaffService(StaffProfileRepository profiles, RoleRepository roles, StaffScopeGrantRepository grants,
+                 LocationDirectory locations, ScopeGuard scope, AuditService audit) {
+        this.profiles = profiles;
+        this.roles = roles;
+        this.grants = grants;
+        this.locations = locations;
+        this.scope = scope;
+        this.audit = audit;
+    }
+
+    StaffResponse create(StaffRequest req) {
+        requireOrgWide("STAFF_MANAGE");
+        if (profiles.findByIdentityIssuerAndAuthSubject(req.issuer(), req.subject()).isPresent()) {
+            throw new ConflictException("A staff profile already exists for this identity");
+        }
+        StaffProfile p = new StaffProfile();
+        p.setIdentityIssuer(req.issuer());
+        p.setAuthSubject(req.subject());
+        p.setFullName(req.fullName());
+        p.setEmail(req.email());
+        p.setEmployeeNo(req.employeeNo());
+        p = profiles.saveAndFlush(p);
+        audit.record("STAFF_CREATED", "staff_profile", p.getId(), null, null, StaffResponse.of(p));
+        return StaffResponse.of(p);
+    }
+
+    GrantResponse grant(UUID staffId, GrantRequest req) {
+        requireOrgWide("SCOPE_GRANT");
+        profiles.findById(staffId).orElseThrow(() -> new NotFoundException("Staff profile not found"));
+        Role role = roles.findByCode(req.roleCode()).orElseThrow(() -> new NotFoundException("Role not found: " + req.roleCode()));
+        if (!SCOPE_TYPES.contains(req.scopeType())) {
+            throw new BusinessRuleException("Invalid scope type: " + req.scopeType());
+        }
+        boolean org = req.scopeType().equals("ORG");
+        if (org && req.scopeId() != null) {
+            throw new BusinessRuleException("ORG scope must not carry a scope id");
+        }
+        if (!org && req.scopeId() == null) {
+            throw new BusinessRuleException(req.scopeType() + " scope requires a scope id");
+        }
+        if (req.validFrom() != null && req.validTo() != null && !req.validTo().isAfter(req.validFrom())) {
+            throw new BusinessRuleException("validTo must be after validFrom");
+        }
+        if (!org && !locations.exists(req.scopeType(), req.scopeId())) {
+            throw new NotFoundException(req.scopeType() + " not found");
+        }
+        StaffScopeGrant g = new StaffScopeGrant();
+        g.setStaffProfileId(staffId);
+        g.setRoleId(role.getId());
+        g.setScopeType(req.scopeType());
+        g.setScopeId(req.scopeId());
+        g.setValidFrom(req.validFrom());
+        g.setValidTo(req.validTo());
+        g.setReason(req.reason());
+        g = grants.saveAndFlush(g);
+        GrantResponse res = new GrantResponse(g.getId(), staffId, role.getCode(), g.getScopeType(), g.getScopeId(),
+                g.getValidFrom(), g.getValidTo());
+        audit.record("GRANT_CREATED", "staff_scope_grant", g.getId(),
+                "FACTORY".equals(g.getScopeType()) ? g.getScopeId() : null, null, res);
+        return res;
+    }
+
+    void revoke(UUID staffId, UUID grantId) {
+        requireOrgWide("SCOPE_GRANT");
+        StaffScopeGrant g = grants.findById(grantId)
+                .filter(x -> x.getStaffProfileId().equals(staffId))
+                .orElseThrow(() -> new NotFoundException("Grant not found"));
+        if (g.getRevokedAt() != null) {
+            return;
+        }
+        g.setRevokedAt(Instant.now());
+        grants.saveAndFlush(g);
+        audit.record("GRANT_REVOKED", "staff_scope_grant", g.getId(), null, null, Map.of("staffProfileId", staffId.toString()));
+    }
+
+    private void requireOrgWide(String permission) {
+        if (!scope.orgWide(permission)) {
+            throw new AccessDeniedException("Organization-wide " + permission + " required");
+        }
+    }
+}

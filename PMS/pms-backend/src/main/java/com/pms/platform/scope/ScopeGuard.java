@@ -18,6 +18,10 @@ public class ScopeGuard {
         return current().canWarehouse(permission, factoryId, warehouseId);
     }
 
+    public boolean orgWide(String permission) {
+        return current().isOrgWide(permission);
+    }
+
     public ScopeContext current() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof PmsPrincipal p) {

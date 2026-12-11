@@ -15,18 +15,20 @@ import java.util.UUID;
  */
 public final class ScopeContext {
 
-    private static final ScopeContext EMPTY = new ScopeContext(Map.of(), Map.of(), Set.of(), ScopeCatalogHolder.NONE);
+    private static final ScopeContext EMPTY = new ScopeContext(Map.of(), Map.of(), Set.of(), Set.of(), ScopeCatalogHolder.NONE);
 
     private final Map<String, Set<UUID>> factoriesByPermission;
     private final Map<String, Set<UUID>> warehousesByPermission;
     private final Set<String> permissions;
+    private final Set<String> orgWide;
     private final ScopeCatalog catalog;
 
     private ScopeContext(Map<String, Set<UUID>> factories, Map<String, Set<UUID>> warehouses,
-                         Set<String> permissions, ScopeCatalog catalog) {
+                         Set<String> permissions, Set<String> orgWide, ScopeCatalog catalog) {
         this.factoriesByPermission = factories;
         this.warehousesByPermission = warehouses;
         this.permissions = permissions;
+        this.orgWide = orgWide;
         this.catalog = catalog;
     }
 
@@ -38,10 +40,14 @@ public final class ScopeContext {
         Map<String, Set<UUID>> factories = new HashMap<>();
         Map<String, Set<UUID>> warehouses = new HashMap<>();
         Set<String> permissions = new HashSet<>();
+        Set<String> orgWide = new HashSet<>();
         for (ScopeGrantView g : grants) {
             permissions.add(g.permissionCode());
             switch (g.scopeType()) {
-                case "ORG" -> factories.computeIfAbsent(g.permissionCode(), k -> new HashSet<>()).addAll(catalog.allFactories());
+                case "ORG" -> {
+                    orgWide.add(g.permissionCode());
+                    factories.computeIfAbsent(g.permissionCode(), k -> new HashSet<>()).addAll(catalog.allFactories());
+                }
                 case "LEGAL_ENTITY" -> factories.computeIfAbsent(g.permissionCode(), k -> new HashSet<>())
                         .addAll(catalog.factoriesOfLegalEntity(g.scopeId()));
                 case "FACTORY" -> factories.computeIfAbsent(g.permissionCode(), k -> new HashSet<>()).add(g.scopeId());
@@ -49,11 +55,16 @@ public final class ScopeContext {
                 default -> throw new IllegalArgumentException("Unknown scope type " + g.scopeType());
             }
         }
-        return new ScopeContext(factories, warehouses, Set.copyOf(permissions), catalog);
+        return new ScopeContext(factories, warehouses, Set.copyOf(permissions), Set.copyOf(orgWide), catalog);
     }
 
     public Set<String> permissions() {
         return permissions;
+    }
+
+    /** True when the permission is held with ORG scope (organization-wide), required for global admin actions. */
+    public boolean isOrgWide(String permission) {
+        return orgWide.contains(permission);
     }
 
     public Set<UUID> factoryIds(String permission) {
