@@ -19,7 +19,13 @@ export const NAV_GROUPS: NavGroup[] = [
   { label: "Home", items: [{ path: "/", label: "Home", enabled: true }] },
   { label: "Planning", items: [{ path: "/planning", label: "Production plan", enabled: false }] },
   { label: "Work Orders", items: [{ path: "/work-orders", label: "Work orders", enabled: false }] },
-  { label: "Items & BOM", items: [{ path: "/items", label: "Items", enabled: false }] },
+  {
+    label: "Items & BOM",
+    items: [
+      { path: "/items", label: "Items", permission: "ITEM_VIEW", enabled: true },
+      { path: "/items/setup", label: "Units & categories", permission: "ITEM_VIEW", enabled: true },
+    ],
+  },
   { label: "Warehouse", items: [{ path: "/warehouse", label: "Stock", enabled: false }] },
   { label: "Quality", items: [{ path: "/quality", label: "Inspections", enabled: false }] },
   { label: "Shipping", items: [{ path: "/shipping", label: "Shipments", enabled: false }] },

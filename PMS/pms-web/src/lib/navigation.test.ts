@@ -21,6 +21,11 @@ describe("navigation", () => {
     expect(paths(["STAFF_VIEW", "ORG_VIEW"], [])).toEqual(["/", "/admin/factories"]);
   });
 
+  it("shows the item pages with ITEM_VIEW only", () => {
+    expect(paths(["ITEM_VIEW"])).toEqual(["/", "/items", "/items/setup"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/items");
+  });
+
   it("never returns items that are not implemented yet, nor empty groups", () => {
     const all = visibleNav(() => true, () => true);
     expect(all.flatMap((g) => g.items).every((i) => i.enabled)).toBe(true);
