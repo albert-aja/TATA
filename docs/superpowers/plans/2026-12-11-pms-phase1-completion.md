@@ -14,7 +14,7 @@
 
 - Backend rules from the predecessor plan still apply: no `com.sms` dependency, no SMS objects in migrations, tests in `*Test`/`*IT`, out-of-scope data → 404, admin actions need the permission with ORG scope, audit rows written in the same transaction.
 - Flyway versions continue contiguously: next is `V3`.
-- Document number format: `{DOC}/{SCOPE_CODE}/{YYYY}/{NNNN}` (e.g. `WO/F1/2026/0001`), counter per `(scope_id, doc_type, year)`, **Postgres only** (ADR-007; no Redis).
+- Document number format: `{DOC}/{SCOPE_CODE}/{MM}/{YYYY}/{NNNN}` (e.g. `WO/F1/06/2026/0001`, same layout as SMS), counter per `(scope_id, doc_type, year)` — the month appears in the number but the running count continues through the year and restarts each January (as SMS does); **Postgres only** (ADR-007; no Redis).
 - Outbox/inbox exist but are **dormant**: `pms.integration.enabled` defaults to `false`; nothing is sent and no SMS client exists.
 - Backoff schedule for failed deliveries: 30 s, 2 min, 10 min, 1 h, 6 h; **max 5 attempts**, then status `DEAD`.
 - Backend default port 8081; `pms-web` dev port **5174**; CORS allowed origin property `pms.web.allowed-origin` default `http://localhost:5174`; never `*`.
@@ -44,9 +44,9 @@
 - Produces: table `platform.document_counter(scope_id uuid, doc_type varchar(20), year int, last_value bigint, PRIMARY KEY(scope_id, doc_type, year))` (schema `platform` created in this migration).
 - Produces: `@Service NumberingService` with `String next(UUID scopeId, String scopeCode, String docType)` (public, `@Transactional(propagation = MANDATORY)` — the counter increment must join the caller's transaction) and a `java.time.Clock` bean (`ClockConfig`, UTC system clock) used for the year.
 
-- [ ] **Step 1: Write failing tests** (`NumberingServiceIT`, extends `PostgresIT`, inject a fixed `Clock` via `@TestConfiguration` `@Primary` set to 2026-06-01T00:00:00Z): first call returns `WO/F1/2026/0001`, second `…0002`; different `docType` and different `scopeId` have independent sequences; year rollover (clock moved to 2027) restarts at `0001`; calling outside a transaction throws `IllegalTransactionStateException`; **rollback test:** inside a `TransactionTemplate` that throws after `next`, the following call returns the same number again (no leak); **concurrency test:** 16 threads × 25 calls each in their own transactions on one scope yield 400 distinct numbers `0001…0400`.
+- [ ] **Step 1: Write failing tests** (`NumberingServiceIT`, extends `PostgresIT`, inject a fixed `Clock` via `@TestConfiguration` `@Primary` set to 2026-06-01T00:00:00Z): first call (clock 2026-06-01) returns `WO/F1/06/2026/0001`, second `…/0002`; a call after the clock moves to 2026-07-15 returns `WO/F1/07/2026/0003` (month changes, count continues); different `docType` and different `scopeId` have independent sequences; year rollover (clock moved to 2027-01-02) returns `WO/F1/01/2027/0001`; calling outside a transaction throws `IllegalTransactionStateException`; **rollback test:** inside a `TransactionTemplate` that throws after `next`, the following call returns the same number again (no leak); **concurrency test:** 16 threads × 25 calls each in their own transactions on one scope yield 400 distinct numbers `0001…0400`.
 - [ ] **Step 2: Run** `./mvnw -q -Dtest=NumberingServiceIT test` in `PMS/pms-backend`. Expected: FAIL (compilation).
-- [ ] **Step 3: Implement.** Single atomic statement `insert … values (?,?,?,1) on conflict (scope_id, doc_type, year) do update set last_value = platform.document_counter.last_value + 1 returning last_value` via `JdbcTemplate`; format with `String.format("%s/%s/%d/%04d", …)`.
+- [ ] **Step 3: Implement.** Single atomic statement `insert … values (?,?,?,1) on conflict (scope_id, doc_type, year) do update set last_value = platform.document_counter.last_value + 1 returning last_value` via `JdbcTemplate`; format with `String.format("%s/%s/%02d/%d/%04d", docType, scopeCode, month, year, n)` using month and year from the `Clock`.
 - [ ] **Step 4: Run** the test. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(pms): add transactional document numbering`.
 
