@@ -4,13 +4,21 @@ Architecture set for introducing the Production Management System (PMS) next to 
 
 | Doc | Content |
 |---|---|
-| [01-assessment.md](01-assessment.md) | Phase 1 — what the repo really contains, reuse, limits, gaps |
-| [02-architecture.md](02-architecture.md) | Phase 2 — boundaries, backend, identity/authorization, scope, web/mobile, deployment, ADRs |
+| [01-assessment.md](01-assessment.md) | Step 1 — what the repo really contains, reuse, limits, gaps |
+| [02-architecture.md](02-architecture.md) | Step 2 — boundaries, backend, identity/authorization, scope, web/mobile, deployment, ADRs |
 | [03-integration-contracts.md](03-integration-contracts.md) | Optional SMS⇄PMS integration: product linking, shipments, events, idempotency, reconciliation |
-| [04-pms-database-design.md](04-pms-database-design.md) | Phase 3 — PMS schema by domain, ownership, ledgers |
-| [05-roadmap-and-base-code-plan.md](05-roadmap-and-base-code-plan.md) | Phases 4–5 — roadmap, base-code changes, risks, open questions |
+| [04-pms-database-design.md](04-pms-database-design.md) | Step 3 — PMS schema by domain, ownership, ledgers |
+| [05-roadmap-and-base-code-plan.md](05-roadmap-and-base-code-plan.md) | Steps 4–5 — original roadmap, base-code changes, risks (roadmap superseded by doc 14) |
 | [06-decisions-assumptions-tradeoffs.md](06-decisions-assumptions-tradeoffs.md) | Product-owner decisions, current-phase vs future scope, remaining assumptions, trade-offs |
 | [adr/ADR-018-manufacturing-cost-ownership.md](adr/ADR-018-manufacturing-cost-ownership.md) | Manufacturing cost ownership, SMS snapshots, buy+make+sell, accounting readiness, dependencies |
+| [07-gap-review.md](07-gap-review.md) | Gap assessment with evidence, document reconciliation, open-decisions register, change classification |
+| [08-platform-standards.md](08-platform-standards.md) | Idempotency standard, API conventions, event envelope rules, mobile offline conflict handling |
+| [09-approval-foundation.md](09-approval-foundation.md) | Shared approval model, API, document integration |
+| [10-operational-capabilities.md](10-operational-capabilities.md) | Notifications, reorder and expiry, returns and recall, downtime/OEE data, shop-floor terminals |
+| [11-non-functional-and-security.md](11-non-functional-and-security.md) | Targets, backup/DR, environments and release, security validation |
+| [12-go-live-and-pilot.md](12-go-live-and-pilot.md) | Imports, opening stock, UAT, cutover, rollback, pilot inputs |
+| [13-hardware-and-labels.md](13-hardware-and-labels.md) | Barcode, label, printer, scanner, terminal recommendations |
+| [14-revised-roadmap.md](14-revised-roadmap.md) | **Plan of record:** status vocabulary, A/B/C/D roadmap with dependencies and acceptance criteria |
 
 ## Decisions in one page
 
@@ -36,4 +44,6 @@ Architecture set for introducing the Production Management System (PMS) next to 
 └─ docs/       this architecture set + infrastructure guide
 ```
 
-No PMS application code exists yet; the only code-adjacent change so far is moving SMS into `SMS/` (paths only).
+## Implementation status (verified 2026-12-12)
+
+PMS application code exists: `PMS/pms-backend` (Phases 1, 2a, 2b implemented and tested on `main`), `PMS/pms-web` (Phase 1–2b pages). In development on branches: Phase 2c1 (procurement and goods receipt) and the Phase 2d mobile shell (`PMS/pms-mobile`). Nothing is production-ready. SMS is unchanged apart from its move into `SMS/`. The exact status of every item, with evidence, is in [14-revised-roadmap.md](14-revised-roadmap.md) §2; "Phase" always means a **delivery** phase (0–7), while documents 01–05 are analysis **steps**.

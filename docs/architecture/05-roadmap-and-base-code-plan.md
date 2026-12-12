@@ -1,4 +1,4 @@
-# 05 — Implementation Roadmap, Base-Code Preparation & Risks (Phases 4–5)
+# 05 — Implementation Roadmap, Base-Code Preparation & Risks (Steps 4–5)
 
 > Status: Draft for approval · Date: 2026-12-11
 > Nothing in this document has been implemented. No application code or SMS file was changed while preparing these docs.
@@ -13,11 +13,13 @@
 
 ## 2. Phases
 
+> **The plan of record is now [14-revised-roadmap.md](14-revised-roadmap.md)** (dependencies, pilot readiness, acceptance criteria, status vocabulary). This section is kept as the original scope description; where they differ, doc 14 wins. Progress notes below are historical: current status is in doc 14 §2.
+
 ### Phase 0 — Decisions & contracts (≈1–2 weeks)
 - Approve docs 01–05; finalize ADRs 001–011.
 - Decided: one Supabase project for now (ADR-002/012); serial + lot + pallet tracking (ADR-013); multiple legal entities (ADR-015); physical transfers only, no valuation/tax/invoicing/postings in this phase (ADR-014).
 - Decide: legal-entity structure of the group (which factories/stores belong to which entity); repo layout (decided: `SMS/`, `PMS/`, `contracts/`, `docs/`); SSCC/GS1 company prefix source; label printer models; label formats.
-- Draft `contracts/` skeleton: event envelope schema, shipment event schemas (draft only).
+- Draft `contracts/` skeleton: event envelope schema, shipment event schemas (draft only). *(Envelope schema done; shipment schemas re-scoped to Phase 5 and CI validation to roadmap item A6, see doc 08 §3.1.)*
 - Create the PMS repo folders with README/CI skeletons — **no features**.
 - *Exit:* signed-off architecture, backlog of Phase 1 stories.
 

@@ -1,4 +1,4 @@
-# 01 — Repository Assessment (Phase 1)
+# 01 — Repository Assessment (Step 1)
 
 > Status: Draft for approval · Date: 2026-12-11 · Scope: `C:\D\Project\SMS` at commit `4b8f429` (v1.2.0)
 > Path note: this assessment was written when the SMS projects sat at the repo root. They now live under `SMS/` (e.g. `SMS/core-backend`, `SMS/about_project.md`); `docs/` and `contracts/` stay at the root (see 02 §11).

@@ -1,4 +1,4 @@
-# 04 — PMS Initial Database Design (Phase 3)
+# 04 — PMS Initial Database Design (Step 3)
 
 > Status: Draft for approval · Date: 2026-12-11
 > Scope: logical design to guide the first Flyway migrations. It is a proposal, not final DDL; column lists show the important fields only. All tables also carry `id uuid PK`, `created_at/by`, `updated_at/by` (as `BaseEntity` in SMS) and, for mutable aggregates, `version bigint` (optimistic locking).
@@ -9,7 +9,7 @@
 2. **Schema per module**; the owning module is the only writer. FKs only inside a schema and to `org.*` / `item.*` reference data; other cross-module links are id columns validated in the service layer.
 3. **Append-only ledgers and immutable versions**: stock ledger, cost ledger, audit, approved BOM versions, event log are never updated or deleted; corrections are reversing entries.
 4. **Balances are derived, but materialized in the same transaction** as the ledger insert (`inv.stock_balance`), guarded by non-negative checks and row locks.
-5. UUID primary keys, `command_id`/idempotency keys on every mobile-originated command, `correlation_id` on documents.
+5. UUID primary keys, `command_id`/idempotency keys on every mobile-originated command, `correlation_id` on documents. **Idempotency rule (binding; full standard in doc 08 §1, ADR-019):** every endpoint that creates a document or changes stock must support the `Idempotency-Key` header (UUID; the mobile `command_id` is the same value), stored on the document and ledger row, unique per operation, with a request fingerprint. A repeat with the same payload returns the original result and changes nothing; the same key with a different payload returns `409`. A missing key on a stock-affecting endpoint is `400`; web may omit it only for drafts with no stock effect.
 6. Quantities as `numeric(18,4)`; every quantity has a UoM; base-UoM conversion stored on the ledger row.
 7. Soft-deactivate masters (`active`), never delete documents; use status columns + audit.
 8. Every scoped document row carries `factory_id` (and `warehouse_id` where relevant) — the column the scope guard filters on.
@@ -36,7 +36,7 @@
 
 ```
 org.organization(id, code, name, active)                       -- single row for this group
-org.legal_entity(id, organization_id→, code UNIQUE, name, registration_no NULL, active)   -- 1..n (one may be configured initially); classifies transfers; NOT an accounting object in the current phase
+org.legal_entity(id, organization_id→, code UNIQUE, name, registration_no NULL, name_verified bool NOT NULL DEFAULT false /*P-1: unverified names are never printed on external or intercompany documents*/, active)   -- 1..n (one may be configured initially); classifies transfers; NOT an accounting object in the current phase
 org.factory(id, organization_id→, legal_entity_id→, code UNIQUE, name, address, timezone, active)
 org.warehouse(id, factory_id→, code, name, type[RAW|WIP|FG|QUARANTINE|SCRAP|PACKAGING|MIXED], active)
 org.bin(id, warehouse_id→, code, zone, aisle, rack, level, position, bin_type, capacity_note, active, UNIQUE(warehouse_id, code))
@@ -150,7 +150,7 @@ inv.ship_to_party(id, type[CUSTOMER|STORE|WAREHOUSE|OTHER], code, name, address,
 - Ledger is append-only (trigger). Reconciliation = sum of ledger per stock key vs balance (`GET /stock/reconcile`).
 - Item tracking flags lock once an item has ledger entries (`ItemUsageChecker`). Lots are created on first receipt (shelf life derives expiry); serial removal sets `ADJUSTED_OUT` and a removed serial can be received again.
 - Adjustments: DRAFT → SUBMITTED → POSTED/REJECTED/CANCELLED; the approver can never be the submitter; approval posts all lines atomically.
-- **Pallets, putaway, transfers, counts and shipments move to slice 2c** (pallets serve those workflows). Row-level security is deferred (ADR-017).
+- **Pallets, putaway, internal transfers and counts move to slice 2c2** (pallets serve those workflows). **Shipments (`inv.shipment*`, `ship_to_party`, dispatch documents) stay in Phase 5** (doc 14 §6). Row-level security is deferred (ADR-017); an RLS spike is scheduled before Phase 3 (doc 11 §4.2).
 
 **Phase 2c-2 decisions (implemented in `V9__pallets_putaway.sql`):**
 - **Pallets are a logistics overlay**, not a second stock model: `pallet` + `pallet_content` record which stock rides together, while quantities stay in the ledger/balances keyed by (warehouse, bin, item, lot, class). `pallet_id` is therefore **not** part of the balance key (the sketch above is superseded). A pallet's contents always live at the pallet's bin; the sum over all pallets for a stock key may never exceed the balance (`consistent` flags drift, e.g. after a later withdrawal).

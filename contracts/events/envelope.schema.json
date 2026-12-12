@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.tata.local/events/envelope.schema.json",
+  "title": "Event envelope v1",
+  "description": "Common envelope for every SMS/PMS integration event. Payload schemas are referenced by eventType + eventVersion. Delivery is at-least-once; consumers deduplicate on eventId. Status: proposed (docs/architecture/08-platform-standards.md section 3).",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "organizationId",
+    "correlationId",
+    "aggregate",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique per event. The consumer's idempotency key."
+    },
+    "eventType": {
+      "type": "string",
+      "pattern": "^(pms|sms)\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "description": "<producer>.<aggregate>.<past-tense-verb>, for example pms.shipment.dispatched."
+    },
+    "eventVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Major version of the payload. Additive changes keep it; breaking changes increment it."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Business time, UTC."
+    },
+    "producer": {
+      "type": "object",
+      "required": ["system"],
+      "additionalProperties": false,
+      "properties": {
+        "system": { "enum": ["pms", "sms"] },
+        "instance": { "type": "string", "maxLength": 100 },
+        "version": { "type": "string", "maxLength": 50 }
+      }
+    },
+    "organizationId": { "type": "string", "format": "uuid" },
+    "legalEntityId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Present when the event is tied to a legal entity."
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Same id as the originating HTTP request or business process."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId or command id that caused this event."
+    },
+    "aggregate": {
+      "type": "object",
+      "required": ["type", "id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "maxLength": 60 },
+        "id": { "type": "string", "format": "uuid" },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Aggregate version, lets consumers detect out-of-order delivery."
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-specific facts. Identifiers and business data only; no database ids of the other system. Consumers ignore unknown fields."
+    }
+  }
+}
