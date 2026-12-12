@@ -54,10 +54,14 @@ void main() {
     await expectLater(api.me(), throwsA(isA<UnauthorizedError>()));
   });
 
-  test('422 -> BusinessError with server message', () async {
-    final api = apiWith(FakeAdapter((_) => json(422, {'message': 'Insufficient stock'})));
+  test('422 -> BusinessError with server message and code', () async {
+    final api = apiWith(FakeAdapter((_) => json(422, {'code': 'LOT_EXPIRED', 'message': 'Lot L1 is expired'})));
     await expectLater(
-        api.me(), throwsA(isA<BusinessError>().having((e) => e.message, 'message', 'Insufficient stock')));
+      api.me(),
+      throwsA(isA<BusinessError>()
+          .having((e) => e.message, 'message', 'Lot L1 is expired')
+          .having((e) => e.code, 'code', 'LOT_EXPIRED')),
+    );
   });
 
   test('503, 429 and 408 -> retryable ServerError', () async {
@@ -84,5 +88,79 @@ void main() {
     final a = FakeAdapter((_) => json(200, []));
     await apiWith(a).stock(itemId: 'i1');
     expect(a.last!.queryParameters, {'itemId': 'i1'});
+  });
+
+  test('work order reads and trace() pass expected query parameters', () async {
+    final a = FakeAdapter((o) {
+      if (o.path == '/api/v1/work-orders') return json(200, []);
+      if (o.path == '/api/v1/work-orders/wo1') {
+        return json(200, {
+          'id': 'wo1',
+          'no': 'WO/F1/12/2026/0001',
+          'factoryId': 'f1',
+          'itemId': 'i1',
+          'itemCode': 'FG-1',
+          'itemName': 'Table',
+          'plannedQty': 10,
+          'uom': 'PCS',
+          'plannedBaseQty': 10,
+          'status': 'RELEASED',
+          'priority': 5,
+          'completedBaseQty': 0,
+          'operations': [],
+          'requirements': [],
+        });
+      }
+      if (o.path == '/api/v1/work-orders/wo1/genealogy') {
+        return json(200, {'workOrderId': 'wo1', 'workOrderNo': 'WO/F1/12/2026/0001', 'inputs': [], 'outputs': []});
+      }
+      return json(200, []);
+    });
+    final api = apiWith(a);
+    await api.workOrders(q: 'WO/', status: 'RELEASED');
+    expect(a.last!.path, '/api/v1/work-orders');
+    expect(a.last!.queryParameters, {'q': 'WO/', 'status': 'RELEASED'});
+
+    final wo = await api.workOrder('wo1');
+    expect(wo.no, 'WO/F1/12/2026/0001');
+
+    await api.workOrderGenealogy('wo1');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/genealogy');
+
+    await api.workOrderDefects('wo1');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/defects');
+
+    await api.trace(serialNo: 'SN-1');
+    expect(a.last!.path, '/api/v1/work-orders/trace');
+    expect(a.last!.queryParameters, {'serialNo': 'SN-1'});
+  });
+
+  test('all 6 work order execution writes send Idempotency-Key header', () async {
+    final a = FakeAdapter((_) => json(200, {}));
+    final api = apiWith(a);
+
+    await api.startWorkOrder('wo1', commandId: 'k-start');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/start');
+    expect(a.last!.headers['Idempotency-Key'], 'k-start');
+
+    await api.consumeWorkOrder('wo1', {'lines': []}, commandId: 'k-consume');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/consumptions');
+    expect(a.last!.headers['Idempotency-Key'], 'k-consume');
+
+    await api.scrapWorkOrder('wo1', {'lines': []}, commandId: 'k-scrap');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/scraps');
+    expect(a.last!.headers['Idempotency-Key'], 'k-scrap');
+
+    await api.outputWorkOrder('wo1', {'qty': 2}, commandId: 'k-output');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/outputs');
+    expect(a.last!.headers['Idempotency-Key'], 'k-output');
+
+    await api.recordDefect('wo1', {'defectCode': 'D1', 'qty': 1}, commandId: 'k-defect');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/defects');
+    expect(a.last!.headers['Idempotency-Key'], 'k-defect');
+
+    await api.completeWorkOrder('wo1', commandId: 'k-complete');
+    expect(a.last!.path, '/api/v1/work-orders/wo1/complete');
+    expect(a.last!.headers['Idempotency-Key'], 'k-complete');
   });
 }

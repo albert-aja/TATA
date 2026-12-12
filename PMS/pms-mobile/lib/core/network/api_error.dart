@@ -14,14 +14,21 @@ sealed class ApiError implements Exception {
     final status = error.response?.statusCode;
     if (status == null) return const NetworkError('No connection');
     final msg = _message(error) ?? 'Request failed ($status)';
+    final code = _code(error);
     if (status == 401) return UnauthorizedError(msg);
     if (status == 408 || status == 429 || status >= 500) return ServerError(msg);
-    return BusinessError(status, msg);
+    return BusinessError(status, msg, code: code);
   }
 
   static String? _message(DioException e) {
     final data = e.response?.data;
     if (data is Map && data['message'] is String) return data['message'] as String;
+    return null;
+  }
+
+  static String? _code(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['code'] is String) return data['code'] as String;
     return null;
   }
 
@@ -38,8 +45,9 @@ class UnauthorizedError extends ApiError {
 }
 
 class BusinessError extends ApiError {
-  const BusinessError(this.status, super.message);
+  const BusinessError(this.status, super.message, {this.code});
   final int status;
+  final String? code;
 }
 
 class ServerError extends ApiError {

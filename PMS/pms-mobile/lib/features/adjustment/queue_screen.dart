@@ -54,10 +54,11 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                   ListTile(
                     title: Text(c.type),
                     subtitle: Text([
+                      _label(c),
                       c.status.name.toUpperCase(),
                       if (c.attempts > 0) 'tries ${c.attempts}',
                       if (c.error != null) c.error!,
-                    ].join(' · ')),
+                    ].where((s) => s.isNotEmpty).join(' · ')),
                     trailing: c.status == CommandStatus.rejected || c.status == CommandStatus.done
                         ? TextButton(
                             onPressed: () async {
@@ -72,4 +73,15 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             ),
     );
   }
+
+  static String _label(Command c) => switch (c.type) {
+        'adjustment.create' => 'Stock adjustment draft',
+        'wo.start' => 'Start ${c.payload['woNo'] ?? 'work order'}',
+        'wo.complete' => 'Complete ${c.payload['woNo'] ?? 'work order'}',
+        'wo.consume' => 'Consume material · ${c.payload['woNo'] ?? ''}',
+        'wo.scrap' => 'Scrap material · ${c.payload['woNo'] ?? ''}',
+        'wo.output' => 'Record output · ${c.payload['woNo'] ?? ''}',
+        'wo.defect' => 'Record defect · ${c.payload['woNo'] ?? ''}',
+        _ => c.type,
+      };
 }

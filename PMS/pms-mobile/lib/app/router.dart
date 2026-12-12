@@ -3,12 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/auth/auth_controller.dart';
+import '../core/network/models.dart';
 import '../core/scanner/scan_screen.dart';
 import '../features/adjustment/adjustment_screen.dart';
 import '../features/adjustment/queue_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/login/login_screen.dart';
 import '../features/stock_lookup/stock_lookup_screen.dart';
+import '../features/trace/trace_screen.dart';
+import '../features/work_orders/wo_consume_scrap_screen.dart';
+import '../features/work_orders/wo_defect_screen.dart';
+import '../features/work_orders/wo_output_screen.dart';
+import '../features/work_orders/work_order_detail_screen.dart';
+import '../features/work_orders/work_order_lookup_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final signedIn = ValueNotifier<bool>(ref.read(authControllerProvider).status == AuthStatus.signedIn);
@@ -32,6 +39,36 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => AdjustmentScreen(args: state.extra! as AdjustArgs),
       ),
       GoRoute(path: '/queue', builder: (_, _) => const QueueScreen()),
+      GoRoute(path: '/work-orders', builder: (_, _) => const WorkOrderLookupScreen()),
+      GoRoute(
+        path: '/work-orders/:id',
+        builder: (_, state) => WorkOrderDetailScreen(woId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/work-orders/:id/consume',
+        builder: (_, state) => WoConsumeScrapScreen(workOrder: state.extra! as WorkOrderDetail, mode: 'consume'),
+      ),
+      GoRoute(
+        path: '/work-orders/:id/scrap',
+        builder: (_, state) => WoConsumeScrapScreen(workOrder: state.extra! as WorkOrderDetail, mode: 'scrap'),
+      ),
+      GoRoute(
+        path: '/work-orders/:id/output',
+        builder: (_, state) => WoOutputScreen(workOrder: state.extra! as WorkOrderDetail),
+      ),
+      GoRoute(
+        path: '/work-orders/:id/defect',
+        builder: (_, state) => WoDefectScreen(workOrder: state.extra! as WorkOrderDetail),
+      ),
+      GoRoute(
+        path: '/trace',
+        builder: (_, state) => TraceScreen(
+          initialLotId: state.uri.queryParameters['lotId'],
+          initialLotNo: state.uri.queryParameters['lotNo'],
+          initialSerialNo: state.uri.queryParameters['serialNo'],
+          initialPalletCode: state.uri.queryParameters['palletCode'],
+        ),
+      ),
     ],
   );
 });

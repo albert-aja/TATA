@@ -38,6 +38,8 @@ class StockRow {
     required this.baseUom,
     required this.inventoryClass,
     required this.qtyOnHand,
+    this.qtyReserved = 0,
+    this.qtyAvailable,
     this.warehouseId,
     this.binId,
     this.lotNo,
@@ -48,9 +50,13 @@ class StockRow {
   final String baseUom;
   final String inventoryClass;
   final num qtyOnHand;
+  final num qtyReserved;
+  final num? qtyAvailable;
   final String? warehouseId;
   final String? binId;
   final String? lotNo;
+
+  num get effectiveAvailable => qtyAvailable ?? (qtyOnHand - qtyReserved);
 
   factory StockRow.fromJson(Map<String, dynamic> j) => StockRow(
         itemId: j['itemId'] as String,
@@ -59,6 +65,8 @@ class StockRow {
         baseUom: j['baseUom'] as String,
         inventoryClass: j['inventoryClass'] as String,
         qtyOnHand: j['qtyOnHand'] as num,
+        qtyReserved: (j['qtyReserved'] as num?) ?? 0,
+        qtyAvailable: j['qtyAvailable'] as num?,
         warehouseId: j['warehouseId'] as String?,
         binId: j['binId'] as String?,
         lotNo: j['lotNo'] as String?,
@@ -126,5 +134,344 @@ class ItemRow {
         code: j['code'] as String,
         name: j['name'] as String,
         baseUom: j['baseUom'] as String,
+      );
+}
+
+class WorkOrderSummary {
+  const WorkOrderSummary({
+    required this.id,
+    required this.no,
+    required this.factoryId,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.plannedQty,
+    required this.uom,
+    required this.status,
+    this.priority = 5,
+  });
+  final String id;
+  final String no;
+  final String factoryId;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final num plannedQty;
+  final String uom;
+  final String status;
+  final int priority;
+
+  factory WorkOrderSummary.fromJson(Map<String, dynamic> j) => WorkOrderSummary(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        factoryId: j['factoryId'] as String,
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        itemName: j['itemName'] as String,
+        plannedQty: j['plannedQty'] as num,
+        uom: j['uom'] as String,
+        status: j['status'] as String,
+        priority: (j['priority'] as int?) ?? 5,
+      );
+}
+
+class WoOperation {
+  const WoOperation({
+    required this.seq,
+    required this.name,
+    required this.workstationType,
+    this.workstationCode,
+    required this.status,
+    required this.qcRequired,
+    required this.plannedMinutes,
+  });
+  final int seq;
+  final String name;
+  final String workstationType;
+  final String? workstationCode;
+  final String status;
+  final bool qcRequired;
+  final num plannedMinutes;
+
+  factory WoOperation.fromJson(Map<String, dynamic> j) => WoOperation(
+        seq: j['seq'] as int,
+        name: j['name'] as String,
+        workstationType: j['workstationType'] as String,
+        workstationCode: j['workstationCode'] as String?,
+        status: j['status'] as String,
+        qcRequired: (j['qcRequired'] as bool?) ?? false,
+        plannedMinutes: (j['plannedMinutes'] as num?) ?? 0,
+      );
+}
+
+class WoRequirement {
+  const WoRequirement({
+    required this.lineNo,
+    required this.componentItemId,
+    required this.componentCode,
+    required this.componentName,
+    required this.requiredQty,
+    required this.uom,
+    this.reservedQty = 0,
+    this.issuedQty = 0,
+    this.consumedQty = 0,
+    this.returnedQty = 0,
+    this.scrappedQty = 0,
+  });
+  final int lineNo;
+  final String componentItemId;
+  final String componentCode;
+  final String componentName;
+  final num requiredQty;
+  final String uom;
+  final num reservedQty;
+  final num issuedQty;
+  final num consumedQty;
+  final num returnedQty;
+  final num scrappedQty;
+
+  num get wipQty => issuedQty - returnedQty - consumedQty - scrappedQty;
+
+  factory WoRequirement.fromJson(Map<String, dynamic> j) => WoRequirement(
+        lineNo: j['lineNo'] as int,
+        componentItemId: j['componentItemId'] as String,
+        componentCode: j['componentCode'] as String,
+        componentName: j['componentName'] as String,
+        requiredQty: j['requiredQty'] as num,
+        uom: j['uom'] as String,
+        reservedQty: (j['reservedQty'] as num?) ?? 0,
+        issuedQty: (j['issuedQty'] as num?) ?? 0,
+        consumedQty: (j['consumedQty'] as num?) ?? 0,
+        returnedQty: (j['returnedQty'] as num?) ?? 0,
+        scrappedQty: (j['scrappedQty'] as num?) ?? 0,
+      );
+}
+
+class WorkOrderDetail {
+  const WorkOrderDetail({
+    required this.id,
+    required this.no,
+    required this.factoryId,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.plannedQty,
+    required this.uom,
+    required this.plannedBaseQty,
+    required this.status,
+    this.outputWarehouseId,
+    this.completedBaseQty = 0,
+    this.operations = const [],
+    this.requirements = const [],
+  });
+  final String id;
+  final String no;
+  final String factoryId;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final num plannedQty;
+  final String uom;
+  final num plannedBaseQty;
+  final String status;
+  final String? outputWarehouseId;
+  final num completedBaseQty;
+  final List<WoOperation> operations;
+  final List<WoRequirement> requirements;
+
+  factory WorkOrderDetail.fromJson(Map<String, dynamic> j) => WorkOrderDetail(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        factoryId: j['factoryId'] as String,
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        itemName: j['itemName'] as String,
+        plannedQty: j['plannedQty'] as num,
+        uom: j['uom'] as String,
+        plannedBaseQty: (j['plannedBaseQty'] as num?) ?? (j['plannedQty'] as num),
+        status: j['status'] as String,
+        outputWarehouseId: j['outputWarehouseId'] as String?,
+        completedBaseQty: (j['completedBaseQty'] as num?) ?? 0,
+        operations: ((j['operations'] as List?) ?? const [])
+            .map((e) => WoOperation.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        requirements: ((j['requirements'] as List?) ?? const [])
+            .map((e) => WoRequirement.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class PalletRef {
+  const PalletRef({required this.palletId, required this.code, required this.status});
+  final String palletId;
+  final String code;
+  final String status;
+
+  factory PalletRef.fromJson(Map<String, dynamic> j) => PalletRef(
+        palletId: j['palletId'] as String,
+        code: j['code'] as String,
+        status: (j['status'] as String?) ?? '',
+      );
+}
+
+class GenealogyInput {
+  const GenealogyInput({
+    required this.componentItemId,
+    required this.componentCode,
+    this.lotId,
+    this.lotNo,
+    this.issuedQty = 0,
+    this.returnedQty = 0,
+    this.consumedQty = 0,
+    this.scrappedQty = 0,
+    this.serials = const [],
+    this.pallets = const [],
+  });
+  final String componentItemId;
+  final String componentCode;
+  final String? lotId;
+  final String? lotNo;
+  final num issuedQty;
+  final num returnedQty;
+  final num consumedQty;
+  final num scrappedQty;
+  final List<String> serials;
+  final List<PalletRef> pallets;
+
+  num get wipQty => issuedQty - returnedQty - consumedQty - scrappedQty;
+
+  factory GenealogyInput.fromJson(Map<String, dynamic> j) => GenealogyInput(
+        componentItemId: j['componentItemId'] as String,
+        componentCode: j['componentCode'] as String,
+        lotId: j['lotId'] as String?,
+        lotNo: j['lotNo'] as String?,
+        issuedQty: (j['issuedQty'] as num?) ?? 0,
+        returnedQty: (j['returnedQty'] as num?) ?? 0,
+        consumedQty: (j['consumedQty'] as num?) ?? 0,
+        scrappedQty: (j['scrappedQty'] as num?) ?? 0,
+        serials: ((j['serials'] as List?) ?? const []).cast<String>(),
+        pallets: ((j['pallets'] as List?) ?? const [])
+            .map((e) => PalletRef.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class GenealogyOutput {
+  const GenealogyOutput({
+    required this.itemId,
+    required this.itemCode,
+    this.lotId,
+    this.lotNo,
+    required this.qty,
+    this.serials = const [],
+    this.pallets = const [],
+  });
+  final String itemId;
+  final String itemCode;
+  final String? lotId;
+  final String? lotNo;
+  final num qty;
+  final List<String> serials;
+  final List<PalletRef> pallets;
+
+  factory GenealogyOutput.fromJson(Map<String, dynamic> j) => GenealogyOutput(
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        lotId: j['lotId'] as String?,
+        lotNo: j['lotNo'] as String?,
+        qty: j['qty'] as num,
+        serials: ((j['serials'] as List?) ?? const []).cast<String>(),
+        pallets: ((j['pallets'] as List?) ?? const [])
+            .map((e) => PalletRef.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class Genealogy {
+  const Genealogy({
+    required this.workOrderId,
+    required this.workOrderNo,
+    this.inputs = const [],
+    this.outputs = const [],
+  });
+  final String workOrderId;
+  final String workOrderNo;
+  final List<GenealogyInput> inputs;
+  final List<GenealogyOutput> outputs;
+
+  factory Genealogy.fromJson(Map<String, dynamic> j) => Genealogy(
+        workOrderId: j['workOrderId'] as String,
+        workOrderNo: j['workOrderNo'] as String,
+        inputs: ((j['inputs'] as List?) ?? const [])
+            .map((e) => GenealogyInput.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        outputs: ((j['outputs'] as List?) ?? const [])
+            .map((e) => GenealogyOutput.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class TraceEntry {
+  const TraceEntry({
+    required this.workOrderId,
+    required this.workOrderNo,
+    required this.factoryId,
+    required this.role,
+    required this.qty,
+    this.outputs = const [],
+    this.inputs = const [],
+  });
+  final String workOrderId;
+  final String workOrderNo;
+  final String factoryId;
+  final String role;
+  final num qty;
+  final List<GenealogyOutput> outputs;
+  final List<GenealogyInput> inputs;
+
+  factory TraceEntry.fromJson(Map<String, dynamic> j) => TraceEntry(
+        workOrderId: j['workOrderId'] as String,
+        workOrderNo: j['workOrderNo'] as String,
+        factoryId: j['factoryId'] as String,
+        role: j['role'] as String,
+        qty: j['qty'] as num,
+        outputs: ((j['outputs'] as List?) ?? const [])
+            .map((e) => GenealogyOutput.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        inputs: ((j['inputs'] as List?) ?? const [])
+            .map((e) => GenealogyInput.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class WoDefect {
+  const WoDefect({
+    required this.id,
+    required this.docNo,
+    required this.defectCode,
+    required this.severity,
+    required this.qty,
+    required this.uom,
+    this.lotNo,
+    this.note,
+  });
+  final String id;
+  final String docNo;
+  final String defectCode;
+  final String severity;
+  final num qty;
+  final String uom;
+  final String? lotNo;
+  final String? note;
+
+  factory WoDefect.fromJson(Map<String, dynamic> j) => WoDefect(
+        id: j['id'] as String,
+        docNo: j['docNo'] as String,
+        defectCode: j['defectCode'] as String,
+        severity: j['severity'] as String,
+        qty: j['qty'] as num,
+        uom: j['uom'] as String,
+        lotNo: j['lotNo'] as String?,
+        note: j['note'] as String?,
       );
 }

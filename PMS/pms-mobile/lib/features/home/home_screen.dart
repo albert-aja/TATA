@@ -34,6 +34,22 @@ class HomeScreen extends ConsumerWidget {
                 onTap: () => context.push('/lookup'),
               ),
             ),
+          if (me?.can('WO_VIEW') ?? false) ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.precision_manufacturing),
+                title: const Text('Work orders'),
+                onTap: () => context.push('/work-orders'),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.account_tree),
+                title: const Text('Genealogy trace'),
+                onTap: () => context.push('/trace'),
+              ),
+            ),
+          ],
           Card(
             child: ListTile(
               leading: const Icon(Icons.sync),

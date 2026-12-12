@@ -40,8 +40,11 @@ class PmsApi {
         return (r.data ?? const []).cast<Map<String, dynamic>>();
       });
 
-  static Map<String, dynamic>? _clean(Map<String, dynamic>? q) =>
-      q == null ? null : (Map.of(q)..removeWhere((_, v) => v == null));
+  static Map<String, dynamic>? _clean(Map<String, dynamic>? q) {
+    if (q == null) return null;
+    final copy = Map.of(q)..removeWhere((_, v) => v == null);
+    return copy.isEmpty ? null : copy;
+  }
 
   Future<Me> me() => _run(() async {
         final r = await _dio.get<Map<String, dynamic>>('/api/v1/me');
@@ -63,12 +66,85 @@ class PmsApi {
       (await _list('/api/v1/items', {'q': query})).map(ItemRow.fromJson).toList();
 
   /// Creates a DRAFT adjustment (does not change stock until approved on the server).
-  /// Sends [commandId] as `Idempotency-Key` and in the body. Backend support for it is not
-  /// confirmed yet, see README.
   Future<void> createAdjustmentDraft(Map<String, dynamic> body, {required String commandId}) => _run(() async {
         await _dio.post<void>(
           '/api/v1/adjustments',
           data: {...body, 'commandId': commandId},
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  // ---------------------------------------------------------------- work orders (Phase 3d)
+  Future<List<WorkOrderSummary>> workOrders({String? q, String? status}) async =>
+      (await _list('/api/v1/work-orders', {'q': q, 'status': status}))
+          .map(WorkOrderSummary.fromJson)
+          .toList();
+
+  Future<WorkOrderDetail> workOrder(String id) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/work-orders/$id');
+        return WorkOrderDetail.fromJson(r.data!);
+      });
+
+  Future<Genealogy> workOrderGenealogy(String id) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/work-orders/$id/genealogy');
+        return Genealogy.fromJson(r.data!);
+      });
+
+  Future<List<WoDefect>> workOrderDefects(String id) async =>
+      (await _list('/api/v1/work-orders/$id/defects')).map(WoDefect.fromJson).toList();
+
+  Future<List<TraceEntry>> trace({String? lotId, String? lotNo, String? serialNo, String? palletCode}) async =>
+      (await _list('/api/v1/work-orders/trace', {
+        'lotId': lotId,
+        'lotNo': lotNo,
+        'serialNo': serialNo,
+        'palletCode': palletCode,
+      }))
+          .map(TraceEntry.fromJson)
+          .toList();
+
+  Future<void> startWorkOrder(String woId, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/start',
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> completeWorkOrder(String woId, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/complete',
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> consumeWorkOrder(String woId, Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/consumptions',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> scrapWorkOrder(String woId, Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/scraps',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> outputWorkOrder(String woId, Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/outputs',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> recordDefect(String woId, Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/work-orders/$woId/defects',
+          data: body,
           options: Options(headers: {'Idempotency-Key': commandId}),
         );
       });

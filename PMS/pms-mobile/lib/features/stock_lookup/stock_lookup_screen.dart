@@ -92,7 +92,11 @@ class _StockLookupScreenState extends ConsumerState<StockLookupScreen> {
               Card(
                 child: ListTile(
                   title: Text('${s.qtyOnHand} ${s.baseUom} · ${s.inventoryClass}'),
-                  subtitle: Text([s.itemCode, if (s.lotNo != null) 'Lot ${s.lotNo}'].join(' · ')),
+                  subtitle: Text([
+                    s.itemCode,
+                    if (s.lotNo != null) 'Lot ${s.lotNo}',
+                    if (s.qtyReserved > 0) 'Avail ${s.effectiveAvailable} (Res ${s.qtyReserved})',
+                  ].join(' · ')),
                 ),
               ),
             if (result.item != null && (me?.can('INV_ADJUST') ?? false))

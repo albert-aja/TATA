@@ -106,4 +106,40 @@ void main() {
     expect(loaded.payload['k'], 'v');
     await dir.delete(recursive: true);
   });
+
+  test('WO commands reuse the same commandId across network retries and reject on 422 BusinessError', () async {
+    final types = ['wo.start', 'wo.consume', 'wo.output', 'wo.scrap', 'wo.defect', 'wo.complete'];
+    for (final t in types) {
+      store = InMemoryCommandStore();
+      final seenKeys = <String>[];
+      var attempt = 0;
+      final q = queue((c) async {
+        seenKeys.add(c.commandId);
+        attempt++;
+        if (attempt == 1) throw const NetworkError('No connection');
+      });
+      final cmd = await q.enqueue(t, {'woId': 'wo1'});
+      await q.drain();
+      expect((await store.all()).single.status, CommandStatus.pending);
+
+      now = now.add(const Duration(seconds: 31));
+      await q.drain();
+      expect((await store.all()).single.status, CommandStatus.done);
+      expect(seenKeys, [cmd.commandId, cmd.commandId]);
+    }
+
+    store = InMemoryCommandStore();
+    var businessCalls = 0;
+    final qBiz = queue((_) async {
+      businessCalls++;
+      throw const BusinessError(422, 'Lot is expired', code: 'LOT_EXPIRED');
+    });
+    await qBiz.enqueue('wo.consume', {'woId': 'wo1'});
+    await qBiz.drain();
+    await qBiz.drain();
+    final c = (await store.all()).single;
+    expect(c.status, CommandStatus.rejected);
+    expect(c.error, 'Lot is expired');
+    expect(businessCalls, 1);
+  });
 }
