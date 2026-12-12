@@ -294,7 +294,7 @@ export const ScheduledReportsModal: React.FC<ScheduledReportsModalProps> = ({
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={handleOpenCreate}
-                sx={{ backgroundColor: '#2563eb' }}
+                sx={{ backgroundColor: '#2a4a6d' }}
               >
                 {t('New Digest Schedule')}
               </Button>

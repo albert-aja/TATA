@@ -692,7 +692,7 @@ export default function DashboardPage() {
           </Typography>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
-            <Card variant="outlined" sx={{ borderRadius: 2, gridColumn: { xs: '1', md: 'span 2' }, borderColor: '#2563eb' }}>
+            <Card variant="outlined" sx={{ borderRadius: 2, gridColumn: { xs: '1', md: 'span 2' }, borderColor: '#2a4a6d' }}>
               <CardContent>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <ScheduleSendIcon color="primary" />

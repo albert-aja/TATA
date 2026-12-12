@@ -1,7 +1,7 @@
 import { LanguageSwitcher, useI18n } from '../i18n';
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { ShoppingCart, Search, Package, User, Store, ChevronDown, Heart, Home, LayoutGrid, Sparkles } from 'lucide-react';
+import { ShoppingCart, Search, Package, User, ChevronDown, Heart, Home, LayoutGrid, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
@@ -40,9 +40,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart }) => {
         {logoutError && <p role="alert" className="px-4 py-2 text-sm text-red-600">{message(logoutError)}</p>}
         <div className="container-custom flex h-20 items-center justify-between gap-2 md:gap-6">
           <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label={t("SMS Mart beranda")}>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-600 text-white">
-              <Store className="h-5 w-5" />
-            </span>
+            <img src="/favicon.svg" alt="" aria-hidden="true" className="h-10 w-10 rounded-xl" />
             <span className="hidden min-[400px]:block">
               <span className="block text-base font-semibold tracking-tight sm:text-lg">SMS Mart</span>
               <span className="hidden text-xs text-slate-500 sm:block">{t('Retail & Living')}</span>

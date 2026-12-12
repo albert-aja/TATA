@@ -16,7 +16,7 @@ interface FleetLiveMapProps {
 function roleColor(role: string) {
   if (role.includes("SURVEYOR")) return "#7c3aed";
   if (role.includes("COLLECTOR")) return "#059669";
-  return "#0284c7";
+  return "#152b43";
 }
 
 export default function FleetLiveMap({ workers, selectedEmployeeId, onSelectEmployee, onViewRouteHistory, height = 540 }: FleetLiveMapProps) {

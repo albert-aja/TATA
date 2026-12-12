@@ -249,7 +249,7 @@ function VariantPlans({
                           })}
                     </strong>
                     :{" "}
-                    <span style={{ color: "#0284c7", fontWeight: 700 }}>
+                    <span style={{ color: "#152b43", fontWeight: 700 }}>
                       {formatRupiah(monthly)} {t("/bulan")}
                     </span>{" "}
                     <span style={{ color: "#64748b", fontSize: "0.8rem" }}>

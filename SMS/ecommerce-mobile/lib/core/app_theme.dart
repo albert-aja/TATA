@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const Color primarySky = Color(0xFF0284C7);
-  static const Color primaryDark = Color(0xFF0369A1);
+  static const Color primarySky = Color(0xFF152B43);
+  static const Color primaryDark = Color(0xFF0F2033);
   static const Color darkSlate = Color(0xFF0F172A);
   static const Color lightBg = Color(0xFFF8FAFC);
   static const Color cardBorder = Color(0xFFE2E8F0);
   static const Color greenInStock = Color(0xFF059669);
-  static const Color blueIndent = Color(0xFF2563EB);
+  static const Color blueIndent = Color(0xFFBC6C4A);
   static const Color mutedText = Color(0xFF64748B);
-  static const Color softPrimary = Color(0xFFF0F9FF);
+  static const Color softPrimary = Color(0xFFEEF3F8);
   static const double pageWidth = 1152;
   static const double cardRadius = 16;
 

@@ -297,7 +297,7 @@ export const ArRoomPreviewModal: React.FC<ArRoomPreviewModalProps> = ({
     // Dimension Callout Lines & Badges
     ctx.restore();
     ctx.save();
-    ctx.strokeStyle = '#0284c7';
+    ctx.strokeStyle = '#152b43';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
 
@@ -308,7 +308,7 @@ export const ArRoomPreviewModal: React.FC<ArRoomPreviewModalProps> = ({
     ctx.lineTo(centerX + 80 * zoom, wY);
     ctx.stroke();
 
-    ctx.fillStyle = '#0284c7';
+    ctx.fillStyle = '#152b43';
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${t('Panjang')}: ${arModel.widthCm} cm`, centerX, wY + 16);

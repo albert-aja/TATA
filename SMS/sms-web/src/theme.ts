@@ -15,12 +15,12 @@ export function getAppTheme(mode: ThemeMode, language: Language = "id"): Theme {
     palette: {
       mode,
       primary: {
-        main: isDark ? "#38bdf8" : "#0284c7",
-        light: "#7dd3fc",
-        dark: isDark ? "#0ea5e9" : "#0369a1",
-        contrastText: isDark ? "#0f172a" : "#ffffff",
+        main: isDark ? "#8fb0d1" : "#152b43",
+        light: isDark ? "#b3c8de" : "#2a4a6d",
+        dark: isDark ? "#5a7fa8" : "#0f2033",
+        contrastText: isDark ? "#0b1423" : "#ffffff",
       },
-      secondary: { main: isDark ? "#34d399" : "#059669" },
+      secondary: { main: isDark ? "#d98a66" : "#bc6c4a", contrastText: "#ffffff" },
       background: { default: isDark ? "#0b1423" : "#f8fafc", paper: surface },
       text: {
         primary: isDark ? "#e2e8f0" : "#0f172a",
@@ -30,7 +30,7 @@ export function getAppTheme(mode: ThemeMode, language: Language = "id"): Theme {
       success: { main: isDark ? "#34d399" : "#15803d" },
       warning: { main: isDark ? "#fbbf24" : "#b45309" },
       error: { main: isDark ? "#fb7185" : "#be123c" },
-      info: { main: isDark ? "#38bdf8" : "#0369a1" },
+      info: { main: isDark ? "#8fb0d1" : "#2a4a6d" },
     },
     typography: {
       fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -50,7 +50,7 @@ export function getAppTheme(mode: ThemeMode, language: Language = "id"): Theme {
         styleOverrides: {
           body: { fontVariantNumeric: "tabular-nums" },
           "a, button, input, [tabindex]": { WebkitTapHighlightColor: "transparent" },
-          "*:focus-visible": { outline: "2px solid #0284c7", outlineOffset: 3 },
+          "*:focus-visible": { outline: "2px solid #bc6c4a", outlineOffset: 3 },
         },
       },
       MuiAppBar: {

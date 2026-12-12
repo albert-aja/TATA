@@ -674,7 +674,7 @@ class _CreditCalculatorScreenState
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
+                        color: Color(0xFFEEF3F8),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -691,7 +691,7 @@ class _CreditCalculatorScreenState
                         ),
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.blue.shade900,
+                          color: Color(0xFF0F2033),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -846,7 +846,7 @@ class _CreditCalculatorScreenState
                   color: isSelected
                       ? AppColors.primary
                       : (isStandard
-                            ? Colors.blue.shade200
+                            ? Color(0xFFB3C8DE)
                             : Colors.grey.shade300),
                   width: isSelected ? 2 : 1,
                 ),
@@ -895,7 +895,7 @@ class _CreditCalculatorScreenState
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.blue.shade100,
+                                      color: Color(0xFFD9E4EF),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
@@ -903,7 +903,7 @@ class _CreditCalculatorScreenState
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.blue,
+                                        color: Color(0xFF152B43),
                                       ),
                                     ),
                                   ),
@@ -1098,7 +1098,7 @@ class _CreditCalculatorScreenState
       children: [
         // Showroom Bundling Header Card
         Card(
-          color: Colors.indigo.withValues(alpha: 0.08),
+          color: Color(0xFFBC6C4A).withValues(alpha: 0.08),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -1106,10 +1106,10 @@ class _CreditCalculatorScreenState
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colors.indigo.withValues(alpha: 0.15),
+                    color: Color(0xFFBC6C4A).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.auto_awesome, color: Colors.indigo, size: 28),
+                  child: const Icon(Icons.auto_awesome, color: Color(0xFFBC6C4A), size: 28),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1121,7 +1121,7 @@ class _CreditCalculatorScreenState
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Colors.indigo,
+                          color: Color(0xFFBC6C4A),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1129,7 +1129,7 @@ class _CreditCalculatorScreenState
                         'Gabungkan Elektronik (TV) & Furnitur (Sofa) dalam 1 kontrak cicilan terpadu dengan DP gabungan.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.indigo.shade900,
+                          color: Color(0xFF55301F),
                         ),
                       ),
                     ],
@@ -1299,7 +1299,7 @@ class _CreditCalculatorScreenState
                                     ? Icons.chair
                                     : Icons.inventory_2,
                             color: item.category.toLowerCase().contains('elektronik')
-                                ? Colors.blue
+                                ? Color(0xFF152B43)
                                 : Colors.amber.shade800,
                             size: 24,
                           ),
@@ -1381,7 +1381,7 @@ class _CreditCalculatorScreenState
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.indigo.withValues(alpha: 0.05),
+                    color: Color(0xFFBC6C4A).withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Column(
@@ -1418,7 +1418,7 @@ class _CreditCalculatorScreenState
                             const Text('Harga Bersih Paket:'),
                             Text(
                               CreditCalculatorService.formatRupiah(bundleSim.netHargaDasar),
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo),
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFBC6C4A)),
                             ),
                           ],
                         ),
@@ -1480,7 +1480,7 @@ class _CreditCalculatorScreenState
                     ),
                     Text(
                       '${CreditCalculatorService.formatRupiah(bundleSim.downPayment)} (${bundleSim.dpPercentage.round()}%)',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo),
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFBC6C4A)),
                     ),
                   ],
                 ),
@@ -1543,7 +1543,7 @@ class _CreditCalculatorScreenState
         Card(
           color: Colors.white,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: Colors.indigo.shade200, width: 1.5),
+            side: BorderSide(color: Color(0xFFBC6C4A), width: 1.5),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Padding(
@@ -1566,10 +1566,10 @@ class _CreditCalculatorScreenState
                         child: ChoiceChip(
                           label: Text('$tenor Bulan'),
                           selected: isSelected,
-                          selectedColor: Colors.indigo.shade100,
+                          selectedColor: Color(0xFFBC6C4A),
                           labelStyle: TextStyle(
                             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            color: isSelected ? Colors.indigo.shade900 : Colors.black87,
+                            color: isSelected ? Color(0xFF55301F) : Colors.black87,
                           ),
                           onSelected: (sel) {
                             if (sel) setState(() => _selectedBundleTenor = tenor);
@@ -1585,7 +1585,7 @@ class _CreditCalculatorScreenState
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [Colors.indigo.shade700, Colors.indigo.shade900],
+                      colors: [Color(0xFFBC6C4A), Color(0xFF55301F)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -1696,7 +1696,7 @@ class _CreditCalculatorScreenState
                       final sav = bundleSim.monthlySavings[term.termMonths] ?? 0.0;
                       final isCurrent = term.termMonths == _selectedBundleTenor;
                       return TableRow(
-                        decoration: isCurrent ? BoxDecoration(color: Colors.indigo.shade50) : null,
+                        decoration: isCurrent ? BoxDecoration(color: Color(0xFFBC6C4A)) : null,
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),

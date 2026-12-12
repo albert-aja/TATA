@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Alert, Avatar, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
-import StorefrontIcon from "@mui/icons-material/Storefront";
+import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
+import BrandLogo from "../components/BrandLogo";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import LanguageSwitcher from "../components/LanguageSwitcher";
@@ -48,9 +48,7 @@ export default function LoginPage() {
         <LanguageSwitcher />
       </Box>
       <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, width: "100%", maxWidth: 448, borderRadius: 2 }} component="form" onSubmit={handleSubmit}>
-        <Avatar variant="rounded" sx={{ bgcolor: "primary.main", width: 48, height: 48, borderRadius: 1.5, mb: 3 }}>
-          <StorefrontIcon />
-        </Avatar>
+        <Box sx={{ mb: 3 }}><BrandLogo size={56} /></Box>
         <Typography variant="caption" color="primary" sx={{ fontWeight: 600, letterSpacing: 1 }}>
           {t("SMS WORKSPACE")}
         </Typography>

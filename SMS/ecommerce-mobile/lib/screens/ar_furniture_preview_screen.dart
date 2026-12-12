@@ -466,7 +466,7 @@ class _ArFurniturePreviewScreenState extends State<ArFurniturePreviewScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: isSelected ? const Color(0xFFF0F9FF) : Colors.white,
+                                color: isSelected ? const Color(0xFFEEF3F8) : Colors.white,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: isSelected ? AppTheme.primarySky : Colors.grey.shade300,

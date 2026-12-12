@@ -3,6 +3,7 @@ import '../index.css';
 import { StorefrontClientShell } from './StorefrontClientShell';
 
 export const metadata = {
+  icons: { icon: '/favicon.svg' },
   title: 'SMS Mart — Belanja Elektronik & Furniture Resmi (Next.js Storefront)',
   description:
     'Platform belanja online resmi elektronik rumah tangga, Smart TV 4K, dan furniture pilihan dengan Dual-Axis Fulfillment dan 9 metode pembayaran.',

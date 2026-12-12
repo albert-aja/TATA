@@ -32,7 +32,7 @@ html, body, #root {
   height: 36px;
   border: 3px solid white;
   border-radius: 50%;
-  background: #0284c7;
+  background: #152b43;
   color: white;
   font: 600 12px/1 sans-serif;
   box-shadow: 0 2px 8px rgb(15 23 42 / 20%);
@@ -40,7 +40,7 @@ html, body, #root {
 }
 
 .management-map-marker[aria-pressed="true"] {
-  outline: 3px solid #38bdf8;
+  outline: 3px solid #8fb0d1;
   outline-offset: 2px;
 }
 

@@ -18,6 +18,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import BrandLogo from "./BrandLogo";
 import MenuIcon from "@mui/icons-material/Menu";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
@@ -147,9 +148,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         slotProps={{ paper: { sx: { width: SIDEBAR_WIDTH, borderRight: 1, borderColor: "divider" } } }}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 2.5, minHeight: 80 }}>
-          <Avatar variant="rounded" sx={{ bgcolor: "primary.main", width: 40, height: 40, borderRadius: 1.5 }}>
-            <StorefrontIcon fontSize="small" />
-          </Avatar>
+          <BrandLogo size={40} />
           <Box component={RouterLink} to="/" sx={{ color: "text.primary", textDecoration: "none", flex: 1 }}
             onClick={() => setDrawerOpen(false)}>
             <Typography variant="subtitle1">{t("SMS Workspace")}</Typography>

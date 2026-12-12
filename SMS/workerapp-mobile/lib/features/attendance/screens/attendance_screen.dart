@@ -42,9 +42,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen>
       case 'LATE':
         return AppColors.accent;
       case 'ON_LEAVE':
-        return Colors.blue;
+        return Color(0xFF152B43);
       case 'HALF_DAY':
-        return Colors.purple;
+        return Color(0xFFBC6C4A);
       case 'ABSENT':
         return AppColors.error;
       default:

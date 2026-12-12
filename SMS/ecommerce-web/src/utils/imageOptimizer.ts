@@ -14,7 +14,7 @@ const PRESET_MAP: Record<ImagePreset, PresetConfig> = {
 
 const AMBIENT_PALETTES = [
   ['#E2E8F0', '#CBD5E1', '#94A3B8'], // Slate Neutral
-  ['#E0F2FE', '#BAE6FD', '#7DD3FC'], // Sky Modern
+  ['#EEF3F8', '#D9E4EF', '#B3C8DE'], // Sky Modern
   ['#FEF3C7', '#FDE68A', '#F59E0B'], // Warm Furniture
   ['#F1F5F9', '#E2E8F0', '#64748B'], // Tech Minimal
   ['#DCFCE7', '#BBF7D0', '#4ADE80'], // Fresh Emerald

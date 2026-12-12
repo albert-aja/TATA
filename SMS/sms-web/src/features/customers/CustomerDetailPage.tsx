@@ -116,8 +116,8 @@ function getCreditGradeColor(grade: string | undefined): "success" | "info" | "w
 function getChannelIcon(channel: string) {
   switch (channel) {
     case "WHATSAPP": return <WhatsAppIcon sx={{ color: "#25D366" }} />;
-    case "PHONE_CALL": return <CallIcon sx={{ color: "#0284c7" }} />;
-    case "SMS": return <SmsIcon sx={{ color: "#6366f1" }} />;
+    case "PHONE_CALL": return <CallIcon sx={{ color: "#152b43" }} />;
+    case "SMS": return <SmsIcon sx={{ color: "#bc6c4a" }} />;
     case "IN_PERSON": return <PersonIcon sx={{ color: "#f59e0b" }} />;
     default: return <EventNoteIcon sx={{ color: "#64748b" }} />;
   }
@@ -460,7 +460,7 @@ export default function CustomerDetailPage() {
                       width: 16,
                       height: 16,
                       borderRadius: "50%",
-                      bgcolor: evt.badgeColor ?? "#2563eb",
+                      bgcolor: evt.badgeColor ?? "#2a4a6d",
                       border: "3px solid #fff",
                     }}
                   />
@@ -853,7 +853,7 @@ export default function CustomerDetailPage() {
                   <Card key={v.id} sx={{ mb: 1.5, border: "1px dashed", borderColor: "primary.main", bgcolor: "background.paper" }}>
                     <CardContent sx={{ p: 1.5, "&:last-child": { pb: 1.5 } }}>
                       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#0369a1" }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#0f2033" }}>
                           {v.code}
                         </Typography>
                         <Tooltip title={t("Salin Kode Voucher")}>
@@ -873,7 +873,7 @@ export default function CustomerDetailPage() {
                             })}`
                           : ""}
                       </Typography>
-                      <Typography variant="caption" sx={{ display: "block", color: "#0369a1", mt: 0.5 }}>
+                      <Typography variant="caption" sx={{ display: "block", color: "#0f2033", mt: 0.5 }}>
                         {t("Berlaku:")} {v.validFrom} {t("s/d")} {v.validUntil} {t("• Kuota:")} {v.timesUsed}/{v.maxUses}
                       </Typography>
                     </CardContent>

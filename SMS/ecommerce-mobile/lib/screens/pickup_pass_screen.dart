@@ -578,7 +578,7 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
     return Container(
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Color(0xFFF0F9FF),
+        color: Color(0xFFEEF3F8),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Color(0xFFBAE6FD)),
       ),
@@ -594,7 +594,7 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
-                  color: Color(0xFF0369A1),
+                  color: Color(0xFF0F2033),
                 ),
               ),
             ],

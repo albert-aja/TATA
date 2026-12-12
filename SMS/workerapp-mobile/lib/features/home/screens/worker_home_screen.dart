@@ -398,7 +398,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
               if (user?.isSurveyor ?? true) ...[
                 _buildWorkCard(
                   icon: Icons.assignment_outlined,
-                  color: Colors.indigo,
+                  color: Color(0xFFBC6C4A),
                   title: context.l10n.message249,
                   subtitle: context.l10n.message250((surveyCount).toString()),
                   badgeText: context.l10n.message251((surveyCount).toString()),
@@ -411,7 +411,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
               if (user?.isDriver ?? true) ...[
                 _buildWorkCard(
                   icon: Icons.local_shipping_outlined,
-                  color: Colors.blue,
+                  color: Color(0xFF152B43),
                   title: context.l10n.message252,
                   subtitle: context.l10n.message253(
                     (activeTripNumber).toString(),
@@ -427,7 +427,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
               if (user?.isCollector ?? true) ...[
                 _buildWorkCard(
                   icon: Icons.payments_outlined,
-                  color: Colors.teal,
+                  color: Color(0xFF4D6F94),
                   title: context.l10n.message254,
                   subtitle: context.l10n.message255(
                     context.number(collectionTasks.length),
@@ -445,7 +445,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
               if (user?.isSalesperson ?? false) ...[
                 _buildWorkCard(
                   icon: Icons.point_of_sale_rounded,
-                  color: Colors.purple,
+                  color: Color(0xFFBC6C4A),
                   title: context.l10n.message257,
                   subtitle: context.l10n.message258,
                   badgeText: 'ACTIVE',

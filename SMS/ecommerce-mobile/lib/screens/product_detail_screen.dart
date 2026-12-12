@@ -182,8 +182,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFF0F9FF),
-                          foregroundColor: const Color(0xFF0369A1),
+                          backgroundColor: const Color(0xFFEEF3F8),
+                          foregroundColor: const Color(0xFF0F2033),
                           side: const BorderSide(color: Color(0xFFBAE6FD)),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
@@ -191,7 +191,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           elevation: 0,
                         ),
-                        icon: const Icon(Icons.view_in_ar_rounded, color: Color(0xFF0284C7)),
+                        icon: const Icon(Icons.view_in_ar_rounded, color: Color(0xFF152B43)),
                         label: Text(
                           AppText.viewInYourRoom(context),
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),

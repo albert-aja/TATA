@@ -536,7 +536,7 @@ class WishlistScreen extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0284C7),
+                        color: Color(0xFF152B43),
                       ),
                     ),
                   ],
@@ -749,7 +749,7 @@ class WishlistScreen extends ConsumerWidget {
                         children: [
                           Icon(
                             Icons.notifications_active,
-                            color: Color(0xFF0284C7),
+                            color: Color(0xFF152B43),
                             size: 22,
                           ),
                           SizedBox(width: 8),
@@ -884,7 +884,7 @@ class WishlistScreen extends ConsumerWidget {
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Color(0xFF0284C7),
+                        backgroundColor: Color(0xFF152B43),
                         foregroundColor: Colors.white,
                         padding: EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(

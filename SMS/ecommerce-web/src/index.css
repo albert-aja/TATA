@@ -4,8 +4,8 @@
 
 @layer base {
   :root {
-    --primary: #0284c7;
-    --primary-hover: #0369a1;
+    --primary: #152b43;
+    --primary-hover: #0f2033;
     --secondary: #0f172a;
     --accent: #f59e0b;
     color-scheme: light;

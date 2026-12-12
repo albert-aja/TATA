@@ -44,7 +44,7 @@ class NotificationItem {
       case 'DEPOSIT_CONFIRMED':
         return const Color(0xFF10B981); // Emerald
       case 'PO_PLACED':
-        return const Color(0xFF0284C7); // Sky Blue
+        return const Color(0xFF152B43); // Sky Blue
       case 'DRIVER_EN_ROUTE':
         return const Color(0xFFF59E0B); // Amber
       case 'STORE_PICKUP_READY':

@@ -38,7 +38,7 @@ class _Customer360ScreenState extends ConsumerState<Customer360Screen> {
   Color _getSegmentColor(String segment) {
     switch (segment.toUpperCase()) {
       case 'VIP_CASH':
-        return Colors.purple;
+        return Color(0xFFBC6C4A);
       case 'STAR_CREDIT':
         return Colors.green;
       case 'HIGH_DELINQUENCY_RISK':
@@ -53,7 +53,7 @@ class _Customer360ScreenState extends ConsumerState<Customer360Screen> {
       case 'A':
         return Colors.green;
       case 'B':
-        return Colors.blue;
+        return Color(0xFF152B43);
       case 'C':
         return Colors.orange;
       case 'D':
@@ -559,7 +559,7 @@ class _Customer360ScreenState extends ConsumerState<Customer360Screen> {
               Expanded(
                 child: _buildMetricTile(
                   icon: Icons.monetization_on_outlined,
-                  color: Colors.purple,
+                  color: Color(0xFFBC6C4A),
                   label: context.l10n.message149,
                   value: _formatCurrency(cust.clvAmount),
                 ),
@@ -568,7 +568,7 @@ class _Customer360ScreenState extends ConsumerState<Customer360Screen> {
               Expanded(
                 child: _buildMetricTile(
                   icon: Icons.account_balance_wallet_outlined,
-                  color: Colors.teal,
+                  color: Color(0xFF4D6F94),
                   label: context.l10n.message150,
                   value: _formatCurrency(cust.storeCreditBalance),
                 ),
@@ -592,7 +592,7 @@ class _Customer360ScreenState extends ConsumerState<Customer360Screen> {
               Expanded(
                 child: _buildMetricTile(
                   icon: Icons.shopping_bag_outlined,
-                  color: Colors.blue,
+                  color: Color(0xFF152B43),
                   label: context.l10n.message153,
                   value: context.l10n.message154(
                     (cust.totalOrdersCount).toString(),

@@ -162,7 +162,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
       child: Container(
         padding: EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: item.isRead ? Colors.white : Color(0xFFF0F9FF),
+          color: item.isRead ? Colors.white : Color(0xFFEEF3F8),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: item.isRead

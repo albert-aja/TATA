@@ -325,7 +325,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         setState(() => _selectedPaymentMethod = pm.code),
                     child: Container(
                       color: isSelected
-                          ? Color(0xFFF0F9FF)
+                          ? Color(0xFFEEF3F8)
                           : Colors.transparent,
                       padding: EdgeInsets.symmetric(
                         horizontal: 14,

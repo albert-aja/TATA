@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF1E3A8A); // Deep Navy
-  static const Color primaryLight = Color(0xFF3B82F6); // Vibrant Blue
-  static const Color secondary = Color(0xFF10B981); // Emerald Green
+  static const Color primary = Color(0xFF152B43); // Deep Navy
+  static const Color primaryLight = Color(0xFF2A4A6D); // Light Navy
+  static const Color secondary = Color(0xFFBC6C4A); // Caramel
   static const Color emerald = Color(0xFF10B981);
   static const Color success = Color(0xFF10B981);
   static const Color accent = Color(0xFFF59E0B); // Amber / Warning
