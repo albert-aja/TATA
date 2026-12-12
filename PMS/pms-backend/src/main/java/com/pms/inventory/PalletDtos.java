@@ -2,6 +2,9 @@ package com.pms.inventory;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -26,3 +29,12 @@ record PalletResponse(UUID id, String code, UUID factoryId, UUID warehouseId, UU
 }
 
 record PalletSummary(UUID id, String code, UUID factoryId, UUID warehouseId, UUID binId, String status, int contentCount, Instant createdAt) { }
+
+record LabelRequest(@Min(1) @Max(20) Integer copies, @Pattern(regexp = "SSCC", message = "only the SSCC format exists") String format) { }
+
+record LabelLine(String itemCode, String itemName, String lotNo, BigDecimal qty, String uom) { }
+
+/** What a printer (or the mobile app) needs for one pallet label; no printer I/O happens on the server. */
+record LabelResponse(String code, String barcodeText, String human, int copies, String format, Instant printedAt, List<LabelLine> lines, boolean duplicate) {
+    LabelResponse asDuplicate() { return new LabelResponse(code, barcodeText, human, copies, format, printedAt, lines, true); }
+}

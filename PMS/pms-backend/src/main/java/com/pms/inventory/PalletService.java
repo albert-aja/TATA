@@ -136,6 +136,37 @@ class PalletService {
         return toResponse(p);
     }
 
+    /** Logs a print request and returns the label payload. Optional Idempotency-Key: a repeat returns the same label without logging again. */
+    LabelResponse printLabel(UUID id, LabelRequest req, UUID commandId) {
+        Pallet p = lock(id);
+        require(p.getFactoryId(), p.getWarehouseId(), MANAGE);
+        int copies = req.copies() == null ? 1 : req.copies();
+        String format = req.format() == null ? "SSCC" : req.format();
+        if (commandId != null) {
+            Idempotency.lock(jdbc, "pallet-label", commandId);
+            var logged = jdbc.queryForList("select pallet_id, requested_by, copies, requested_at from inv.label_print_log where command_id = ?", commandId);
+            if (!logged.isEmpty()) {
+                var row = logged.get(0);
+                if (!id.equals(row.get("pallet_id")) || !currentStaff().equals(row.get("requested_by")) || copies != (Integer) row.get("copies")) {
+                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                }
+                return label(p, copies, format, ((java.sql.Timestamp) row.get("requested_at")).toInstant()).asDuplicate();
+            }
+        }
+        java.time.Instant now = java.time.Instant.now();
+        jdbc.update("insert into inv.label_print_log(id, pallet_id, requested_by, requested_at, copies, format, command_id) values (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), id, currentStaff(), java.sql.Timestamp.from(now), copies, format, commandId);
+        p.setLabelPrintedAt(now);
+        pallets.saveAndFlush(p);
+        audit.record("PALLET_LABEL_PRINTED", "pallet", id, p.getFactoryId(), null, java.util.Map.of("copies", copies));
+        return label(p, copies, format, now);
+    }
+
+    private LabelResponse label(Pallet p, int copies, String format, java.time.Instant at) {
+        List<LabelLine> lines = toResponse(p).contents().stream().map(c -> new LabelLine(c.itemCode(), c.itemName(), c.lotNo(), c.qty(), c.uom())).toList();
+        return new LabelResponse(p.getCode(), "(00)" + p.getCode(), "(00) " + p.getCode(), copies, format, at, lines, false);
+    }
+
     // ------------------------------------------------------------ shared with the other pallet services
     void save(Pallet p) {
         pallets.saveAndFlush(p);

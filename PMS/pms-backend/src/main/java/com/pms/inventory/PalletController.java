@@ -47,6 +47,13 @@ class PalletController {
     @PutMapping("/{id}/contents") @PreAuthorize("hasAuthority('INV_PALLET')")
     PalletResponse replaceContents(@PathVariable UUID id, @Valid @RequestBody PalletContentsRequest req) { return contents.replace(id, req); }
 
+    /** Logs a label print request (optional Idempotency-Key) and returns the label payload. */
+    @PostMapping("/{id}/labels") @PreAuthorize("hasAuthority('INV_PALLET')")
+    ResponseEntity<LabelResponse> label(@PathVariable UUID id, @RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody(required = false) LabelRequest req) {
+        LabelResponse res = service.printLabel(id, req == null ? new LabelRequest(null, null) : req, key);
+        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+    }
+
     @PostMapping("/{id}/close") @PreAuthorize("hasAuthority('INV_PALLET')")
     PalletResponse close(@PathVariable UUID id) { return service.close(id); }
 
