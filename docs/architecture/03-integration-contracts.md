@@ -137,7 +137,7 @@ Receiving a line creates `qty_received` stock units in the **same transaction** 
 
 | Event | Payload essentials | Consumer effect |
 |---|---|---|
-| `pms.cost.standard_revision.published` | `cost_ref` (standard series id), `revision_no`, `legal_entity_ref`, `factory_ref`, `pms_item_code`, `gtin`, `base_uom`, `currency`, `effective_from`, `elements[{element, amount_per_base_uom}]`, `total_per_base_uom`, `bom_version_ref`, `routing_version_ref`, `content_hash`. Only revisions at `APPROVED` or later (lifecycle in doc 04 §10.1) are published; `DRAFT`/`SUBMITTED` never leave PMS. Optional `reporting_currency`, `reporting_cost_per_base_uom`, `fx_rate_ref` when the PMS reporting currency differs. | Insert `STANDARD` snapshot (scope `ITEM`) |
+| `pms.cost.standard_revision.published` | `cost_ref` (standard series id), `revision_no`, `legal_entity_ref`, `factory_ref`, `pms_item_code`, `gtin`, `base_uom`, `currency`, `effective_from`, `costing_basis` (`MANUFACTURED`\|`ASSEMBLED`; assembled = PMS BOM roll-up of approved components), `elements[{element, amount_per_base_uom}]`, `total_per_base_uom`, `bom_version_ref`, `routing_version_ref`, `content_hash`. Only revisions at `APPROVED` or later (lifecycle in doc 04 §10.1) are published; `DRAFT`/`SUBMITTED` never leave PMS. Optional `reporting_currency`, `reporting_cost_per_base_uom`, `fx_rate_ref` when the PMS reporting currency differs. | Insert `STANDARD` snapshot (scope `ITEM`) |
 | `pms.cost.production_finalized` | `cost_ref` (production cost id), `cost_version` (=1), `scope` (`LOT`\|`UNIT`), `legal_entity_ref`, `factory_ref`, `pms_item_code`, `gtin`, `lot_no`, `manufactured_at`, `qty_good`, `base_uom`, `currency`, `elements[…]`, `cost_per_base_uom`, `standard_revision_ref`, optional `units[{serial_no, unit_cost}]` for `UNIT` scope, `content_hash`, `completeness: COMPLETE`, optional `reporting_currency`/`fx_rate_ref`, optional informational `variance_total`. `PROVISIONAL` cost is **not** published in v1. | Insert `ACTUAL` snapshot (scope `LOT`/`UNIT`), version 1 |
 | `pms.cost.correction_published` | same shape as the target (`target_type` = `STANDARD_REVISION`\|`PRODUCTION_COST`), higher `cost_version`/`revision_no`, `supersedes_version`, `reason_code`, `adjustment_ref` (PMS `cost_adjustment` id, for post-finalization adjustments of a FINAL cost), `corrected_at`. Never silently replaces a finalized cost; it is a new version. | Insert a **new** snapshot; the old one stays as history |
 
@@ -180,7 +180,20 @@ opening_cost_entry(id, stock_unit_id NULL→, lot_ref NULL (factory_ref, pms_ite
 CHECK: KNOWN requires evidence_ref; ESTIMATED requires estimate_basis; amount required (no zero default; explicit 0 needs reason 'ZERO_COST_DECLARED')
 CHECK: approver <> entered_by
 ```
-Opening cost for **purchased/legacy** stock may be `KNOWN` (with evidence) or `ESTIMATED`. For **manufactured-origin** stock an SMS-entered opening cost is **only `ESTIMATED`**, tagged `source = OPENING_ENTRY`, never `ACTUAL`, and is superseded when PMS publishes cost for that lot (ADR-018 C3, pending owner confirmation §15.4). Provenance is never discarded. Backfill of traceable purchased units from receipts is `KNOWN`, `source = RECEIPT`.
+Opening cost for **purchased/legacy** stock may be `KNOWN` (with evidence) or `ESTIMATED`. For **manufactured-origin** stock an SMS-entered opening cost is **only `ESTIMATED`**, tagged `source = OPENING_ENTRY`, never `ACTUAL`, and is replaced only through the auditable transition below when PMS publishes a **confidently matched** lot cost (ADR-018 C3 / §15.4, approved). The estimate is preserved and never represented as actual manufacturing cost. Backfill of traceable purchased units from receipts is `KNOWN`, `source = RECEIPT`.
+
+```
+cost_basis_transition(id, stock_unit_id NULL→, lot_ref NULL, from_opening_entry_id→, to_snapshot_id→,
+                      match_type[EXACT_AUTO|MANUAL_APPROVED], approved_by NULL, reason, transitioned_at)      -- insert-only
+```
+*Confident match* = exact `(factory_ref, pms_item_code, lot_no)` (plus serial for unit scope) against a `KNOWN` snapshot; fuzzy matches are never automatic. A user with `COST_APPROVE` may approve a manual match with a reason. The read model selects the newer basis; a margin adjustment record (`OPENING_COST_REPLACED`) is written for already-recognised sales.
+
+**Expected purchase cost (price-approval input; SMS-owned purchase cost, not valuation)**
+```
+purchase_cost_reference(id, product_variant_id→, supplier_id NULL→, unit_cost numeric(18,6), currency char(3), effective_from,
+                        source[PO_ITEM|SUPPLIER_QUOTE|MANUAL], source_ref NULL, status[DRAFT|SUBMITTED|APPROVED|SUPERSEDED],
+                        prepared_by, approved_by, approved_at, content_hash)      -- values immutable from SUBMITTED; maker ≠ checker
+```
 
 **Margin record (insert-only; the reproducibility safeguard)**
 ```
@@ -189,26 +202,31 @@ margin_record(id, stock_unit_id→, lot_ref NULL, sales_order_item_id→, seller
               cost_snapshot_id NULL→, cost_snapshot_version NULL, opening_cost_entry_id NULL→, receipt_item_id NULL→,
               cost_amount NULL, cost_currency char(3), reporting_currency char(3), fx_rate_ref NULL, fx_rate NULL,
               price_list_version_id NULL, gross_price, adjustments jsonb /* each discount/promo: id, type, amount */,
-              net_price, price_currency char(3),
+              financing_component numeric(14,2) NOT NULL DEFAULT 0 /* ADR-018 §15.3; excluded from margin */,
+              net_price /* = product net price, excludes financing and tax */, price_currency char(3),
+              fulfillment_ref /* delivery_item_id | fulfillment_group_id | walk-in handover id */, return_ref NULL,
+              price_approval_case_id NULL→, price_approval_line_id NULL→,
               gross_margin_amount NULL, gross_margin_pct NULL, markup_pct NULL,   -- NULL when cost PENDING/UNKNOWN or currencies not comparable
               calculation_version, calculated_by[SYSTEM|USER], supersedes_id NULL→, adjustment_reason NULL
-              [COST_FINALIZED|COST_CORRECTED|PRICE_ADJUSTED|RETURN|OPENING_COST_APPROVED|MANUAL_OVERRIDE])
+              [COST_FINALIZED|COST_CORRECTED|PRICE_ADJUSTED|RETURN|CORRECTION|OPENING_COST_APPROVED|OPENING_COST_REPLACED|MANUAL_OVERRIDE]
+              UNIQUE(fulfillment_ref, stock_unit_id) WHERE supersedes_id IS NULL)      -- idempotent first record per handed-over unit
 ```
-- Created at the **margin recognition point** (recommended: delivery completion / pickup handover; owner decision ADR-018 §15.1). Never updated or deleted (trigger).
+- Created at **actual delivery or pickup handover** (ADR-018 §15.1, approved): delivery item `DELIVERED`, storefront pickup `handed_over_at`, or a walk-in handover; hook points to be confirmed in code. **Partial fulfillment:** one record per handed-over unit; undelivered/rejected items get none. **Returns and corrections** are linked adjustment records (`return_ref`, `supersedes_id`). Never updated or deleted (trigger). Sales-return documents (K.1/K.2) are not built; repossession/warranty returns (V16) are the only current return source.
 - A later cost finalization or correction, price/discount change, return or approved opening cost writes an **adjustment record** (`supersedes_id` + reason); the original stays. A restatement job finds affected units by lot/snapshot and writes adjustments; reports offer **as recorded** and **as adjusted** views.
 - Margin for `ESTIMATED` cost is stored flagged and labelled indicative; for `PENDING`/`UNKNOWN` the amounts are NULL (counted, never summed as 0). Cost and price currency must match (or a frozen `fx_rate_ref` must exist); otherwise `CURRENCY_MISMATCH` and no margin.
-- **Definitions:** gross margin % = (net_price − cost) ÷ net_price; markup % = (net_price − cost) ÷ cost. Net price excludes tax and financing charges (ADR-018 §15.3). Both are stored, never confused.
+- **Definitions:** gross margin % = (net_price − cost) ÷ net_price; markup % = (net_price − cost) ÷ cost. Net price excludes tax and **financing charges, interest and installment administration fees** (ADR-018 §15.3); `financing_component` (plan total − cash price, frozen) is stored separately and reported separately. Both margin measures are stored, never confused.
 
-**Price-approval thresholds (configurable, never hard-coded)**
+**Price-approval thresholds (configurable, never hard-coded; metric = gross margin %, never markup)**
 ```
-margin_threshold_policy(id, scope_type[GLOBAL|STORE|CATEGORY|BRAND|VARIANT], scope_ref NULL, cost_origin[ANY|PURCHASED|MANUFACTURED],
-                        metric='GROSS_MARGIN_PCT', min_value numeric(7,4), action[WARN|REQUIRE_APPROVAL|BLOCK],
-                        on_unknown_cost[REQUIRE_APPROVAL|BLOCK] default REQUIRE_APPROVAL, approval_workflow_id NULL→,
-                        effective_from, status[DRAFT|APPROVED|SUPERSEDED], precedence, prepared_by, approved_by)
+margin_threshold_policy(id, scope_type[GLOBAL|STORE|CATEGORY|BRAND|VARIANT], scope_ref NULL, cost_origin[ANY|PURCHASED|MANUFACTURED|ASSEMBLED],
+                        metric='GROSS_MARGIN_PCT', on_unknown_cost[REQUIRE_APPROVAL|BLOCK] default REQUIRE_APPROVAL,
+                        effective_from, status[DRAFT|SUBMITTED|APPROVED|SUPERSEDED], version, precedence,
+                        prepared_by, approved_by, approved_at, content_hash)          -- values immutable from SUBMITTED
+margin_threshold_band(id, policy_id→, band_no, lower_pct NULL, upper_pct NULL, action[PASS|WARN|REQUIRE_APPROVAL|BLOCK], workflow_code NULL)
 ```
-Most specific effective policy wins (variant > brand/category > store > global). Evaluation uses a **prospective cost reference** (ADR-018 §15.2) and **freezes its inputs** (cost, status, policy id/version, computed gross margin %) on the approval request. Commission calculation (V42) must not read margin data (architecture test).
+Bands cover the margin range (e.g. below 0% `BLOCK`; 0–10% owner workflow; 10–15% manager workflow; ≥15% `PASS`). Most specific effective approved policy wins (variant > brand/category > store > global). Evaluation uses the forward-looking cost reference (ADR-018 §15.2) and **freezes its inputs** on the price approval case (§4.11). Policy changes are new versions and trigger revalidation of open cases. Commission calculation (V42) must not read margin data (architecture test).
 
-**SMS permissions** (`permission` table; granted explicitly in the migration, OWNER only by default): `COST_VIEW`, `MARGIN_VIEW`, `COST_MANAGE`, `MARGIN_POLICY_MANAGE`, `COST_APPROVE`, `MARGIN_ANALYZE`, `MARGIN_OVERRIDE`. Enforced with `@PreAuthorize` on every endpoint below **and** field-level redaction of cost/margin fields in any shared DTO; plus legal-entity/store scope. Frontend gating is cosmetic only. Never exposed on `/api/v1/storefront/**`.
+**SMS permissions** (`permission` table; granted explicitly in the migration to **OWNER only**; no automatic grants to any other role; permissions stay granular for future expansion, ADR-018 §15.6): `COST_VIEW`, `MARGIN_VIEW`, `COST_MANAGE`, `MARGIN_POLICY_MANAGE`, `COST_APPROVE`, `MARGIN_ANALYZE`, `MARGIN_OVERRIDE`. Enforced with `@PreAuthorize` on every endpoint below **and** field-level redaction of cost/margin fields in any shared DTO; plus legal-entity/store scope. Frontend gating is cosmetic only. Never exposed on `/api/v1/storefront/**`.
 
 **SMS internal API (not integration APIs)**
 
@@ -219,10 +237,48 @@ Most specific effective policy wins (variant > brand/category > store > global).
 | `POST /api/costs/opening-entries` / `POST …/{id}/approve` | enter / approve opening cost | `COST_MANAGE` / `COST_APPROVE` (approver ≠ enterer) |
 | `GET /api/margins/records?…` | margin records, as-recorded/as-adjusted | `MARGIN_VIEW` |
 | `GET /api/margins/reports/*` (+ export) | profitability by origin, factory, store, entity | `MARGIN_ANALYZE` |
-| `GET/POST /api/margins/threshold-policies` (+ approve) | configure thresholds | `MARGIN_POLICY_MANAGE` |
-| `POST /api/margins/overrides` | override a blocked/under-threshold price (reason, audited) | `MARGIN_OVERRIDE` |
+| `GET/POST /api/margins/threshold-policies` (+ submit/approve; bands) | configure thresholds | `MARGIN_POLICY_MANAGE` (approve: `COST_APPROVE`, maker ≠ checker) |
+| `GET/POST /api/costs/purchase-references` (+ approve) | expected purchase cost | `COST_MANAGE` / `COST_APPROVE` |
+| `POST /api/price-approval-cases/{id}/override` | override a `BLOCK` band or revalidation failure (reason, audited) | `MARGIN_OVERRIDE` |
+
+**FX (deferred, ADR-018 §15.5).** Finance owns FX policy and rate approval; SMS will hold the authoritative `fx_rate` master and publish rates (`sms.fx.rate_published` v1 / pull API); PMS consumes them read-only and optionally. Not built now; every mixed-currency margin or cost comparison is rejected (`CURRENCY_MISMATCH`).
 
 **PMS-side APIs** are in PMS only (doc 04 §10.6); the integration surface remains `/integration/v1/**` (§6) with partner principals, never staff permissions.
+
+### 4.11 Backend-owned price approval (ADR-018 §16)
+
+SMS-internal; replaces the client-chosen workflow of today's `SalesOrderService.submitForPriceApproval`. Implemented **before** margin-based thresholds (sequencing P0 → A2).
+
+```
+price_approval_case(id, case_no, sales_order_id→, seller_legal_entity_id→, store_id→, status[PENDING|APPROVED|REJECTED|REVALIDATION_REQUIRED|EXPIRED|SUPERSEDED],
+                    trigger_reasons text[] /* NEGOTIATED_PRICE|ORDER_DISCOUNT|MARGIN_BELOW_THRESHOLD|COST_UNAVAILABLE */,
+                    workflow_code /* resolved by backend */, approval_request_id→ (existing engine), evaluation_no, valid_until,
+                    supersedes_case_id NULL→, submitted_by, submitted_at, decided_at)
+price_approval_line(id, case_id→, evaluation_no, sales_order_item_id→, product_variant_id→, qty, payment_term_months,
+                    reference_price, final_price, financing_component, product_net_price, price_currency, price_list_ref /* store_product_price id + hash */,
+                    cost_basis_kind[UNIT_ACTUAL|PURCHASED_EXPECTED|MANUFACTURED_STANDARD|ASSEMBLED_DERIVED|NONE],
+                    cost_amount NULL, cost_currency, cost_status, cost_source_ref, cost_source_version, cost_effective_date, stock_unit_refs NULL,
+                    gross_margin_amount NULL, gross_margin_pct NULL, markup_pct NULL,
+                    threshold_policy_id NULL→, threshold_policy_version NULL, band_no NULL, line_result[PASS|WARN|REQUIRE_APPROVAL|BLOCK], reasons jsonb, inputs_hash)   -- insert-only
+price_approval_event(id, case_id→, seq, event_type[SUBMITTED|EVALUATED|STEP_DECIDED|APPROVED|REJECTED|REVALIDATED_OK|REVALIDATION_REQUIRED|EXPIRED|SUPERSEDED|OVERRIDE_APPLIED|RELEASE_BLOCKED],
+                     actor_id NULL, at, details jsonb, inputs_hash)      -- append-only audit
+```
+- **Triggers:** negotiated price ≠ reference (existing), order-level discount, margin band `REQUIRE_APPROVAL`/`BLOCK`, cost `UNKNOWN`/`PENDING` per `on_unknown_cost`. `WARN` needs no approval but is visible to `MARGIN_VIEW` holders.
+- **Authority:** band → `workflow_code` → approver roles (existing engine) plus service checks: approver ≠ requester, `MARGIN_VIEW` for margin detail, `MARGIN_OVERRIDE` for `BLOCK`; all decisions emit events. The generic `/api/approvals/**` decision endpoint must delegate to (or reject) requests whose reference type is `PRICE_APPROVAL_CASE`, so no path bypasses the case rules.
+- **Frozen inputs, never mutated:** lines are insert-only; a revalidation appends a new `evaluation_no`. Cost inputs follow ADR-018 §15.2 (never zero); financing is excluded per §15.3.
+- **Revalidation** (at release/confirm, on margin-relevant change events, and by scheduled job). Triggers: price list change for variant/store/term, new effective standard or approved purchase-cost change, PMS cost correction, reserved-unit cost change, policy/band version change, currency change, `valid_until` passed. Outcome: margin not worse than the approved band and cost status not regressed → `REVALIDATED_OK` (approval stands); otherwise `REVALIDATION_REQUIRED` and release blocked until a new case is approved. Defaults (configurable): validity 7 days.
+- **Release gate:** `release`/`confirm` need an `APPROVED`, non-stale case when approval is required; `requiresPriceApproval` is set by the server rule, not only by price deviation.
+- **Visibility:** the requester sees only "approval required" with coded reasons; cost/margin/policy values need `MARGIN_VIEW`.
+
+| Endpoint (draft) | Purpose | Permission |
+|---|---|---|
+| `POST /api/sales-orders/{id}/submit-price-approval` (existing path; body workflow code now ignored/validated) | evaluate, resolve workflow, open case | `SALES_ORDER_MANAGE` |
+| `GET /api/price-approval-cases/{id}` | case, lines, events (cost/margin fields redacted without `MARGIN_VIEW`) | `SALES_ORDER_MANAGE` (+ `MARGIN_VIEW` for detail) |
+| `POST /api/price-approval-cases/{id}/decide` | step decision with checks | workflow step role |
+| `POST /api/price-approval-cases/{id}/revalidate` | on-demand revalidation | `MARGIN_VIEW` or system job |
+| `POST /api/price-approval-cases/{id}/override` | override with reason | `MARGIN_OVERRIDE` |
+
+No accounting functionality is introduced: cases record price and cost references for approval and audit only.
 
 ### 4.6 Reconciliation
 Per shipment line: `dispatched_qty` vs `received_qty` + `rejected_qty` + `unmapped_qty`. Variance reasons: SHORT, OVER, DAMAGED, WRONG_ITEM, UNMAPPED, LATE. A shipment can close only when every line balances or each variance has an accepted resolution (PMS side) and an accepted receipt (SMS side). Periodic **reconciliation job** (PMS) compares open shipments > N days and emits `ShipmentReconciliationDue`; a sync query API lets either side ask "status of shipment X". Both sides keep an immutable audit trail with `shipment_id`, `pallet_code`, lot, user, device, timestamps → full traceability factory-lot → pallet → shipment → store receipt → (SMS serial unit → customer sale).
@@ -320,4 +376,4 @@ No SMS client, no SMS DTOs, no SMS DB credentials, no feature flag that assumes 
 2. Transport auth choice (OAuth client credentials vs HMAC).
 3. *Resolved by product owner:* no tax, invoice, accounting posting or intercompany settlement in the current phase; valuation/transfer pricing is a documented future capability (§4.7).
 4. Who may create product links (SMS merchandising vs PMS planner) — recommended: consumer side approves.
-5. Cost decisions are **closed** (ADR-018 §10). Residual items (ADR-018 §15): margin recognition point, prospective cost reference for price approval, selling price basis on credit sales, SMS-entered opening cost for manufactured stock, FX master owner, role default grants.
+5. Cost decisions, conflicts (§12) and residual decisions (§15) are **closed** (ADR-018, 2026-12-12). Small calls awaiting confirmation: ADR-018 §17.

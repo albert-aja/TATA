@@ -32,6 +32,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/warehouse/stock", label: "Stock", permission: "INV_VIEW", enabled: true },
       { path: "/warehouse/ledger", label: "Ledger", permission: "INV_VIEW", enabled: true },
       { path: "/warehouse/adjustments", label: "Adjustments", permission: "INV_VIEW", enabled: true },
+      { path: "/warehouse/pallets", label: "Pallets", permission: "INV_VIEW", enabled: true },
+      { path: "/warehouse/putaway", label: "Putaway", permission: "INV_VIEW", enabled: true },
     ],
   },
   {

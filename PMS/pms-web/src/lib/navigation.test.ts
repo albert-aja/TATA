@@ -27,7 +27,7 @@ describe("navigation", () => {
   });
 
   it("shows the warehouse pages with INV_VIEW (scoped permission, not organization-wide)", () => {
-    expect(paths(["INV_VIEW"], [])).toEqual(["/", "/warehouse/stock", "/warehouse/ledger", "/warehouse/adjustments"]);
+    expect(paths(["INV_VIEW"], [])).toEqual(["/", "/warehouse/stock", "/warehouse/ledger", "/warehouse/adjustments", "/warehouse/pallets", "/warehouse/putaway"]);
     expect(paths(["ORG_VIEW"])).not.toContain("/warehouse/stock");
   });
 
