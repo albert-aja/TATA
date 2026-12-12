@@ -71,7 +71,7 @@ class StandaloneArchitectureTest {
                     .should().dependOnClassesThat(JavaClass.Predicates.resideInAPackage("com.pms.item..").and(
                             new DescribedPredicate<JavaClass>("not part of the item module's public API") {
                                 @Override public boolean test(JavaClass c) {
-                                    return !java.util.Set.of("ItemQuery", "ItemInfo", "ItemUsageChecker", "UomService").contains(c.getSimpleName());
+                                    return !java.util.Set.of("ItemQuery", "ItemInfo", "ReorderTarget", "ItemUsageChecker", "UomService").contains(c.getSimpleName());
                                 }
                             }))
                     .because("inventory may only use ItemQuery, ItemInfo, ItemUsageChecker and UomService from the item module");

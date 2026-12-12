@@ -1,8 +1,10 @@
 package com.pms.item;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,11 +15,13 @@ class ItemQueryService implements ItemQuery {
 
     private final ItemRepository items;
     private final ItemFactoryRepository itemFactories;
+    private final JdbcTemplate jdbc;
     private final JsonMapper json;
 
-    ItemQueryService(ItemRepository items, ItemFactoryRepository itemFactories, JsonMapper json) {
+    ItemQueryService(ItemRepository items, ItemFactoryRepository itemFactories, JdbcTemplate jdbc, JsonMapper json) {
         this.items = items;
         this.itemFactories = itemFactories;
+        this.jdbc = jdbc;
         this.json = json;
     }
 
@@ -32,6 +36,24 @@ class ItemQueryService implements ItemQuery {
     public boolean isActiveInFactory(UUID itemId, UUID factoryId) {
         return items.findById(itemId).filter(i -> i.getStatus() == ItemStatus.ACTIVE).isPresent()
                 && itemFactories.findByItemIdAndFactoryId(itemId, factoryId).map(ItemFactory::isActive).orElse(false);
+    }
+
+    @Override
+    public List<ReorderTarget> activeReorderTargets() {
+        return jdbc.query("""
+                select f.factory_id, f.item_id, i.code, i.name, i.base_uom, f.reorder_point, f.safety_stock
+                  from item.item_factory f
+                  join item.item i on i.id = f.item_id
+                 where f.active = true and i.status = 'ACTIVE' and f.reorder_point is not null
+                 order by f.factory_id, i.code""",
+                (rs, n) -> new ReorderTarget(
+                        rs.getObject("factory_id", UUID.class),
+                        rs.getObject("item_id", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("name"),
+                        rs.getString("base_uom"),
+                        rs.getBigDecimal("reorder_point"),
+                        rs.getBigDecimal("safety_stock")));
     }
 
     @SuppressWarnings("unchecked")
