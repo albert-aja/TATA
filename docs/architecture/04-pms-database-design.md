@@ -136,6 +136,13 @@ inv.ship_to_party(id, type[CUSTOMER|STORE|WAREHOUSE|OTHER], code, name, address,
 - Adjustments: DRAFT → SUBMITTED → POSTED/REJECTED/CANCELLED; the approver can never be the submitter; approval posts all lines atomically.
 - **Pallets, putaway, transfers, counts and shipments move to slice 2c** (pallets serve those workflows). Row-level security is deferred (ADR-017).
 
+**Phase 2c-2 decisions (implemented in `V9__pallets_putaway.sql`):**
+- **Pallets are a logistics overlay**, not a second stock model: `pallet` + `pallet_content` record which stock rides together, while quantities stay in the ledger/balances keyed by (warehouse, bin, item, lot, class). `pallet_id` is therefore **not** part of the balance key (the sketch above is superseded). A pallet's contents always live at the pallet's bin; the sum over all pallets for a stock key may never exceed the balance (`consistent` flags drift, e.g. after a later withdrawal).
+- Pallet identity is an **SSCC-18** (extension digit 0 + configurable GS1 company prefix + sequence + mod-10 check digit, `pms.sscc.company-prefix`). Contents are base-unit quantities; serial items list their serials; lots must already exist.
+- **Putaway** moves a whole pallet: completing a task posts a paired `PUTAWAY` OUT (old bin) and IN (new bin) per content line in one transaction (serial items travel through the existing "removed serial may be received again" rule), updates the pallet's bin and writes `pallet_movement`. One open task per pallet; completion is serialized per warehouse.
+- **Idempotency-Key:** required on `POST /putaway-tasks/{id}/complete` (`done_command_id`), optional on pallet creation, putaway task creation and label prints (`command_id`); same rules as 2c-1.
+- Labels: a print request is logged (`label_print_log`) and the label payload returned; no printer I/O. Not in 2c-2: pallets on receipt lines, split/merge, parent containers, shipments (dispatch comes with its own slice).
+
 ## 7. Procurement (inbound materials) (`proc`)
 
 ```
