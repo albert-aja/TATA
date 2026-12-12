@@ -33,7 +33,8 @@ create table proc.purchase_order (
     submitted_by  uuid,
     approved_by   uuid,
     decided_at    timestamptz,
-    decision_note varchar(300)
+    decision_note varchar(300),
+    command_id    uuid unique   -- client-generated Idempotency-Key of the create request
 );
 create index ix_po_factory on proc.purchase_order(factory_id, status);
 
@@ -64,7 +65,9 @@ create table proc.goods_receipt (
     status           varchar(10) not null default 'DRAFT' check (status in ('DRAFT','POSTED','CANCELLED')),
     delivery_note_no varchar(60),
     posted_by        uuid,
-    posted_at        timestamptz
+    posted_at        timestamptz,
+    command_id       uuid unique,   -- Idempotency-Key of the create request
+    post_command_id  uuid unique    -- Idempotency-Key of the post request
 );
 create index ix_receipt_warehouse on proc.goods_receipt(warehouse_id, status);
 create index ix_receipt_po on proc.goods_receipt(po_id);

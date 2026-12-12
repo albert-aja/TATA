@@ -121,7 +121,12 @@ class GoodsReceiptApiIT extends PostgresIT {
     }
 
     private ResultActions act(User u, UUID id, String action) throws Exception {
-        return mvc.perform(post("/api/v1/goods-receipts/" + id + "/" + action).header("Authorization", u.bearer()));
+        return act(u, id, action, UUID.randomUUID());
+    }
+
+    private ResultActions act(User u, UUID id, String action, UUID key) throws Exception {
+        var req = post("/api/v1/goods-receipts/" + id + "/" + action).header("Authorization", u.bearer());
+        return mvc.perform(action.equals("post") ? req.header("Idempotency-Key", key) : req);
     }
 
     private BigDecimal stock(UUID item) {
@@ -190,6 +195,64 @@ class GoodsReceiptApiIT extends PostgresIT {
         assertThat(stock(plain)).isEqualByComparingTo("0");
         assertThat(receivedOf(poLinePlain)).isEqualByComparingTo("0");
         assertThat(poStatus(po)).isEqualTo("APPROVED");
+    }
+
+    @Test void creatingWithTheSameIdempotencyKeyTwiceGivesOneReceipt() throws Exception {
+        UUID key = UUID.randomUUID();
+        String body = body(wa, po, null, line(poLinePlain, plain, "4", "KG", null));
+        String first = mvc.perform(post("/api/v1/goods-receipts").header("Authorization", receiver.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.duplicate").value(false)).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/v1/goods-receipts").header("Authorization", receiver.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(true)).andExpect(jsonPath("$.no").value(org.hamcrest.Matchers.containsString("GRN/")));
+        assertThat(jdbc.queryForObject("select count(*) from proc.goods_receipt where command_id = ?", Integer.class, key)).isEqualTo(1);
+        assertThat(first).contains("\"no\"");
+        // another person, or another warehouse, with the same key is refused rather than treated as a repeat
+        mvc.perform(post("/api/v1/goods-receipts").header("Authorization", other.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/goods-receipts").header("Authorization", receiver.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                .content(body(wa2, po, null, line(poLinePlain, plain, "4", "KG", null)))).andExpect(status().isConflict());
+        // no key on a draft is fine (web)
+        createRaw(receiver, body).andExpect(status().isCreated());
+    }
+
+    @Test void postingWithTheSameIdempotencyKeyTwiceGivesOnePosting() throws Exception {
+        UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "4", "KG", null)));
+        UUID key = UUID.randomUUID();
+        act(receiver, id, "post", key).andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(false)).andExpect(jsonPath("$.status").value("POSTED"));
+        act(receiver, id, "post", key).andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(true)).andExpect(jsonPath("$.status").value("POSTED"));
+        assertThat(ledger(id)).isEqualTo(1);
+        assertThat(stock(plain)).isEqualByComparingTo("4");
+        assertThat(receivedOf(poLinePlain)).isEqualByComparingTo("4");
+        act(receiver, id, "post", UUID.randomUUID()).andExpect(status().isConflict());           // a new key on a posted receipt is a real second post
+        UUID second = create(receiver, body(wa, po, null, line(poLinePlain, plain, "1", "KG", null)));
+        act(receiver, second, "post", key).andExpect(status().isConflict());                       // the key belongs to the first receipt
+        assertThat(grStatus(second)).isEqualTo("DRAFT");
+    }
+
+    @Test void postingWithoutAnIdempotencyKeyIsRejected() throws Exception {
+        UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "4", "KG", null)));
+        mvc.perform(post("/api/v1/goods-receipts/" + id + "/post").header("Authorization", receiver.bearer())).andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.message", containsString("Idempotency-Key")));
+        mvc.perform(post("/api/v1/goods-receipts/" + id + "/post").header("Authorization", receiver.bearer()).header("Idempotency-Key", "not-a-uuid")).andExpect(status().isBadRequest());
+        assertThat(grStatus(id)).isEqualTo("DRAFT");
+        assertThat(ledger(id)).isZero();
+    }
+
+    @Test void concurrentPostsWithTheSameKeyPostOnce() throws Exception {
+        UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "4", "KG", null)));
+        UUID key = UUID.randomUUID();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch go = new CountDownLatch(1);
+        try {
+            Callable<String> c = () -> { go.await(); return act(receiver, id, "post", key).andReturn().getResponse().getContentAsString(); };
+            Future<String> a = pool.submit(c), b = pool.submit(c);
+            go.countDown();
+            String ra = a.get(), rb = b.get();
+            assertThat(java.util.List.of(ra.contains("\"duplicate\":true"), rb.contains("\"duplicate\":true"))).containsExactlyInAnyOrder(true, false);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(ledger(id)).isEqualTo(1);
+        assertThat(stock(plain)).isEqualByComparingTo("4");
     }
 
     @Test void postingTwiceIsAConflictAndChangesNothing() throws Exception {

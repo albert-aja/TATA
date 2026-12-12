@@ -4,15 +4,16 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -34,14 +35,18 @@ class GoodsReceiptController {
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('PROC_VIEW')")
     ReceiptResponse get(@PathVariable UUID id) { return service.get(id); }
 
-    @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('INV_RECEIVE')")
-    ReceiptResponse create(@Valid @RequestBody ReceiptRequest req) { return service.create(req); }
+    /** Idempotency-Key is optional here (a draft has no stock effect) but honoured when sent: a repeat returns the original with duplicate = true (200). */
+    @PostMapping @PreAuthorize("hasAuthority('INV_RECEIVE')")
+    ResponseEntity<ReceiptResponse> create(@RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody ReceiptRequest req) {
+        ReceiptResponse res = service.create(req, key);
+        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+    }
 
     @PutMapping("/{id}") @PreAuthorize("hasAuthority('INV_RECEIVE')")
     ReceiptResponse update(@PathVariable UUID id, @Valid @RequestBody ReceiptRequest req) { return service.update(id, req); }
 
     @PostMapping("/{id}/post") @PreAuthorize("hasAuthority('INV_RECEIVE')")
-    ReceiptResponse post(@PathVariable UUID id) { return service.post(id); }
+    ReceiptResponse post(@PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key) { return service.post(id, key); }
 
     @PostMapping("/{id}/cancel") @PreAuthorize("hasAuthority('INV_RECEIVE')")
     ReceiptResponse cancel(@PathVariable UUID id) { return service.cancel(id); }

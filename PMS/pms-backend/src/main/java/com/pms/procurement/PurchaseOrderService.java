@@ -91,13 +91,26 @@ class PurchaseOrderService {
     }
 
     // ------------------------------------------------------------ commands
-    PoResponse create(PoRequest req) {
+    /** {@code commandId} is the client's Idempotency-Key (optional for drafts created from the web): a repeat returns the original order and changes nothing. */
+    PoResponse create(PoRequest req, UUID commandId) {
         require(req.factoryId(), MANAGE);
+        if (commandId != null) {
+            Idempotency.lock(jdbc, "po-create", commandId);
+            var existing = orders.findByCommandId(commandId);
+            if (existing.isPresent()) {
+                PurchaseOrder e = existing.get();
+                if (!currentStaff().equals(e.getCreatedBy()) || !e.getFactoryId().equals(req.factoryId()) || !e.getSupplierId().equals(req.supplierId())) {
+                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                }
+                return toResponse(e).asDuplicate();
+            }
+        }
         validate(req.factoryId(), req);
         FactoryDirectory.FactoryRef ref = factories.find(req.factoryId()).orElseThrow(() -> new NotFoundException("Factory not found"));
         PurchaseOrder p = new PurchaseOrder();
         p.setNo(numbering.next(ref.id(), ref.code(), "PO", ZoneId.of(ref.timezone())));
         apply(p, req);
+        p.setCommandId(commandId);
         p = orders.saveAndFlush(p);
         insertLines(p.getId(), req.lines());
         audit.record("PO_CREATED", "purchase_order", p.getId(), p.getFactoryId(), null, toResponse(p));
@@ -352,7 +365,7 @@ class PurchaseOrderService {
                         rs.getString("name"), rs.getBigDecimal("qty"), rs.getString("uom"), rs.getBigDecimal("received_qty")), p.getId());
         return new PoResponse(p.getId(), p.getNo(), p.getFactoryId(), p.getSupplierId(), supplierCode(p.getSupplierId()), p.getStatus().name(), p.getCurrency(),
                 p.getExpectedDate(), p.getNote(), p.getCreatedBy(), p.getSubmittedBy(), p.getApprovedBy(), p.getDecidedAt(), p.getDecisionNote(),
-                p.getVersion() == null ? 0 : p.getVersion(), lines);
+                p.getVersion() == null ? 0 : p.getVersion(), lines, false);
     }
 
     private static PurchaseOrderStatus parseStatus(String s) {

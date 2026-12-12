@@ -113,9 +113,21 @@ class GoodsReceiptService {
     }
 
     // ------------------------------------------------------------ commands
-    ReceiptResponse create(ReceiptRequest req) {
+    /** {@code commandId} is the client's Idempotency-Key (optional for drafts created from the web): a repeat returns the original receipt and changes nothing. */
+    ReceiptResponse create(ReceiptRequest req, UUID commandId) {
         UUID factoryId = catalog.factoryOfWarehouse(req.warehouseId()).orElseThrow(() -> new NotFoundException("Warehouse not found"));
         require(factoryId, req.warehouseId());
+        if (commandId != null) {
+            Idempotency.lock(jdbc, "grn-create", commandId);
+            var existing = receipts.findByCommandId(commandId);
+            if (existing.isPresent()) {
+                GoodsReceipt e = existing.get();
+                if (!currentStaff().equals(e.getCreatedBy()) || !e.getWarehouseId().equals(req.warehouseId()) || !java.util.Objects.equals(e.getPoId(), req.poId())) {
+                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                }
+                return toResponse(e).asDuplicate();
+            }
+        }
         List<Line> lines = parse(req.lines());
         Header h = resolveHeader(factoryId, req);
         validate(factoryId, req.warehouseId(), h.po(), lines, false);
@@ -127,6 +139,7 @@ class GoodsReceiptService {
         g.setPoId(h.po() == null ? null : h.po().id());
         g.setSupplierId(h.supplierId());
         g.setDeliveryNoteNo(SupplierService.blankToNull(req.deliveryNoteNo()));
+        g.setCommandId(commandId);
         g = receipts.saveAndFlush(g);
         insertLines(g.getId(), lines);
         audit.record("GOODS_RECEIPT_CREATED", "goods_receipt", g.getId(), factoryId, null, toResponse(g));
@@ -166,9 +179,17 @@ class GoodsReceiptService {
         return toResponse(g);
     }
 
-    ReceiptResponse post(UUID id) {
+    /** Posting changes stock, so the client's Idempotency-Key is mandatory: a repeat of the same key returns the posted receipt with {@code duplicate = true}. */
+    ReceiptResponse post(UUID id, UUID commandId) {
+        Idempotency.lock(jdbc, "grn-post", commandId);
         GoodsReceipt g = lock(id);
         require(g.getFactoryId(), g.getWarehouseId());
+        if (g.getStatus() == GoodsReceiptStatus.POSTED && commandId.equals(g.getPostCommandId())) {
+            return toResponse(g).asDuplicate();
+        }
+        if (receipts.existsByPostCommandIdAndIdNot(commandId, id)) {
+            throw new ConflictException("This Idempotency-Key was already used for a different receipt");
+        }
         requireDraft(g, "Only a draft can be posted");
         List<Line> lines = storedLines(id);
         PurchaseOrderService.LockedPo po = g.getPoId() == null ? null : orders.lockForReceipt(g.getPoId());
@@ -194,6 +215,7 @@ class GoodsReceiptService {
         g.setStatus(GoodsReceiptStatus.POSTED);
         g.setPostedBy(currentStaff());
         g.setPostedAt(Instant.now(clock));
+        g.setPostCommandId(commandId);
         g = receipts.saveAndFlush(g);
         ReceiptResponse res = toResponse(g);
         audit.record("GOODS_RECEIPT_POSTED", "goods_receipt", id, g.getFactoryId(), null, res);
@@ -394,7 +416,7 @@ class GoodsReceiptService {
         }
         String poNo = g.getPoId() == null ? null : jdbc.queryForObject("select no from proc.purchase_order where id = ?", String.class, g.getPoId());
         return new ReceiptResponse(g.getId(), g.getNo(), g.getFactoryId(), g.getWarehouseId(), g.getPoId(), poNo, g.getSupplierId(), supplierCode(g.getSupplierId()),
-                g.getStatus().name(), g.getDeliveryNoteNo(), g.getCreatedBy(), g.getPostedBy(), g.getPostedAt(), g.getVersion() == null ? 0 : g.getVersion(), lines);
+                g.getStatus().name(), g.getDeliveryNoteNo(), g.getCreatedBy(), g.getPostedBy(), g.getPostedAt(), g.getVersion() == null ? 0 : g.getVersion(), lines, false);
     }
 
     private static GoodsReceiptStatus parseStatus(String s) {

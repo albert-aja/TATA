@@ -26,4 +26,6 @@ class GoodsReceipt extends BaseEntity {
     @Column(length = 60) private String deliveryNoteNo;
     private UUID postedBy;
     private Instant postedAt;
+    private UUID commandId;
+    private UUID postCommandId;
 }

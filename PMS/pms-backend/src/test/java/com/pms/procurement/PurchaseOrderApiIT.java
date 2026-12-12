@@ -112,6 +112,23 @@ class PurchaseOrderApiIT extends PostgresIT {
 
     private String statusOf(UUID id) { return jdbc.queryForObject("select status from proc.purchase_order where id = ?", String.class, id); }
 
+    @Test void creatingWithTheSameIdempotencyKeyTwiceGivesOnePurchaseOrder() throws Exception {
+        UUID key = UUID.randomUUID();
+        String body = body(fa, supplier, line(plain, "10", "KG"));
+        mvc.perform(post("/api/v1/purchase-orders").header("Authorization", buyer.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+           .andExpect(status().isCreated()).andExpect(jsonPath("$.duplicate").value(false));
+        mvc.perform(post("/api/v1/purchase-orders").header("Authorization", buyer.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.duplicate").value(true));
+        assertThat(jdbc.queryForObject("select count(*) from proc.purchase_order where command_id = ?", Integer.class, key)).isEqualTo(1);
+        // the replay did not burn a document number
+        UUID next = create(buyer, body);
+        assertThat(jdbc.queryForObject("select no from proc.purchase_order where id = ?", String.class, next)).endsWith("/0002");
+        // someone else reusing the key, or the same key for another supplier, is a conflict
+        mvc.perform(post("/api/v1/purchase-orders").header("Authorization", approver.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/purchase-orders").header("Authorization", buyer.bearer()).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                .content(body(fa, inactiveSupplier, line(plain, "10", "KG")))).andExpect(status().isConflict());
+    }
+
     @Test void happyPathDraftSubmitApprove() throws Exception {
         UUID id = create(buyer, body(fa, supplier, line(plain, "10", "kg")));
         mvc.perform(get("/api/v1/purchase-orders/" + id).header("Authorization", viewerA.bearer())).andExpect(status().isOk())

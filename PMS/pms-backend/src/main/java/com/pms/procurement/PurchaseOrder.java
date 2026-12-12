@@ -29,4 +29,5 @@ class PurchaseOrder extends BaseEntity {
     private UUID approvedBy;
     private Instant decidedAt;
     @Column(length = 300) private String decisionNote;
+    private UUID commandId;
 }

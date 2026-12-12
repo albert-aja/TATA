@@ -58,7 +58,7 @@ class ReceiptReconciliationIT extends PostgresIT {
                     .andReturn().getResponse().getContentAsString();
             if (!json.contains("\"id\"")) continue; // would exceed the open quantity: rejected at save, nothing to post
             UUID id = UUID.fromString(json.replaceAll(".*?\"id\":\"([0-9a-f-]{36})\".*", "$1"));
-            int code = mvc.perform(post("/api/v1/goods-receipts/" + id + "/post").header("Authorization", receiver.bearer())).andReturn().getResponse().getStatus();
+            int code = mvc.perform(post("/api/v1/goods-receipts/" + id + "/post").header("Authorization", receiver.bearer()).header("Idempotency-Key", UUID.randomUUID())).andReturn().getResponse().getStatus();
             if (code == 200) pcs += cartons ? qty * 12 : qty;
         }
         assertThat(pcs).isGreaterThan(0);

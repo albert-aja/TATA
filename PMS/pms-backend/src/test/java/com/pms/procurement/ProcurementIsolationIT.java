@@ -103,7 +103,10 @@ class ProcurementIsolationIT extends PostgresIT {
     }
 
     private ResultActions read(User u, String path) throws Exception { return mvc.perform(get(path).header("Authorization", u.bearer())); }
-    private ResultActions act(User u, String path) throws Exception { return mvc.perform(post(path).header("Authorization", u.bearer())); }
+    private ResultActions act(User u, String path) throws Exception {
+        var req = post(path).header("Authorization", u.bearer());
+        return mvc.perform(path.endsWith("/post") ? req.header("Idempotency-Key", UUID.randomUUID()) : req);
+    }
 
     private ResultActions createReceipt(User u, UUID warehouse, UUID poId, UUID poLine, UUID item) throws Exception {
         String body = "{\"warehouseId\":\"" + warehouse + "\"" + (poId == null ? ",\"supplierId\":\"" + supplier + "\"" : ",\"poId\":\"" + poId + "\"")

@@ -6,7 +6,7 @@ export type PoStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "PARTIAL" | "CLOSED"
 export interface PoLine { id: string; lineNo: number; itemId: string; itemCode: string; itemName: string; qty: number; uom: string; receivedQty: number }
 export interface PurchaseOrder {
   id: string; no: string; factoryId: string; supplierId: string; supplierCode: string; status: PoStatus; currency: string | null; expectedDate: string | null;
-  note: string | null; createdBy: string; submittedBy: string | null; approvedBy: string | null; decidedAt: string | null; decisionNote: string | null; version: number; lines: PoLine[];
+  note: string | null; createdBy: string; submittedBy: string | null; approvedBy: string | null; decidedAt: string | null; decisionNote: string | null; version: number; lines: PoLine[]; duplicate?: boolean;
 }
 export interface PoSummary { id: string; no: string; factoryId: string; supplierId: string; supplierCode: string; status: PoStatus; expectedDate: string | null; lineCount: number; createdAt: string }
 export interface PoLineInput { itemId: string; qty: number; uom: string }
@@ -20,7 +20,7 @@ export interface ReceiptLine {
 }
 export interface Receipt {
   id: string; no: string; factoryId: string; warehouseId: string; poId: string | null; poNo: string | null; supplierId: string; supplierCode: string; status: ReceiptStatus;
-  deliveryNoteNo: string | null; createdBy: string; postedBy: string | null; postedAt: string | null; version: number; lines: ReceiptLine[];
+  deliveryNoteNo: string | null; createdBy: string; postedBy: string | null; postedAt: string | null; version: number; lines: ReceiptLine[]; duplicate?: boolean;
 }
 export interface ReceiptSummary { id: string; no: string; factoryId: string; warehouseId: string; poId: string | null; supplierId: string; supplierCode: string; status: ReceiptStatus; lineCount: number; createdAt: string }
 export interface ReceiptLineInput {

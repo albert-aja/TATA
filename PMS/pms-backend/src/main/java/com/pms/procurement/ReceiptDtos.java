@@ -20,6 +20,11 @@ record ReceiptLineResponse(int lineNo, UUID poLineId, UUID itemId, String itemCo
                            BigDecimal qty, String uom, String inventoryClass, List<String> serials) { }
 
 record ReceiptResponse(UUID id, String no, UUID factoryId, UUID warehouseId, UUID poId, String poNo, UUID supplierId, String supplierCode, String status,
-                       String deliveryNoteNo, UUID createdBy, UUID postedBy, Instant postedAt, long version, List<ReceiptLineResponse> lines) { }
+                       String deliveryNoteNo, UUID createdBy, UUID postedBy, Instant postedAt, long version, List<ReceiptLineResponse> lines,
+                       boolean duplicate) {
+    ReceiptResponse asDuplicate() {
+        return new ReceiptResponse(id, no, factoryId, warehouseId, poId, poNo, supplierId, supplierCode, status, deliveryNoteNo, createdBy, postedBy, postedAt, version, lines, true);
+    }
+}
 
 record ReceiptSummary(UUID id, String no, UUID factoryId, UUID warehouseId, UUID poId, UUID supplierId, String supplierCode, String status, int lineCount, Instant createdAt) { }

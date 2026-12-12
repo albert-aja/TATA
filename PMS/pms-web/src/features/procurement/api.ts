@@ -23,6 +23,8 @@ export const procurementApi = {
   receipt: (id: string) => apiClient.get<Receipt>(`/api/v1/goods-receipts/${id}`).then((r) => r.data),
   createReceipt: (input: ReceiptInput) => apiClient.post<Receipt>("/api/v1/goods-receipts", input).then((r) => r.data),
   updateReceipt: (id: string, input: ReceiptInput) => apiClient.put<Receipt>(`/api/v1/goods-receipts/${id}`, input).then((r) => r.data),
-  postReceipt: (id: string) => apiClient.post<Receipt>(`/api/v1/goods-receipts/${id}/post`).then((r) => r.data),
+  /** Posting changes stock, so the API requires a client-generated Idempotency-Key; pass the same key when retrying the same attempt. */
+  postReceipt: (id: string, idempotencyKey: string = crypto.randomUUID()) =>
+    apiClient.post<Receipt>(`/api/v1/goods-receipts/${id}/post`, undefined, { headers: { "Idempotency-Key": idempotencyKey } }).then((r) => r.data),
   cancelReceipt: (id: string) => apiClient.post<Receipt>(`/api/v1/goods-receipts/${id}/cancel`).then((r) => r.data),
 };

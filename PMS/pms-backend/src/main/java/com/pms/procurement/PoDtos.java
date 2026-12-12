@@ -20,7 +20,11 @@ record PoLineResponse(UUID id, int lineNo, UUID itemId, String itemCode, String 
 
 record PoResponse(UUID id, String no, UUID factoryId, UUID supplierId, String supplierCode, String status, String currency, LocalDate expectedDate,
                   String note, UUID createdBy, UUID submittedBy, UUID approvedBy, Instant decidedAt, String decisionNote, long version,
-                  List<PoLineResponse> lines) { }
+                  List<PoLineResponse> lines, boolean duplicate) {
+    PoResponse asDuplicate() {
+        return new PoResponse(id, no, factoryId, supplierId, supplierCode, status, currency, expectedDate, note, createdBy, submittedBy, approvedBy, decidedAt, decisionNote, version, lines, true);
+    }
+}
 
 record PoSummary(UUID id, String no, UUID factoryId, UUID supplierId, String supplierCode, String status, LocalDate expectedDate, int lineCount, Instant createdAt) { }
 
