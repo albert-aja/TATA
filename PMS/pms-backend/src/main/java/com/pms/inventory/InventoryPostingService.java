@@ -95,8 +95,16 @@ public class InventoryPostingService {
         ItemInfo item = checkBasics(c);
         String uom = c.uom() == null ? item.baseUom() : c.uom().toUpperCase();
         BigDecimal qtyBase = uoms.convert(c.itemId(), c.qty(), uom, item.baseUom(), SCALE);
-        checkContent(c, item, qtyBase, false);
+        List<String> serials = checkContent(c, item, qtyBase, false);
         checkLotExists(item, c, qtyBase.signum() > 0);
+        if (qtyBase.signum() > 0) {
+            for (String serial : serials) { // read-only twin of applySerials: a serial that is already known (and not removed) cannot be received again
+                List<String> status = jdbc.queryForList("select status from inv.serial_unit where item_id = ? and serial_no = ?", String.class, item.id(), serial);
+                if (!status.isEmpty() && !"ADJUSTED_OUT".equals(status.get(0))) {
+                    throw new BusinessRuleException("Serial number " + serial + " already exists for " + item.code());
+                }
+            }
+        }
     }
 
     private PostingResult doPost(PostingCommand c, UUID reverses, boolean reversal) {

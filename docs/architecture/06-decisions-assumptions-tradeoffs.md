@@ -12,6 +12,8 @@
 | D4 (A1) | **Multiple legal entities.** Organization, Legal Entity and Operating Location (store/factory) are distinct. Each factory and store belongs to exactly one legal entity; one entity may own many. Initial deployment may use one entity; no design may assume that. | ADR-015; 02 §8, §8.1; 04 `org`; 03 §4.7 |
 | D5 (A3) | **SMS manages discrete stock units only.** Lot-tracked goods from PMS become individual SMS stock units, each retaining its source lot (20 units of `LOT-202612-001` → 20 units). **No bulk lot-quantity inventory in SMS now.** Shipment, pallet, lot and serial references are preserved. | 03 §4.5, §4.8; 05 Phase 6 |
 | D6 (A5) | **No tax calculation/reporting, invoice generation, accounting journals/postings, or intercompany accounting settlement** in the current phase. Physical inventory movements and operational transfer documents are in scope. No partial accounting or tax subsystem. | 03 §4.7; 04 §10, §10b; 05 |
+| D7 (ADR-018) | **PMS owns manufacturing cost** (standard with material/labor/overhead breakdown, effective-dated revisions with Draft→Submitted→Approved→Effective→Superseded approval lifecycle, actual production cost, variance, history; per factory/legal entity). **SMS holds immutable read-only snapshots** and uses them for margin. Purchase cost, standard cost, actual cost, inventory valuation cost, transfer price and retail price remain distinct. Business is **buy + make + sell**. No accounting built; model stays accounting-ready. | 03 §4.9; 04 §10; adr/ADR-018 |
+| D8 (ADR-018 §10, closed 2026-12-12) | Margin per unit from the cost snapshot of the actual lot, never retroactively from the latest standard; lot-level cost by default, unit-level where configured; **IDR initial currency** with ISO 4217, reporting currency and FX-reference fields (FX master deferred); standard cost approval required with separate prepare/approve permissions; actual cost **FINAL only at WO close with required components accounted**, provisional kept in PMS, post-final adjustments as new versions; dedicated cost/margin permissions (view, manage, approve, analyze, override) enforced in the backend; per-factory, effective-dated overhead allocation (labor hours, machine hours, quantity, direct labor cost); commission excludes manufacturing margin, price approval uses configurable **gross-margin %** thresholds (gross margin ≠ markup); unknown/pending/estimated/known **cost statuses**, never zero, authorized opening-cost entries with provenance; **margin records are immutable and reproducible** (cost, price, currency, adjustments captured; later changes are adjustment records). | 03 §4.9–4.10; 04 §10; adr/ADR-018 §10 |
 
 ## 2. Current phase vs future capability
 
@@ -22,10 +24,10 @@
 | Tracking | Per-item serial/lot flags, pallets as logistics entity, full trace across PMS→SMS | Advanced serial formats/policies |
 | SMS inventory | Discrete `stock_unit`s with source-trace fields; lot as a reference on each unit | Bulk lot-quantity inventory (separate, larger SMS enhancement) |
 | Transfers | Shipment, pallets, serials, lots, dispatch/receipt, reconciliation; `transfer_type` (same-entity / intercompany / external) derived from entities; intercompany dispatch permission + receiver entity acknowledgement; ownership change at receipt | Valuation, configurable transfer-pricing rules, settlement (internal charge / intercompany / commercial invoice) |
-| Finance | Operational production costing in PMS (WO cost summary, no postings) | Tax, invoices, journal entries, accounting/ERP integration, intercompany settlement |
+| Finance | Operational production costing in PMS: standard cost + breakdown, effective-dated revisions, actual cost, variance, history; SMS read-only cost snapshots and margin (no postings) | Tax, invoices, journal entries, accounting/ERP integration, intercompany settlement |
 | Integration | Shipment events, product/location links, outbox/inbox, idempotency (Phase 6, optional) | Optional `valuation` block on events, settlement events, sales-demand, production requests |
 
-Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, it is future.
+Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, it is future. **Cost information (standard/actual manufacturing cost) is not valuation and is in scope (D7); inventory valuation, WIP/FG valuation, variance postings and transfer pricing are still future.**
 
 ## 3. What the clarifications changed
 
@@ -45,7 +47,10 @@ Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, 
 | A7 | Pallets are optional on shipments. | Pallet-mandatory dispatch changes mobile flows. |
 | A8 | One shared Supabase project is acceptable; `principal_type` is set server-side, not user-editable. | Compliance may force separation; ADR-012 keeps the cost low. |
 | A9 | Product-link approval sits with SMS (consumer). | Governance may prefer joint approval. |
-| A10 | Single currency per legal entity where amounts exist (only costing today). | Multi-currency affects future finance layer. |
+| A10 | IDR is the only operating currency now; schema carries ISO 4217 `currency`, `reporting_currency`, `fx_rate_ref` (null while IDR). A margin across different currencies is refused (`CURRENCY_MISMATCH`) until an FX master exists (owner deferred). *Amends the earlier "no FX fields" stance (ADR-018 C1).* | FX arrives earlier than planned → build the master (additive). |
+| A11 | Margin recognition point is delivery completion / pickup handover (ADR-018 §15.1, open). | Another point (order confirmation, payment) changes when `margin_record` is created, not its shape. |
+| A12 | SMS-entered opening cost for manufactured-origin legacy stock is only `ESTIMATED` and is superseded by PMS cost (ADR-018 C3 / §15.4, open). | If owner wants it authoritative, SMS would become a manufacturing-cost master — conflicts with D7. |
+| A13 | Margin uses cash-equivalent net price excluding financing charges on installment sales (ADR-018 §15.3, open). | Including financing income would blend commercial and financial margin. |
 
 ## 5. Trade-offs, stated plainly
 
@@ -56,6 +61,8 @@ Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, 
 5. **Legal entity now vs later.** One extra master and FK now, versus retrofitting every shipment, scope and report later. It is not multi-tenancy.
 6. **Deferring valuation/settlement vs building it now.** Avoids a half-built accounting/tax subsystem and keeps focus on physical flow; intercompany transfers carry no financial support until the future phase, so finance must follow up manually. The future layer is designed to be additive, so the deferral should not force rework of inventory or shipment tables.
 7. **Intercompany as an operational flag only.** It adds governance (permission, acknowledgement, reporting) without financial meaning; the risk is users expecting more from the flag than it does — mitigated by documentation and UI wording.
+9. **Persisted margin records vs margin derived on read.** More storage, an adjustment chain and a restatement job, in exchange for historical reports that never change silently when price, discount or cost is corrected.
+8. **Duplicated cost numbers (PMS master + SMS snapshots) vs SMS recomputation.** Two places hold the numbers, so reconciliation and immutability rules are mandatory; the benefit is that SMS carries no manufacturing logic and past margins are reproducible. Margin for manufactured goods waits on finalized PMS cost.
 
 ## 6. Next steps
 

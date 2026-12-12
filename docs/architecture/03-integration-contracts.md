@@ -26,7 +26,8 @@ A finished good is **not** a product variant, even if names look alike. Relation
 - different units (PMS carton of 12 → SMS 12 sellable units);
 - store-specific: store X sells variant V from factory A only, store Y from factory B;
 - time-bound (re-labelled/rebranded SKU from a date);
-- no link at all (item produced for external customers, or store product bought from external suppliers).
+- no link at all (item produced for external customers, or store product bought from external suppliers);
+- **bought and made**: the same variant is sometimes purchased from an outside supplier and sometimes sent from a factory (two sourcing paths). Cost is attached per stock unit by origin, never merged per variant (§4.9, ADR-018 §4).
 
 ### 2.2 Link model
 
@@ -128,6 +129,101 @@ legal_entity(id, code, name, active) ; store ADD legal_entity_id (NOT NULL after
 ```
 Receiving a line creates `qty_received` stock units in the **same transaction** as the receipt update and the `stock_movement` (type `RECEIVING`) entries, with an idempotency unique key `(external_shipment_line_id, unit_index)` so a duplicate event or retry can never create extra units. Units for serial-tracked variants use the PMS serials; others get no serial. Receiving 20 units of lot `LOT-202612-001` therefore yields 20 `stock_unit` rows with the same `external_lot_no`, `external_shipment_id` and `external_pallet_code`, queryable together for recalls or reconciliation.
 
+### 4.9 Manufacturing cost snapshots (ADR-018) — PMS owns cost, SMS keeps immutable read-only copies
+
+**Ownership.** PMS is the single source of truth for standard cost, its breakdown, revisions, actual production cost, variance and history (doc 04 §10). SMS **never calculates or masters manufacturing cost** and never needs production data (consumption, labor time, work orders). It stores what PMS published and uses it for margin analysis. Purchased goods are different: their cost comes from SMS's own purchase receipts. Standard cost, actual cost, inventory valuation cost, transfer price, purchase cost and retail price are six distinct concepts ([ADR-018 §3](adr/ADR-018-manufacturing-cost-ownership.md)). **Cost is never carried on shipment lines** (§4.7 unchanged); it travels in its own events and may arrive before or after the goods.
+
+**Events (v1, envelope per §5).** Aggregate = the cost series/result; `aggregate.version` = revision or cost version.
+
+| Event | Payload essentials | Consumer effect |
+|---|---|---|
+| `pms.cost.standard_revision.published` | `cost_ref` (standard series id), `revision_no`, `legal_entity_ref`, `factory_ref`, `pms_item_code`, `gtin`, `base_uom`, `currency`, `effective_from`, `elements[{element, amount_per_base_uom}]`, `total_per_base_uom`, `bom_version_ref`, `routing_version_ref`, `content_hash`. Only revisions at `APPROVED` or later (lifecycle in doc 04 §10.1) are published; `DRAFT`/`SUBMITTED` never leave PMS. Optional `reporting_currency`, `reporting_cost_per_base_uom`, `fx_rate_ref` when the PMS reporting currency differs. | Insert `STANDARD` snapshot (scope `ITEM`) |
+| `pms.cost.production_finalized` | `cost_ref` (production cost id), `cost_version` (=1), `scope` (`LOT`\|`UNIT`), `legal_entity_ref`, `factory_ref`, `pms_item_code`, `gtin`, `lot_no`, `manufactured_at`, `qty_good`, `base_uom`, `currency`, `elements[…]`, `cost_per_base_uom`, `standard_revision_ref`, optional `units[{serial_no, unit_cost}]` for `UNIT` scope, `content_hash`, `completeness: COMPLETE`, optional `reporting_currency`/`fx_rate_ref`, optional informational `variance_total`. `PROVISIONAL` cost is **not** published in v1. | Insert `ACTUAL` snapshot (scope `LOT`/`UNIT`), version 1 |
+| `pms.cost.correction_published` | same shape as the target (`target_type` = `STANDARD_REVISION`\|`PRODUCTION_COST`), higher `cost_version`/`revision_no`, `supersedes_version`, `reason_code`, `adjustment_ref` (PMS `cost_adjustment` id, for post-finalization adjustments of a FINAL cost), `corrected_at`. Never silently replaces a finalized cost; it is a new version. | Insert a **new** snapshot; the old one stays as history |
+
+No event carries BOM lines, consumption, labor minutes, work-order data or variance detail. `variance_total` is informational and SMS neither computes nor depends on it.
+
+**SMS additive model (new migrations after V47, feature-flagged, off by default).**
+```
+mfg_cost_snapshot(id, event_id, source_system='PMS', source_cost_ref uuid, cost_version int,
+                  cost_type[STANDARD|ACTUAL], record_kind[REVISION|FINAL|CORRECTION], scope[ITEM|LOT|UNIT],
+                  legal_entity_ref, factory_ref, pms_item_code, gtin NULL, lot_no NULL, serial_no NULL,
+                  base_uom, currency char(3), cost_per_base_uom numeric(18,6), qty_basis numeric(18,4) NULL,
+                  reporting_currency char(3) NULL, reporting_cost_per_base_uom numeric(18,6) NULL, fx_rate_ref varchar(60) NULL,  -- as received; SMS does not convert PMS cost
+                  effective_from date, standard_revision_ref NULL, supersedes_version NULL, reason_code NULL,
+                  content_hash, published_at, received_at,
+                  UNIQUE(source_cost_ref, cost_version))
+mfg_cost_snapshot_element(snapshot_id→, cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD|SCRAP], amount_per_base_uom)
+stock_unit  ADD external_item_code varchar(60) NULL, ADD external_factory_ref varchar(40) NULL    -- extends §4.8 trace; join key to snapshots
+inbound_shipment_line ADD base_uom varchar(20) NULL, ADD base_qty numeric(18,4) NULL, ADD units_per_base_uom numeric(18,6) NULL   -- frozen at receipt from product_link ratio
+```
+- Snapshot rows are **insert-only** (DB trigger rejects UPDATE/DELETE), stored in producer terms (item code, lot, factory) so they never need later mutation. Mapping to an SMS variant is **derived** through `stock_unit` trace fields and the ratio frozen on the receipt line; a cost with no matching unit is simply unused, not an error.
+- **"Current" is derived, never flagged:** highest `cost_version` per `source_cost_ref`; for standard cost, the revision with the greatest `effective_from` not after the lot's `manufactured_at` (fall back to receipt date). Old versions remain queryable, so a margin computed last month can be reproduced.
+- **Unit cost basis (read model, per `stock_unit`).** `origin` (`PURCHASED`\|`MANUFACTURED`), `cost_type` (`ACQUISITION`\|`STANDARD`\|`ACTUAL`\|`OPENING`), `cost_status` (`KNOWN`\|`ESTIMATED`\|`PENDING`\|`UNKNOWN`, ADR-018 §7), `estimate_basis` (`STANDARD_COST`\|`OPENING_ESTIMATE`\|`MANUAL_ESTIMATE`, only when `ESTIMATED`), `amount_per_sales_unit` (**NULL unless `KNOWN`/`ESTIMATED`; never defaulted to 0**), `currency`, `source` (`RECEIPT`\|`PMS_SNAPSHOT`\|`OPENING_ENTRY`), `source_ref`, `as_of`. Precedence for manufactured units: unit-level `ACTUAL` > lot-level `ACTUAL` (both `KNOWN`) > `STANDARD` effective **on the lot's `manufactured_at`** (`ESTIMATED`) > `PENDING` > `UNKNOWN`. Purchased units use the receipt's PO item `unit_cost` (`KNOWN`). This is a **view/read model**, not a valuation; no inventory value column is added to `stock_unit`. The latest standard is never applied to earlier lots.
+
+**Delivery, idempotency, ordering.** Same outbox/inbox mechanics as §6. Duplicate `event_id` returns the stored result; the natural key `UNIQUE(source_cost_ref, cost_version)` is the second line of defence. **Out-of-order:** every version is stored on arrival; "current" is derived, so a late v2 arriving after v3 changes nothing. If version *n* arrives and *n−1* is unknown, the row is stored and flagged `GAP` (derived from the version sequence) and SMS calls `GET /integration/v1/costs/{cost_ref}?version=` to pull the missing one. Cost events may precede the shipment or follow it; neither blocks the other, and **goods receipt is never blocked by missing cost** (matches §4.7).
+
+**Reconciliation.** `GET /integration/v1/costs/digest?factory_ref=&from=` returns `(cost_ref, cost_version, content_hash)` rows; an SMS job compares them to stored snapshots and reports `COST_MISSING`, `COST_VERSION_BEHIND` and `COST_HASH_MISMATCH` to the integration console (and pulls missing versions). Units whose lot has no `FINAL` actual after N days raise `COST_NOT_FINALIZED`. A hash mismatch on an existing version is a **defect alert, never an overwrite**.
+
+**Dependencies in the shipment contract.** Dispatch lines must carry `lot_no`, `manufactured_at`, `factory_ref`, `pms_item_code` and base-UoM quantity (or conversion factor) so SMS can join costs to units and convert cost per base UoM to cost per sales unit.
+
+### 4.10 SMS cost status, opening cost, margin records, thresholds and permissions (ADR-018 §7, §8, §10)
+
+All additive (migrations after V47), feature-flagged, off by default. SMS owns **purchase cost, selling price, margin records and commercial policy**; it still owns **no manufacturing cost logic**.
+
+**Cost status and opening cost**
+```
+opening_cost_entry(id, stock_unit_id NULL→, lot_ref NULL (factory_ref, pms_item_code, lot_no), product_variant_id→, qty,
+                   amount_per_unit numeric(18,6), currency char(3), cost_status[KNOWN|ESTIMATED], estimate_basis NULL,
+                   as_of date, evidence_ref NULL, reason, entered_by, entered_at, approved_by NULL, approved_at NULL,
+                   state[DRAFT|APPROVED|REJECTED])            -- insert-only history; approved rows immutable
+CHECK: KNOWN requires evidence_ref; ESTIMATED requires estimate_basis; amount required (no zero default; explicit 0 needs reason 'ZERO_COST_DECLARED')
+CHECK: approver <> entered_by
+```
+Opening cost for **purchased/legacy** stock may be `KNOWN` (with evidence) or `ESTIMATED`. For **manufactured-origin** stock an SMS-entered opening cost is **only `ESTIMATED`**, tagged `source = OPENING_ENTRY`, never `ACTUAL`, and is superseded when PMS publishes cost for that lot (ADR-018 C3, pending owner confirmation §15.4). Provenance is never discarded. Backfill of traceable purchased units from receipts is `KNOWN`, `source = RECEIPT`.
+
+**Margin record (insert-only; the reproducibility safeguard)**
+```
+margin_record(id, stock_unit_id→, lot_ref NULL, sales_order_item_id→, seller_legal_entity_id→, store_id→, recorded_at, recognition_event,
+              cost_origin[PURCHASED|MANUFACTURED], cost_type, cost_status, estimate_basis NULL,
+              cost_snapshot_id NULL→, cost_snapshot_version NULL, opening_cost_entry_id NULL→, receipt_item_id NULL→,
+              cost_amount NULL, cost_currency char(3), reporting_currency char(3), fx_rate_ref NULL, fx_rate NULL,
+              price_list_version_id NULL, gross_price, adjustments jsonb /* each discount/promo: id, type, amount */,
+              net_price, price_currency char(3),
+              gross_margin_amount NULL, gross_margin_pct NULL, markup_pct NULL,   -- NULL when cost PENDING/UNKNOWN or currencies not comparable
+              calculation_version, calculated_by[SYSTEM|USER], supersedes_id NULL→, adjustment_reason NULL
+              [COST_FINALIZED|COST_CORRECTED|PRICE_ADJUSTED|RETURN|OPENING_COST_APPROVED|MANUAL_OVERRIDE])
+```
+- Created at the **margin recognition point** (recommended: delivery completion / pickup handover; owner decision ADR-018 §15.1). Never updated or deleted (trigger).
+- A later cost finalization or correction, price/discount change, return or approved opening cost writes an **adjustment record** (`supersedes_id` + reason); the original stays. A restatement job finds affected units by lot/snapshot and writes adjustments; reports offer **as recorded** and **as adjusted** views.
+- Margin for `ESTIMATED` cost is stored flagged and labelled indicative; for `PENDING`/`UNKNOWN` the amounts are NULL (counted, never summed as 0). Cost and price currency must match (or a frozen `fx_rate_ref` must exist); otherwise `CURRENCY_MISMATCH` and no margin.
+- **Definitions:** gross margin % = (net_price − cost) ÷ net_price; markup % = (net_price − cost) ÷ cost. Net price excludes tax and financing charges (ADR-018 §15.3). Both are stored, never confused.
+
+**Price-approval thresholds (configurable, never hard-coded)**
+```
+margin_threshold_policy(id, scope_type[GLOBAL|STORE|CATEGORY|BRAND|VARIANT], scope_ref NULL, cost_origin[ANY|PURCHASED|MANUFACTURED],
+                        metric='GROSS_MARGIN_PCT', min_value numeric(7,4), action[WARN|REQUIRE_APPROVAL|BLOCK],
+                        on_unknown_cost[REQUIRE_APPROVAL|BLOCK] default REQUIRE_APPROVAL, approval_workflow_id NULL→,
+                        effective_from, status[DRAFT|APPROVED|SUPERSEDED], precedence, prepared_by, approved_by)
+```
+Most specific effective policy wins (variant > brand/category > store > global). Evaluation uses a **prospective cost reference** (ADR-018 §15.2) and **freezes its inputs** (cost, status, policy id/version, computed gross margin %) on the approval request. Commission calculation (V42) must not read margin data (architecture test).
+
+**SMS permissions** (`permission` table; granted explicitly in the migration, OWNER only by default): `COST_VIEW`, `MARGIN_VIEW`, `COST_MANAGE`, `MARGIN_POLICY_MANAGE`, `COST_APPROVE`, `MARGIN_ANALYZE`, `MARGIN_OVERRIDE`. Enforced with `@PreAuthorize` on every endpoint below **and** field-level redaction of cost/margin fields in any shared DTO; plus legal-entity/store scope. Frontend gating is cosmetic only. Never exposed on `/api/v1/storefront/**`.
+
+**SMS internal API (not integration APIs)**
+
+| Endpoint (draft) | Purpose | Permission |
+|---|---|---|
+| `GET /api/costs/units/{stockUnitId}` | cost basis, status, provenance | `COST_VIEW` |
+| `GET /api/costs/snapshots?item=&lot=&factory=` | immutable snapshots and versions | `COST_VIEW` |
+| `POST /api/costs/opening-entries` / `POST …/{id}/approve` | enter / approve opening cost | `COST_MANAGE` / `COST_APPROVE` (approver ≠ enterer) |
+| `GET /api/margins/records?…` | margin records, as-recorded/as-adjusted | `MARGIN_VIEW` |
+| `GET /api/margins/reports/*` (+ export) | profitability by origin, factory, store, entity | `MARGIN_ANALYZE` |
+| `GET/POST /api/margins/threshold-policies` (+ approve) | configure thresholds | `MARGIN_POLICY_MANAGE` |
+| `POST /api/margins/overrides` | override a blocked/under-threshold price (reason, audited) | `MARGIN_OVERRIDE` |
+
+**PMS-side APIs** are in PMS only (doc 04 §10.6); the integration surface remains `/integration/v1/**` (§6) with partner principals, never staff permissions.
+
 ### 4.6 Reconciliation
 Per shipment line: `dispatched_qty` vs `received_qty` + `rejected_qty` + `unmapped_qty`. Variance reasons: SHORT, OVER, DAMAGED, WRONG_ITEM, UNMAPPED, LATE. A shipment can close only when every line balances or each variance has an accepted resolution (PMS side) and an accepted receipt (SMS side). Periodic **reconciliation job** (PMS) compares open shipments > N days and emits `ShipmentReconciliationDue`; a sync query API lets either side ask "status of shipment X". Both sides keep an immutable audit trail with `shipment_id`, `pallet_code`, lot, user, device, timestamps → full traceability factory-lot → pallet → shipment → store receipt → (SMS serial unit → customer sale).
 
@@ -151,7 +247,7 @@ The **physical flow (shipment, pallets, serials, lots, receipt, reconciliation) 
 - valuation/settlement would reference shipments **by id** in new tables, so no inventory or shipment table needs to change;
 - the event envelope and `pms.shipment.dispatched` v1 allow an optional `valuation` block to be added later as an additive change (consumers ignore unknown fields);
 - legal-entity refs and `transfer_type` already exist on every shipment;
-- SMS would record received valuation as cost basis in a separate step, not by changing the receipt flow.
+- *(Superseded by ADR-018 for manufacturing cost.)* Manufacturing cost already reaches SMS as snapshots (§4.9), independent of the receipt flow. A future transfer **valuation/price** stays a separate concept and must not be confused with, or stored in, those cost snapshots.
 
 ## 5. Event catalog (v1)
 
@@ -176,6 +272,9 @@ Envelope (all events):
 | `pms.shipment.dispatched` v1 | PMS → SMS | shipment, destination ref, `transfer_type`, legal entity refs, pallets[ lines[ item, gtin, lot{no, mfg, exp}, qty, uom, serials[] ] ], carrier/vehicle free-text. **No price/value fields in the current phase.** | SMS creates EXPECTED inbound receipt (no stock) |
 
 *Future (not in current phase, versions reserved):* optional `valuation` block on `dispatched` (additive), `pms.shipment.valuation_adjusted`, `*.settlement.requested/confirmed` — see §4.7 and doc 04 §10b.
+| `pms.cost.standard_revision.published` v1 | PMS → SMS | see §4.9 | Insert STANDARD snapshot |
+| `pms.cost.production_finalized` v1 | PMS → SMS | see §4.9 | Insert ACTUAL snapshot |
+| `pms.cost.correction_published` v1 | PMS → SMS | see §4.9 | Insert new corrected snapshot version |
 | `pms.shipment.cancelled` v1 | PMS → SMS | shipment_id, reason | Expected receipt cancelled if not started |
 | `sms.goods.received` v1 | SMS → PMS | shipment_id, per-line received/rejected/unmapped qty, receiver ref, received_at | PMS updates shipment, starts reconciliation |
 | `sms.goods.rejected` v1 | SMS → PMS | shipment_id, lines, reason | PMS flags variance |
@@ -185,7 +284,7 @@ Envelope (all events):
 | `sms.sales_demand.published` v1 | SMS → PMS | aggregated demand per item/period (only when authorized) | PMS planning input |
 | `*.reconciliation.due` v1 / `*.shipment.reconciled` v1 | either | shipment_id, final per-line outcome | closure |
 
-Not every event is needed in Phase 6; the **shipment trio** (dispatched, received, reconciled) is the first deliverable.
+Not every event is needed in Phase 6; the **shipment trio** (dispatched, received, reconciled) is the first deliverable, then the **cost trio** (§4.9). Margin, opening-cost and threshold features (§4.10) are SMS-internal and need no event.
 
 Versioning: additive changes (new optional fields) keep `event_version`; breaking change → new version, producer emits both during a deprecation window; consumers ignore unknown fields and reject unknown *major* versions into dead-letter with an alert.
 
@@ -208,7 +307,7 @@ Versioning: additive changes (new optional fields) keep `event_version`; breakin
 - Ledger idempotency unique constraint and `command_id` from day one (also needed for mobile offline).
 - Create outbox/inbox tables and the generic delivery worker disabled-by-default in the platform module (they are also useful for webhooks/ERP later).
 - Carry GTIN/lot/serial/SSCC fields on items/lots/serial units/pallets, with tracking configurable per item.
-- Model `legal_entity` (distinct from organization and from factory/warehouse) and shipment `transfer_type` + legal-entity refs from the org phase. Do **not** add price, valuation, tax or invoice columns now.
+- Model `legal_entity` (distinct from organization and from factory/warehouse) and shipment `transfer_type` + legal-entity refs from the org phase. Do **not** add price, valuation, tax or invoice columns to shipments now. Manufacturing cost (doc 04 §10) is a separate PMS domain published via §4.9 and is not a shipment field.
 - Keep `external_party` (ship-to) free of SMS-specific assumptions.
 
 ## 8. What PMS must **not** do
@@ -221,3 +320,4 @@ No SMS client, no SMS DTOs, no SMS DB credentials, no feature flag that assumes 
 2. Transport auth choice (OAuth client credentials vs HMAC).
 3. *Resolved by product owner:* no tax, invoice, accounting posting or intercompany settlement in the current phase; valuation/transfer pricing is a documented future capability (§4.7).
 4. Who may create product links (SMS merchandising vs PMS planner) — recommended: consumer side approves.
+5. Cost decisions are **closed** (ADR-018 §10). Residual items (ADR-018 §15): margin recognition point, prospective cost reference for price approval, selling price basis on credit sales, SMS-entered opening cost for manufactured stock, FX master owner, role default grants.

@@ -34,6 +34,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/warehouse/adjustments", label: "Adjustments", permission: "INV_VIEW", enabled: true },
     ],
   },
+  {
+    label: "Procurement",
+    items: [
+      { path: "/procurement/suppliers", label: "Suppliers", permission: "PROC_VIEW", enabled: true },
+      { path: "/procurement/purchase-orders", label: "Purchase orders", permission: "PROC_VIEW", enabled: true },
+      { path: "/procurement/receipts", label: "Goods receipts", permission: "PROC_VIEW", enabled: true },
+    ],
+  },
   { label: "Quality", items: [{ path: "/quality", label: "Inspections", enabled: false }] },
   { label: "Shipping", items: [{ path: "/shipping", label: "Shipments", enabled: false }] },
   { label: "Costing", items: [{ path: "/costing", label: "Costs", enabled: false }] },

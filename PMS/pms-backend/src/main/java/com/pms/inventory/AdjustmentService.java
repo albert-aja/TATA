@@ -239,7 +239,7 @@ class AdjustmentService {
     private void validate(UUID factoryId, AdjustmentRequest req) {
         int no = 1;
         for (AdjustmentLineRequest l : req.lines()) {
-            List<String> serials = l.serials() == null ? List.of() : l.serials().stream().map(String::trim).toList();
+            List<String> serials = l.serials() == null ? List.of() : l.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
             AdjustmentLineResponse line = new AdjustmentLineResponse(no++, l.itemId(), "", l.binId(), blankToNull(l.lotNo()), l.lotId(), l.manufacturedAt(), l.expiresAt(),
                     l.qtyDelta(), l.uom().toUpperCase(), (l.inventoryClass() == null ? InventoryClass.RAW : l.inventoryClass()).name(), serials);
             checkLine(factoryId, req.warehouseId(), line);
@@ -285,7 +285,7 @@ class AdjustmentService {
     private void insertLines(UUID adjustmentId, List<AdjustmentLineRequest> lines) {
         int no = 1;
         for (AdjustmentLineRequest l : lines) {
-            List<String> serials = l.serials() == null ? List.of() : l.serials().stream().map(String::trim).toList();
+            List<String> serials = l.serials() == null ? List.of() : l.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
             jdbc.update("""
                     insert into inv.adjustment_line(id, adjustment_id, line_no, item_id, bin_id, lot_no, lot_id, manufactured_at, expires_at,
                         qty_delta, uom, inventory_class, serials)

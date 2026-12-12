@@ -81,9 +81,9 @@ class InventorySchemaIT extends PostgresIT {
 
     @Test void inventoryPermissionsAndGrantsAreSeeded() {
         List<String> permissions = jdbc.queryForList("select code from iam.permission where code like 'INV\\_%' order by code", String.class);
-        assertThat(permissions).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
-        assertThat(grants("SUPER_ADMIN")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
-        assertThat(grants("FACTORY_MANAGER")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
+        assertThat(permissions).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
+        assertThat(grants("SUPER_ADMIN")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
+        assertThat(grants("FACTORY_MANAGER")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
         assertThat(grants("VIEWER")).containsExactly("INV_VIEW");
     }
 

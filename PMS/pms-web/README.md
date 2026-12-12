@@ -2,7 +2,10 @@
 
 Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
 
-## Status — Phase 2b
+## Status — Phase 2c-1
+
+Procurement (Phase 2c-1): **Suppliers** (organization-wide manage), **Purchase orders** (list, form, detail with submit / approve / reject / cancel / close; approver is never the submitter) and **Goods receipts** (form prefilled from a PO, lot/serial/bin/expiry inputs, detail with post / cancel). Posting a receipt sends an `Idempotency-Key` header; a retry of the same attempt reuses the key. 
+## Phase 2b
 
 Inventory (Phase 2b): **Warehouse → Stock** (filters, lot/expiry, reconcile ledger vs balances), **Ledger** (signed movements, serials, reversals, limit and date range) and **Adjustments** (list, create/edit form with lot and serial rules, detail with submit / approve / reject / cancel; the approver can never be the submitter). Bins are managed from the warehouse rows on the factory page. Phase 2a:
 
