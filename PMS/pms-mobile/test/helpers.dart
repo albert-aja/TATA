@@ -29,6 +29,9 @@ class FakeApi implements PmsApi {
     this.genealogyResult,
     this.defectRows = const [],
     this.traceRows = const [],
+    this.workstationRows = const [],
+    this.downtimeCategoriesRows = const [],
+    this.downtimeEventsRows = const [],
     this.failFirstWriteWith,
   });
 
@@ -42,10 +45,14 @@ class FakeApi implements PmsApi {
   Genealogy? genealogyResult;
   List<WoDefect> defectRows;
   List<TraceEntry> traceRows;
+  List<WorkstationRow> workstationRows;
+  List<DowntimeCategory> downtimeCategoriesRows;
+  List<DowntimeEvent> downtimeEventsRows;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
   final List<RecordedCall> woCalls = [];
+  final List<RecordedCall> downtimeCalls = [];
 
   @override
   Future<Me> me() async {
@@ -167,6 +174,36 @@ class FakeApi implements PmsApi {
   }
 
   @override
+  Future<List<WorkstationRow>> workstations({String? factoryId, bool? active}) async {
+    calls++;
+    return workstationRows;
+  }
+
+  @override
+  Future<List<DowntimeCategory>> downtimeCategories({bool? active}) async {
+    calls++;
+    return downtimeCategoriesRows;
+  }
+
+  @override
+  Future<List<DowntimeEvent>> downtimeEvents({String? workstationId, bool? openOnly}) async {
+    calls++;
+    return downtimeEventsRows;
+  }
+
+  @override
+  Future<void> startDowntime(Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
+    downtimeCalls.add(RecordedCall('start', body['workstationId'] as String? ?? '', commandId, body));
+  }
+
+  @override
+  Future<void> stopDowntime(String eventId, Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
+    downtimeCalls.add(RecordedCall('stop', eventId, commandId, body));
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -224,6 +261,20 @@ const adjuster = Me(
 );
 const woViewer = Me(fullName: 'Vina', permissions: {'WO_VIEW'});
 const woOperator = Me(fullName: 'Oka', permissions: {'WO_VIEW', 'WO_EXECUTE'});
+const downtimeViewer = Me(fullName: 'Dina', permissions: {'DOWNTIME_VIEW'});
+const downtimeOperator = Me(fullName: 'Doni', permissions: {'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
+
+const sampleWorkstation = WorkstationRow(id: 'ws1', factoryId: 'fa', code: 'LINE-1', name: 'Assembly 1', type: 'LINE');
+const sampleDowntimeCategory = DowntimeCategory(id: 'dc1', code: 'MECH', name: 'Mechanical', planned: false);
+const sampleOpenDowntime = DowntimeEvent(
+  id: 'dt1',
+  factoryId: 'fa',
+  workstationId: 'ws1',
+  workstationCode: 'LINE-1',
+  categoryCode: 'MECH',
+  reason: 'Motor trip',
+  startedAt: '2026-12-12T08:00:00Z',
+);
 
 const widgetItem = ItemRow(id: 'i1', code: 'RM-001', name: 'Steel sheet', baseUom: 'KG');
 const widgetStock = StockRow(

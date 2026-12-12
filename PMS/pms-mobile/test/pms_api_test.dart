@@ -163,4 +163,37 @@ void main() {
     expect(a.last!.path, '/api/v1/work-orders/wo1/complete');
     expect(a.last!.headers['Idempotency-Key'], 'k-complete');
   });
+
+  test('downtime reads and start/stop writes use expected endpoints and Idempotency-Key', () async {
+    final a = FakeAdapter((o) {
+      if (o.path == '/api/v1/workstations') {
+        return json(200, [
+          {'id': 'ws1', 'factoryId': 'fa', 'code': 'LINE-1', 'name': 'Line 1', 'type': 'LINE', 'active': true},
+        ]);
+      }
+      if (o.path == '/api/v1/downtime-categories') {
+        return json(200, [
+          {'id': 'c1', 'code': 'MECH', 'name': 'Mechanical', 'planned': false, 'active': true},
+        ]);
+      }
+      if (o.path == '/api/v1/downtime-events') {
+        return json(200, [
+          {'id': 'dt1', 'factoryId': 'fa', 'workstationId': 'ws1', 'workstationCode': 'LINE-1', 'categoryCode': 'MECH', 'startedAt': '2026-12-12T08:00:00Z'},
+        ]);
+      }
+      return json(200, {});
+    });
+    final api = apiWith(a);
+    expect((await api.workstations(active: true)).single.code, 'LINE-1');
+    expect((await api.downtimeCategories(active: true)).single.code, 'MECH');
+    expect((await api.downtimeEvents(workstationId: 'ws1', openOnly: true)).single.isOpen, true);
+
+    await api.startDowntime({'workstationId': 'ws1', 'categoryCode': 'MECH'}, commandId: 'k-dt-start');
+    expect(a.last!.path, '/api/v1/downtime-events/start');
+    expect(a.last!.headers['Idempotency-Key'], 'k-dt-start');
+
+    await api.stopDowntime('dt1', {}, commandId: 'k-dt-stop');
+    expect(a.last!.path, '/api/v1/downtime-events/dt1/stop');
+    expect(a.last!.headers['Idempotency-Key'], 'k-dt-stop');
+  });
 }

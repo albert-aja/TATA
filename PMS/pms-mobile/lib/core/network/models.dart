@@ -475,3 +475,98 @@ class WoDefect {
         note: j['note'] as String?,
       );
 }
+
+class WorkstationRow {
+  const WorkstationRow({
+    required this.id,
+    required this.factoryId,
+    required this.code,
+    required this.name,
+    this.type,
+    this.active = true,
+  });
+  final String id;
+  final String factoryId;
+  final String code;
+  final String name;
+  final String? type;
+  final bool active;
+
+  factory WorkstationRow.fromJson(Map<String, dynamic> j) => WorkstationRow(
+        id: j['id'] as String,
+        factoryId: j['factoryId'] as String,
+        code: j['code'] as String,
+        name: j['name'] as String,
+        type: j['type'] as String?,
+        active: (j['active'] as bool?) ?? true,
+      );
+}
+
+class DowntimeCategory {
+  const DowntimeCategory({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.planned = false,
+    this.active = true,
+  });
+  final String id;
+  final String code;
+  final String name;
+  final bool planned;
+  final bool active;
+
+  factory DowntimeCategory.fromJson(Map<String, dynamic> j) => DowntimeCategory(
+        id: j['id'] as String,
+        code: j['code'] as String,
+        name: j['name'] as String,
+        planned: (j['planned'] as bool?) ?? false,
+        active: (j['active'] as bool?) ?? true,
+      );
+}
+
+class DowntimeEvent {
+  const DowntimeEvent({
+    required this.id,
+    required this.factoryId,
+    required this.workstationId,
+    required this.workstationCode,
+    this.woId,
+    this.woNo,
+    required this.categoryCode,
+    this.planned = false,
+    this.reason,
+    required this.startedAt,
+    this.endedAt,
+    this.durationSeconds,
+  });
+  final String id;
+  final String factoryId;
+  final String workstationId;
+  final String workstationCode;
+  final String? woId;
+  final String? woNo;
+  final String categoryCode;
+  final bool planned;
+  final String? reason;
+  final String startedAt;
+  final String? endedAt;
+  final int? durationSeconds;
+
+  bool get isOpen => endedAt == null;
+
+  factory DowntimeEvent.fromJson(Map<String, dynamic> j) => DowntimeEvent(
+        id: j['id'] as String,
+        factoryId: j['factoryId'] as String,
+        workstationId: j['workstationId'] as String,
+        workstationCode: j['workstationCode'] as String,
+        woId: j['woId'] as String?,
+        woNo: j['woNo'] as String?,
+        categoryCode: j['categoryCode'] as String,
+        planned: (j['planned'] as bool?) ?? false,
+        reason: j['reason'] as String?,
+        startedAt: j['startedAt'] as String,
+        endedAt: j['endedAt'] as String?,
+        durationSeconds: (j['durationSeconds'] as num?)?.toInt(),
+      );
+}

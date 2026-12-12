@@ -108,7 +108,7 @@ void main() {
   });
 
   test('WO commands reuse the same commandId across network retries and reject on 422 BusinessError', () async {
-    final types = ['wo.start', 'wo.consume', 'wo.output', 'wo.scrap', 'wo.defect', 'wo.complete'];
+    final types = ['wo.start', 'wo.consume', 'wo.output', 'wo.scrap', 'wo.defect', 'wo.complete', 'downtime.start', 'downtime.stop'];
     for (final t in types) {
       store = InMemoryCommandStore();
       final seenKeys = <String>[];

@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.UUID;
 
 record OperationRequest(@NotNull @Positive Integer seq, @NotBlank @Size(max = 150) String name, @NotBlank @Size(max = 40) String workstationType,
-                        BigDecimal setupMin, BigDecimal runMinPerUnit, Boolean qcRequired, @Size(max = 300) String description) { }
+                        BigDecimal setupMin, BigDecimal runMinPerUnit, Boolean qcRequired, @Size(max = 300) String description,
+                        BigDecimal idealCycleSeconds) { }
 
 /** Content of one version. {@code version} is the optimistic-lock token and is required when editing a draft. */
 record RoutingVersionRequest(@Size(max = 500) String changeNote, @NotEmpty @Valid List<OperationRequest> operations, Long version) { }
@@ -28,7 +29,7 @@ record AssignmentRequest(@NotNull UUID workstationId) { }
 record AssignmentResponse(UUID factoryId, UUID workstationId, String workstationCode) { }
 
 record OperationResponse(int seq, String name, String workstationType, BigDecimal setupMin, BigDecimal runMinPerUnit, boolean qcRequired,
-                         String description, List<AssignmentResponse> assignments) { }
+                         String description, BigDecimal idealCycleSeconds, List<AssignmentResponse> assignments) { }
 
 record RoutingVersionResponse(UUID id, UUID routingId, int versionNo, String status, String changeNote, UUID createdBy, UUID submittedBy,
                               UUID approvedBy, Instant decidedAt, String decisionNote, long version, List<OperationResponse> operations) { }

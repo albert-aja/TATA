@@ -50,6 +50,14 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
           ],
+          if (me?.can('DOWNTIME_VIEW') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.pause_circle_outline),
+                title: const Text('Downtime'),
+                onTap: () => context.push('/downtime'),
+              ),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.sync),

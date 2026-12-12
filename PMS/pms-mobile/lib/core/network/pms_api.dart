@@ -148,4 +148,54 @@ class PmsApi {
           options: Options(headers: {'Idempotency-Key': commandId}),
         );
       });
+
+  Future<List<WorkstationRow>> workstations({String? factoryId, bool? active}) => _run(() async {
+        final fid = (factoryId != null && factoryId.isNotEmpty) ? factoryId : null;
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/workstations',
+          queryParameters: {
+            'factoryId': ?fid,
+            'active': ?active,
+          },
+        );
+        return (r.data ?? []).map((e) => WorkstationRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<List<DowntimeCategory>> downtimeCategories({bool? active}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/downtime-categories',
+          queryParameters: {
+            'active': ?active,
+          },
+        );
+        return (r.data ?? []).map((e) => DowntimeCategory.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<List<DowntimeEvent>> downtimeEvents({String? workstationId, bool? openOnly}) => _run(() async {
+        final wsId = (workstationId != null && workstationId.isNotEmpty) ? workstationId : null;
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/downtime-events',
+          queryParameters: {
+            'workstationId': ?wsId,
+            'openOnly': ?openOnly,
+          },
+        );
+        return (r.data ?? []).map((e) => DowntimeEvent.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<void> startDowntime(Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/downtime-events/start',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<void> stopDowntime(String eventId, Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/downtime-events/$eventId/stop',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
 }

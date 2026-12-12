@@ -18,7 +18,14 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   { label: "Home", items: [{ path: "/", label: "Home", enabled: true }] },
   { label: "Planning", items: [{ path: "/planning", label: "Production plan", enabled: false }] },
-  { label: "Work Orders", items: [{ path: "/work-orders", label: "Work orders", permission: "WO_VIEW", enabled: true }] },
+  {
+    label: "Work Orders",
+    items: [
+      { path: "/work-orders", label: "Work orders", permission: "WO_VIEW", enabled: true },
+      { path: "/shifts", label: "Shifts & schedules", permission: "SHIFT_VIEW", enabled: true },
+      { path: "/downtime", label: "Downtime log", permission: "DOWNTIME_VIEW", enabled: true },
+    ],
+  },
   {
     label: "Items & BOM",
     items: [

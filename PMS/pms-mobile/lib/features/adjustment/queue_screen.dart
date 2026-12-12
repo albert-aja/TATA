@@ -82,6 +82,8 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         'wo.scrap' => 'Scrap material · ${c.payload['woNo'] ?? ''}',
         'wo.output' => 'Record output · ${c.payload['woNo'] ?? ''}',
         'wo.defect' => 'Record defect · ${c.payload['woNo'] ?? ''}',
+        'downtime.start' => 'Start downtime · ${c.payload['workstationCode'] ?? ''}',
+        'downtime.stop' => 'Stop downtime · ${c.payload['workstationCode'] ?? ''}',
         _ => c.type,
       };
 }

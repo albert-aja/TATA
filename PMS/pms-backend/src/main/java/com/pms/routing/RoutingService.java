@@ -130,8 +130,8 @@ class RoutingService {
         int no = latest.versionNo() + 1;
         jdbc.update("insert into rtg.routing_version(id, routing_id, version_no, created_by, updated_by) values (?, ?, ?, ?, ?)", versionId, routingId, no, me, me);
         jdbc.update("""
-                insert into rtg.routing_operation(routing_version_id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description)
-                select ?, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description
+                insert into rtg.routing_operation(routing_version_id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description, ideal_cycle_seconds)
+                select ?, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description, ideal_cycle_seconds
                   from rtg.routing_operation where routing_version_id = ?""", versionId, latest.id());
         RoutingVersionResponse res = toResponse(loadVersion(routingId, no, false));
         audit.record("ROUTING_VERSION_CREATED", "routing_version", versionId, null, null, res);
@@ -283,7 +283,7 @@ class RoutingService {
 
     private void validateStored(VersionRow v) {
         validateContent(new RoutingVersionRequest(v.changeNote(), operations(v.id()).stream()
-                .map(o -> new OperationRequest(o.seq(), o.name(), o.workstationType(), o.setupMin(), o.runMinPerUnit(), o.qcRequired(), o.description())).toList(), v.version()));
+                .map(o -> new OperationRequest(o.seq(), o.name(), o.workstationType(), o.setupMin(), o.runMinPerUnit(), o.qcRequired(), o.description(), o.idealCycleSeconds())).toList(), v.version()));
     }
 
     private void validateContent(RoutingVersionRequest req) {
@@ -295,6 +295,7 @@ class RoutingService {
             if (o.workstationType().isBlank()) throw new BusinessRuleException(prefix + "workstation type is required");
             if (o.setupMin() != null && o.setupMin().signum() < 0) throw new BusinessRuleException(prefix + "setup time cannot be negative");
             if (o.runMinPerUnit() != null && o.runMinPerUnit().signum() < 0) throw new BusinessRuleException(prefix + "run time cannot be negative");
+            if (o.idealCycleSeconds() != null && o.idealCycleSeconds().signum() <= 0) throw new BusinessRuleException(prefix + "ideal cycle seconds must be positive");
         }
     }
 
@@ -302,7 +303,8 @@ class RoutingService {
     private record VersionRow(UUID id, UUID routingId, int versionNo, String status, String changeNote, UUID createdBy, UUID submittedBy,
                               UUID approvedBy, Instant decidedAt, String decisionNote, long version) { }
 
-    private record OperationRow(UUID id, int seq, String name, String workstationType, BigDecimal setupMin, BigDecimal runMinPerUnit, boolean qcRequired, String description) { }
+    private record OperationRow(UUID id, int seq, String name, String workstationType, BigDecimal setupMin, BigDecimal runMinPerUnit, boolean qcRequired,
+                                String description, BigDecimal idealCycleSeconds) { }
 
     private VersionRow mapVersion(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         Timestamp decided = rs.getTimestamp("decided_at");
@@ -334,17 +336,18 @@ class RoutingService {
     private void insertOperations(UUID versionId, List<OperationRequest> ops) {
         for (OperationRequest o : ops) {
             jdbc.update("""
-                    insert into rtg.routing_operation(routing_version_id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description)
-                    values (?, ?, ?, ?, ?, ?, ?, ?)""", versionId, o.seq(), o.name().trim(), o.workstationType().trim().toUpperCase(),
+                    insert into rtg.routing_operation(routing_version_id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description, ideal_cycle_seconds)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)""", versionId, o.seq(), o.name().trim(), o.workstationType().trim().toUpperCase(),
                     o.setupMin() == null ? BigDecimal.ZERO : o.setupMin(), o.runMinPerUnit() == null ? BigDecimal.ZERO : o.runMinPerUnit(),
-                    o.qcRequired() != null && o.qcRequired(), blankToNull(o.description()));
+                    o.qcRequired() != null && o.qcRequired(), blankToNull(o.description()), o.idealCycleSeconds());
         }
     }
 
     private List<OperationRow> operations(UUID versionId) {
-        return jdbc.query("select id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description from rtg.routing_operation where routing_version_id = ? order by seq",
+        return jdbc.query("select id, seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description, ideal_cycle_seconds from rtg.routing_operation where routing_version_id = ? order by seq",
                 (rs, n) -> new OperationRow(rs.getObject("id", UUID.class), rs.getInt("seq"), rs.getString("name"), rs.getString("workstation_type"),
-                        rs.getBigDecimal("setup_min"), rs.getBigDecimal("run_min_per_unit"), rs.getBoolean("qc_required"), rs.getString("description")), versionId);
+                        rs.getBigDecimal("setup_min"), rs.getBigDecimal("run_min_per_unit"), rs.getBoolean("qc_required"), rs.getString("description"),
+                        rs.getBigDecimal("ideal_cycle_seconds")), versionId);
     }
 
     /** Assignments are shown only for factories the caller can view. */
@@ -359,7 +362,7 @@ class RoutingService {
 
     private RoutingVersionResponse toResponse(VersionRow v) {
         List<OperationResponse> ops = operations(v.id()).stream().map(o -> new OperationResponse(o.seq(), o.name(), o.workstationType(), o.setupMin(),
-                o.runMinPerUnit(), o.qcRequired(), o.description(), assignments(o.id()))).toList();
+                o.runMinPerUnit(), o.qcRequired(), o.description(), o.idealCycleSeconds(), assignments(o.id()))).toList();
         return new RoutingVersionResponse(v.id(), v.routingId(), v.versionNo(), v.status(), v.changeNote(), v.createdBy(), v.submittedBy(), v.approvedBy(),
                 v.decidedAt(), v.decisionNote(), v.version(), ops);
     }

@@ -7,6 +7,7 @@ import '../core/network/models.dart';
 import '../core/scanner/scan_screen.dart';
 import '../features/adjustment/adjustment_screen.dart';
 import '../features/adjustment/queue_screen.dart';
+import '../features/downtime/downtime_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/login/login_screen.dart';
 import '../features/stock_lookup/stock_lookup_screen.dart';
@@ -39,6 +40,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => AdjustmentScreen(args: state.extra! as AdjustArgs),
       ),
       GoRoute(path: '/queue', builder: (_, _) => const QueueScreen()),
+      GoRoute(path: '/downtime', builder: (_, _) => const DowntimeScreen()),
       GoRoute(path: '/work-orders', builder: (_, _) => const WorkOrderLookupScreen()),
       GoRoute(
         path: '/work-orders/:id',

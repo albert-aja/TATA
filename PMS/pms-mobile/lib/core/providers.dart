@@ -50,6 +50,17 @@ final queueProvider = Provider<CommandQueue>((ref) {
           Map<String, dynamic>.from(c.payload['body'] as Map),
           commandId: c.commandId,
         );
+      case 'downtime.start':
+        return api.startDowntime(
+          Map<String, dynamic>.from(c.payload['body'] as Map),
+          commandId: c.commandId,
+        );
+      case 'downtime.stop':
+        return api.stopDowntime(
+          c.payload['eventId'] as String,
+          Map<String, dynamic>.from((c.payload['body'] as Map?) ?? const {}),
+          commandId: c.commandId,
+        );
       default:
         throw BusinessError(400, 'Unknown command type ${c.type}');
     }
