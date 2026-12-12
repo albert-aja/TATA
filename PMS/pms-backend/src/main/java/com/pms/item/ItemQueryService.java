@@ -20,7 +20,7 @@ class ItemQueryService implements ItemQuery {
     @Override
     public Optional<ItemInfo> find(UUID itemId) {
         return items.findById(itemId).map(i -> new ItemInfo(i.getId(), i.getCode(), i.getName(), i.getBaseUom(), i.isLotTracked(),
-                i.isSerialTracked(), i.getShelfLifeDays(), i.getStatus() == ItemStatus.ACTIVE));
+                i.isSerialTracked(), i.getShelfLifeDays(), i.getStatus() == ItemStatus.ACTIVE, i.getKind().name()));
     }
 
     @Override
