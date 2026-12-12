@@ -137,6 +137,10 @@ class PalletService {
     }
 
     // ------------------------------------------------------------ shared with the other pallet services
+    void save(Pallet p) {
+        pallets.saveAndFlush(p);
+    }
+
     boolean hasOpenTask(UUID palletId) {
         return jdbc.queryForObject("select count(*) from inv.putaway_task where pallet_id = ? and status = 'OPEN'", Integer.class, palletId) > 0;
     }
