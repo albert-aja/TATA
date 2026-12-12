@@ -26,7 +26,7 @@ Editing an approved version in place. Approving your own submission.
 3. Reuse a generic approval engine: none exists in PMS; adjustments use an inline four-eyes pattern, which BOM copies.
 
 ## Design (my calls)
-- Schema `bom` (migration `V9__bom.sql`, after 2c-1's `V8`; 2c-2 also plans `V9`, so whichever merges second renumbers its file (a contiguity test enforces this)): `bom(item_id unique, status, current_version_id)`, `bom_version(version_no, status, base_qty, base_uom, yield_pct, change_note, submitted_by, approved_by, decided_at, decision_note)`, `bom_line(line_no, component_item_id, qty_per_base, uom, scrap_pct, issue_method MANUAL|BACKFLUSH, is_optional, note)`.
+- Schema `bom` (migration `V10__bom.sql`, after 2c-1's `V8`; 2c-2 also plans `V9`, so whichever merges second renumbers its file (a contiguity test enforces this)): `bom(item_id unique, status, current_version_id)`, `bom_version(version_no, status, base_qty, base_uom, yield_pct, change_note, submitted_by, approved_by, decided_at, decision_note)`, `bom_line(line_no, component_item_id, qty_per_base, uom, scrap_pct, issue_method MANUAL|BACKFLUSH, is_optional, note)`.
 - Partial unique indexes: one open (DRAFT/IN_REVIEW) and one APPROVED version per BOM.
 - Permissions: `BOM_VIEW` (any scope), `BOM_MANAGE` and `BOM_APPROVE` (organization-wide only, like `ITEM_MANAGE`). SUPER_ADMIN has all; FACTORY_MANAGER and VIEWER have `BOM_VIEW`.
 - Only the author edits, submits or discards a draft. Optimistic locking through `version`.

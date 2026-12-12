@@ -20,7 +20,7 @@ Routing diff, parallel/branching operations, alternative workstations, work-orde
 3. Type only, no assignment: leaves "workstation assignment" (roadmap) undone and pushes the choice to every work order.
 
 ## Design (my calls)
-- Schema `rtg` (`V10__routing.sql`, stacked on 3a's `V9__bom.sql`; renumber on merge if needed): `routing(item_id unique, current_version_id)`, `routing_version` (as `bom_version`), `routing_operation(seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description)`, `operation_assignment(routing_operation_id, factory_id, workstation_id)`.
+- Schema `rtg` (`V11__routing.sql`, stacked on 3a's `V10__bom.sql`; renumber on merge if needed): `routing(item_id unique, current_version_id)`, `routing_version` (as `bom_version`), `routing_operation(seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description)`, `operation_assignment(routing_operation_id, factory_id, workstation_id)`.
 - Permissions: `ROUTING_VIEW` (any scope), `ROUTING_MANAGE` and `ROUTING_APPROVE` (organization-wide), `ROUTING_ASSIGN` (factory scope). SUPER_ADMIN all; FACTORY_MANAGER view + assign; VIEWER view.
 - An assignment needs: APPROVED version, workstation active, in that factory, with `type` equal (case-insensitive) to the operation's workstation type. Factory not visible → 404; visible without `ROUTING_ASSIGN` → 403.
 - Workstations are owned by `org`; routing reads them through a new `platform.scope.WorkstationDirectory` implemented by org. A read-only `GET /api/v1/routings/workstations?factoryId=` feeds the pickers.

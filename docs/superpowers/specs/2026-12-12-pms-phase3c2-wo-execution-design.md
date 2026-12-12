@@ -27,7 +27,7 @@ Reservations / soft holds (need an inventory API and FEFO policy, planned 3c-3),
 3. Post consumption to the ledger: double-counts stock that already left at issue.
 
 ## Design (my calls)
-- `V12__work_order_execution.sql`: `wo.wo_movement` (kinds ISSUE, RETURN, CONSUME, SCRAP, OUTPUT; append-only trigger), `wo.wo_command` (idempotency), new columns `completed_base_qty`, `actual_start`, `actual_end` on the order and `scrapped_qty` on requirements. Permission `WO_EXECUTE` (factory scope; SUPER_ADMIN and FACTORY_MANAGER).
+- `V13__work_order_execution.sql`: `wo.wo_movement` (kinds ISSUE, RETURN, CONSUME, SCRAP, OUTPUT; append-only trigger), `wo.wo_command` (idempotency), new columns `completed_base_qty`, `actual_start`, `actual_end` on the order and `scrapped_qty` on requirements. Permission `WO_EXECUTE` (factory scope; SUPER_ADMIN and FACTORY_MANAGER).
 - Rules: order must be RELEASED or IN_PROGRESS (the first issue starts it); ON_HOLD, DRAFT and closed orders refuse execution. Net issued (issued − returned) may not exceed the requirement; consume/scrap/return are limited by the WIP of that component **lot**; output may not exceed 110 % of planned (my constant). Lot-tracked components need a lot id; serial-tracked need serials (inventory validates).
 - Posting goes only through `InventoryPostingService`; `wo` never touches `inv.*`. `PostingResult` gains `lotId` so output lots can be recorded. Source document for ledger rows is the batch (`WO_ISSUE` / `WO_RETURN` / `WO_OUTPUT`, batch id = the Idempotency-Key, line = index), which also makes postings idempotent.
 - Per work order, every action takes a row lock on the order, so concurrent executions cannot oversubscribe a requirement.

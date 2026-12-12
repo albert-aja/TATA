@@ -25,7 +25,7 @@ Reservations, material issue/return, consumption, output, scrap, completion, gen
 3. Reference BOM version without copying lines: breaks the doc's rule that later changes never alter running orders.
 
 ## Design (my calls)
-- Schema `wo` (`V11__work_orders.sql`): `work_order`, `wo_operation`, `wo_material_requirement`, `wo_status_history`. All ids to other modules are plain ids (no FKs into `bom`/`rtg`/`org`), validated through public interfaces.
+- Schema `wo` (`V12__work_orders.sql`): `work_order`, `wo_operation`, `wo_material_requirement`, `wo_status_history`. All ids to other modules are plain ids (no FKs into `bom`/`rtg`/`org`), validated through public interfaces.
 - `bom` exposes `BomQuery`, `routing` exposes `RoutingQuery`; `wo` depends on those and on `ItemQuery`/`UomService`/platform scope only (ArchUnit + source-grep tests).
 - Permissions (all factory-scoped): `WO_VIEW`, `WO_MANAGE` (create/edit draft/hold/resume/cancel), `WO_RELEASE`. SUPER_ADMIN all; FACTORY_MANAGER all three; VIEWER view. Out-of-scope factory → 404; in scope without permission → 403.
 - Item must be FINISHED_GOOD/SEMI_FINISHED and activated in the factory. Draft edits use optimistic locking (`version`).
