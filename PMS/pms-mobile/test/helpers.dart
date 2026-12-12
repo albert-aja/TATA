@@ -33,6 +33,7 @@ class FakeApi implements PmsApi {
     this.downtimeCategoriesRows = const [],
     this.downtimeEventsRows = const [],
     this.stationViewResult,
+    this.notificationRows = const [],
     this.failFirstWriteWith,
   });
 
@@ -50,6 +51,7 @@ class FakeApi implements PmsApi {
   List<DowntimeCategory> downtimeCategoriesRows;
   List<DowntimeEvent> downtimeEventsRows;
   StationView? stationViewResult;
+  List<NotificationItem> notificationRows;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
@@ -212,6 +214,62 @@ class FakeApi implements PmsApi {
   }
 
   @override
+  Future<List<NotificationItem>> notifications({bool? unreadOnly}) async {
+    calls++;
+    if (unreadOnly == true) {
+      return notificationRows.where((n) => n.isUnread).toList();
+    }
+    return notificationRows;
+  }
+
+  @override
+  Future<int> unreadNotificationCount() async {
+    calls++;
+    return notificationRows.where((n) => n.isUnread).length;
+  }
+
+  @override
+  Future<void> markNotificationRead(String id) async {
+    calls++;
+    notificationRows = [
+      for (final n in notificationRows)
+        if (n.id == id)
+          NotificationItem(
+            id: n.id,
+            factoryId: n.factoryId,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+            entityType: n.entityType,
+            entityId: n.entityId,
+            readAt: '2026-12-12T10:10:00Z',
+            createdAt: n.createdAt,
+          )
+        else
+          n,
+    ];
+  }
+
+  @override
+  Future<void> markAllNotificationsRead() async {
+    calls++;
+    notificationRows = [
+      for (final n in notificationRows)
+        NotificationItem(
+          id: n.id,
+          factoryId: n.factoryId,
+          type: n.type,
+          title: n.title,
+          body: n.body,
+          entityType: n.entityType,
+          entityId: n.entityId,
+          readAt: n.readAt ?? '2026-12-12T10:10:00Z',
+          createdAt: n.createdAt,
+        ),
+    ];
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -272,6 +330,7 @@ const woOperator = Me(fullName: 'Oka', permissions: {'WO_VIEW', 'WO_EXECUTE'});
 const downtimeViewer = Me(fullName: 'Dina', permissions: {'DOWNTIME_VIEW'});
 const downtimeOperator = Me(fullName: 'Doni', permissions: {'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
 const stationOperator = Me(fullName: 'Sari', permissions: {'WO_VIEW', 'WO_EXECUTE', 'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
+const notifViewer = Me(fullName: 'Nia', permissions: {'NOTIF_VIEW'});
 
 const sampleWorkstation = WorkstationRow(id: 'ws1', factoryId: 'fa', code: 'LINE-1', name: 'Assembly 1', type: 'LINE');
 const sampleDowntimeCategory = DowntimeCategory(id: 'dc1', code: 'MECH', name: 'Mechanical', planned: false);

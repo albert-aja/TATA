@@ -209,4 +209,26 @@ void main() {
     expect(view.workstation.code, 'LINE-1');
     expect(view.currentShift?.code, 'DAY');
   });
+
+  test('notifications read/unread and mark-read endpoints work as expected', () async {
+    final a = FakeAdapter((o) {
+      if (o.path == '/api/v1/notifications') {
+        return json(200, [
+          {'id': 'n1', 'factoryId': 'fa', 'type': 'LOW_STOCK', 'title': 'Low', 'body': 'Low body', 'createdAt': '2026-12-12T08:00:00Z'},
+        ]);
+      }
+      if (o.path == '/api/v1/notifications/unread-count') return json(200, {'count': 3});
+      return json(200, {});
+    });
+    final api = apiWith(a);
+    final items = await api.notifications(unreadOnly: true);
+    expect(items.single.isUnread, isTrue);
+    expect(a.last!.queryParameters, {'unreadOnly': true});
+
+    expect(await api.unreadNotificationCount(), 3);
+    await api.markNotificationRead('n1');
+    expect(a.last!.path, '/api/v1/notifications/n1/read');
+    await api.markAllNotificationsRead();
+    expect(a.last!.path, '/api/v1/notifications/read-all');
+  });
 }

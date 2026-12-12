@@ -5,6 +5,7 @@ import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.web.BusinessRuleException;
 import com.pms.platform.web.ConflictException;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -50,14 +52,17 @@ class BomService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    BomService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, ScopeGuard scope, AuditService audit, Clock clock) {
+    BomService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, ScopeGuard scope, AuditService audit, Clock clock,
+               ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.items = items;
         this.uoms = uoms;
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------ queries
@@ -198,6 +203,7 @@ class BomService {
                 currentStaff(), currentStaff(), v.id());
         BomVersionResponse res = toResponse(loadVersion(bomId, no, false));
         audit.record("BOM_VERSION_SUBMITTED", "bom_version", v.id(), null, null, res);
+        events.publishEvent(new ApprovalRequestedEvent("BOM_VERSION", v.id(), "BOM v" + res.versionNo(), null, APPROVE, currentStaff()));
         return res;
     }
 

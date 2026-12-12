@@ -5,6 +5,7 @@ import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.idempotency.Idempotency;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -49,9 +51,11 @@ class PurchaseOrderService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     PurchaseOrderService(PurchaseOrderRepository orders, JdbcTemplate jdbc, ItemQuery items, UomService uoms, SupplierQuery suppliers,
-                         FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock) {
+                         FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock,
+                         ApplicationEventPublisher events) {
         this.orders = orders;
         this.jdbc = jdbc;
         this.items = items;
@@ -62,6 +66,7 @@ class PurchaseOrderService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------ queries
@@ -144,7 +149,9 @@ class PurchaseOrderService {
         validateStored(p);
         p.setStatus(PurchaseOrderStatus.SUBMITTED);
         p.setSubmittedBy(currentStaff());
-        return transition("PO_SUBMITTED", p);
+        PoResponse res = transition("PO_SUBMITTED", p);
+        events.publishEvent(new ApprovalRequestedEvent("PURCHASE_ORDER", id, p.getNo(), p.getFactoryId(), APPROVE, p.getSubmittedBy()));
+        return res;
     }
 
     PoResponse approve(UUID id, String note) {

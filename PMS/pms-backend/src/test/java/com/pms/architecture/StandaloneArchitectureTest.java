@@ -155,4 +155,18 @@ class StandaloneArchitectureTest {
             noClasses().that().resideOutsideOfPackage("com.pms.wo..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.wo..")
                     .because("work orders sit on top of the masters; the dependency never points back");
+
+    @ArchTest
+    static final ArchRule notificationUsesOnlyPlatformAndScope =
+            noClasses().that().resideInAPackage("com.pms.notification..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.pms.org..", "com.pms.iam..", "com.pms.item..", "com.pms.inventory..",
+                            "com.pms.procurement..", "com.pms.bom..", "com.pms.routing..", "com.pms.wo..")
+                    .because("notification consumes platform domain events and resolves recipients via platform.scope interfaces only");
+
+    @ArchTest
+    static final ArchRule nobodyDependsOnNotification =
+            noClasses().that().resideOutsideOfPackage("com.pms.notification..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.notification..")
+                    .because("producers emit platform.events instead of coupling to notification");
 }

@@ -670,3 +670,40 @@ class StationView {
             .toList(),
       );
 }
+
+class NotificationItem {
+  const NotificationItem({
+    required this.id,
+    this.factoryId,
+    required this.type,
+    required this.title,
+    required this.body,
+    this.entityType,
+    this.entityId,
+    this.readAt,
+    required this.createdAt,
+  });
+  final String id;
+  final String? factoryId;
+  final String type;
+  final String title;
+  final String body;
+  final String? entityType;
+  final String? entityId;
+  final String? readAt;
+  final String createdAt;
+
+  bool get isUnread => readAt == null;
+
+  factory NotificationItem.fromJson(Map<String, dynamic> j) => NotificationItem(
+        id: j['id'] as String,
+        factoryId: j['factoryId'] as String?,
+        type: j['type'] as String,
+        title: j['title'] as String,
+        body: j['body'] as String,
+        entityType: j['entityType'] as String?,
+        entityId: j['entityId'] as String?,
+        readAt: j['readAt'] as String?,
+        createdAt: j['createdAt'] as String,
+      );
+}

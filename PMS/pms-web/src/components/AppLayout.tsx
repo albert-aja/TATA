@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
-  AppBar, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText, ListSubheader, Menu, MenuItem, Toolbar, Typography,
+  AppBar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText, ListSubheader, Menu, MenuItem, Toolbar, Typography,
 } from "@mui/material";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
+import NotificationsIcon from "@mui/icons-material/Notifications";
+import { notificationsApi } from "../features/notifications/api";
 import { visibleNav } from "../lib/navigation";
 import { supabase } from "../lib/supabaseClient";
 import { useAuthStore } from "../store/authStore";
@@ -19,7 +21,22 @@ export default function AppLayout() {
   const clear = useAuthStore((s) => s.clear);
   const toggleTheme = useThemeStore((s) => s.toggle);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [unread, setUnread] = useState(0);
+  const canViewNotif = hasPermission("NOTIF_VIEW");
   const groups = visibleNav(hasPermission, hasOrgWide);
+
+  useEffect(() => {
+    if (!canViewNotif) return;
+    let cancelled = false;
+    void notificationsApi.unreadCount()
+      .then((count) => {
+        if (!cancelled) setUnread(count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewNotif]);
 
   const logout = async () => {
     setAnchor(null);
@@ -33,6 +50,13 @@ export default function AppLayout() {
         <Toolbar>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>Production Management</Typography>
           <Typography variant="body2" sx={{ mr: 1 }}>{profile?.fullName}</Typography>
+          {canViewNotif && (
+            <IconButton component={NavLink} to="/notifications" color="inherit" aria-label="Notifications">
+              <Badge badgeContent={unread} color="error">
+                <NotificationsIcon />
+              </Badge>
+            </IconButton>
+          )}
           <IconButton color="inherit" aria-label="Toggle theme" onClick={toggleTheme}><Brightness4Icon /></IconButton>
           <IconButton color="inherit" aria-label="Account menu" onClick={(e) => setAnchor(e.currentTarget)}><AccountCircleIcon /></IconButton>
           <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>

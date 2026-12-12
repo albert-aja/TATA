@@ -14,6 +14,12 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('TATA Production'),
         actions: [
+          if (me?.can('NOTIF_VIEW') ?? false)
+            IconButton(
+              tooltip: 'Notifications',
+              icon: const Icon(Icons.notifications_outlined),
+              onPressed: () => context.push('/notifications'),
+            ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),

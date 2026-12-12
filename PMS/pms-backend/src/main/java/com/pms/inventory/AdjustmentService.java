@@ -4,6 +4,7 @@ import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,10 +55,11 @@ class AdjustmentService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     AdjustmentService(AdjustmentRepository adjustments, JdbcTemplate jdbc, ItemQuery items, ScopeCatalog catalog, LocationDirectory locations,
                       FactoryDirectory factories, NumberingService numbering, InventoryPostingService posting, ScopeGuard scope,
-                      AuditService audit, Clock clock) {
+                      AuditService audit, Clock clock, ApplicationEventPublisher events) {
         this.adjustments = adjustments;
         this.jdbc = jdbc;
         this.items = items;
@@ -68,6 +71,7 @@ class AdjustmentService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------ queries
@@ -143,6 +147,7 @@ class AdjustmentService {
         a.setSubmittedBy(currentStaff());
         a = adjustments.saveAndFlush(a);
         audit.record("ADJUSTMENT_SUBMITTED", "adjustment", id, a.getFactoryId(), null, toResponse(a));
+        events.publishEvent(new ApprovalRequestedEvent("ADJUSTMENT", id, a.getNo(), a.getFactoryId(), APPROVE, a.getSubmittedBy()));
         return toResponse(a);
     }
 

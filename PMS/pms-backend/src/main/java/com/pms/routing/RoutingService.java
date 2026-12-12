@@ -4,6 +4,7 @@ import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.scope.ScopeContext;
 import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.scope.WorkstationDirectory;
@@ -20,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -46,14 +48,17 @@ class RoutingService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    RoutingService(JdbcTemplate jdbc, ItemQuery items, WorkstationDirectory workstations, ScopeGuard scope, AuditService audit, Clock clock) {
+    RoutingService(JdbcTemplate jdbc, ItemQuery items, WorkstationDirectory workstations, ScopeGuard scope,
+                   AuditService audit, Clock clock, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.items = items;
         this.workstations = workstations;
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------ queries
@@ -180,6 +185,7 @@ class RoutingService {
                 currentStaff(), currentStaff(), v.id());
         RoutingVersionResponse res = toResponse(loadVersion(routingId, no, false));
         audit.record("ROUTING_VERSION_SUBMITTED", "routing_version", v.id(), null, null, res);
+        events.publishEvent(new ApprovalRequestedEvent("ROUTING_VERSION", v.id(), "Routing v" + res.versionNo(), null, APPROVE, currentStaff()));
         return res;
     }
 

@@ -203,4 +203,27 @@ class PmsApi {
         final r = await _dio.get<Map<String, dynamic>>('/api/v1/workstations/$workstationId/station');
         return StationView.fromJson(r.data!);
       });
+
+  Future<List<NotificationItem>> notifications({bool? unreadOnly}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/notifications',
+          queryParameters: {
+            'unreadOnly': ?unreadOnly,
+          },
+        );
+        return (r.data ?? []).map((e) => NotificationItem.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<int> unreadNotificationCount() => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/notifications/unread-count');
+        return (r.data?['count'] as num?)?.toInt() ?? 0;
+      });
+
+  Future<void> markNotificationRead(String id) => _run(() async {
+        await _dio.post<void>('/api/v1/notifications/$id/read');
+      });
+
+  Future<void> markAllNotificationsRead() => _run(() async {
+        await _dio.post<void>('/api/v1/notifications/read-all');
+      });
 }

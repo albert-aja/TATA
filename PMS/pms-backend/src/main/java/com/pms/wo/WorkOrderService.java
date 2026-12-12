@@ -12,6 +12,7 @@ import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.events.WorkOrderHeldEvent;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.FactoryDirectory.FactoryRef;
@@ -41,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -76,10 +78,12 @@ class WorkOrderService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     WorkOrderService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, BomQuery boms, RoutingQuery routings,
                      ReservationService reservations, ScopeCatalog catalog, FactoryDirectory factories,
-                     WorkstationDirectory workstations, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock) {
+                     WorkstationDirectory workstations, NumberingService numbering, ScopeGuard scope, AuditService audit,
+                     Clock clock, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.items = items;
         this.uoms = uoms;
@@ -93,6 +97,7 @@ class WorkOrderService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------ queries
@@ -356,7 +361,9 @@ class WorkOrderService {
         if (!Set.of("RELEASED", "IN_PROGRESS").contains(w.status())) {
             throw new ConflictException("Only a released or in-progress work order can be put on hold (current status: " + w.status() + ")");
         }
-        return transition(w, "ON_HOLD", reason.trim(), "WORK_ORDER_HELD");
+        WorkOrderResponse res = transition(w, "ON_HOLD", reason.trim(), "WORK_ORDER_HELD");
+        events.publishEvent(new WorkOrderHeldEvent(id, w.no(), w.factoryId(), w.itemCode(), reason.trim(), currentStaff()));
+        return res;
     }
 
     WorkOrderResponse resume(UUID id) {

@@ -16,7 +16,13 @@ export interface NavGroup {
 
 /** Menu structure from docs/feature-recommendations.md §3.1. Only Home and Admin exist in Phase 1. */
 export const NAV_GROUPS: NavGroup[] = [
-  { label: "Home", items: [{ path: "/", label: "Home", enabled: true }] },
+  {
+    label: "Home",
+    items: [
+      { path: "/", label: "Home", enabled: true },
+      { path: "/notifications", label: "Notifications", permission: "NOTIF_VIEW", enabled: true },
+    ],
+  },
   { label: "Planning", items: [{ path: "/planning", label: "Production plan", enabled: false }] },
   {
     label: "Work Orders",
