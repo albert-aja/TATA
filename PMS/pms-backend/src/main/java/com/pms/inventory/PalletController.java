@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 class PalletController {
 
     private final PalletService service;
+    private final PalletContentService contents;
 
-    PalletController(PalletService service) {
+    PalletController(PalletService service, PalletContentService contents) {
         this.service = service;
+        this.contents = contents;
     }
 
     @GetMapping @PreAuthorize("hasAuthority('INV_VIEW')")
@@ -40,6 +43,9 @@ class PalletController {
         PalletResponse res = service.create(req, key);
         return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
     }
+
+    @PutMapping("/{id}/contents") @PreAuthorize("hasAuthority('INV_PALLET')")
+    PalletResponse replaceContents(@PathVariable UUID id, @Valid @RequestBody PalletContentsRequest req) { return contents.replace(id, req); }
 
     @PostMapping("/{id}/close") @PreAuthorize("hasAuthority('INV_PALLET')")
     PalletResponse close(@PathVariable UUID id) { return service.close(id); }
