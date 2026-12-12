@@ -14,6 +14,8 @@ export interface StockRow {
   expiresAt: string | null;
   inventoryClass: InventoryClass;
   qtyOnHand: number;
+  qtyReserved?: number;
+  qtyAvailable?: number;
 }
 export interface StockParams { factoryId?: string; warehouseId?: string; binId?: string; itemId?: string; lotId?: string; inventoryClass?: InventoryClass }
 

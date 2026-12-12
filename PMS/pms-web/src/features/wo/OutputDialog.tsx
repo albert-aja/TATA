@@ -16,6 +16,7 @@ export default function OutputDialog({ open, onClose, workOrder }: { open: boole
   const [qty, setQty] = useState("");
   const [lotNo, setLotNo] = useState("");
   const [binId, setBinId] = useState("");
+  const [serialsText, setSerialsText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const bins = useQuery({ queryKey: ["bins", warehouseId], queryFn: () => orgApi.bins(warehouseId), enabled: warehouseId !== "" });
@@ -27,8 +28,22 @@ export default function OutputDialog({ open, onClose, workOrder }: { open: boole
       setInvalid(true);
       return;
     }
+    const serials = serialsText
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
     try {
-      await exec.mutateAsync({ kind: "outputs", key: key.current, body: { warehouseId, qty: Number(qty), lotNo: lotNo.trim() || undefined, binId: binId || undefined } });
+      await exec.mutateAsync({
+        kind: "outputs",
+        key: key.current,
+        body: {
+          warehouseId,
+          qty: Number(qty),
+          lotNo: lotNo.trim() || undefined,
+          binId: binId || undefined,
+          serials: serials.length > 0 ? serials : undefined,
+        },
+      });
       key.current = crypto.randomUUID();
       onClose();
     } catch (e) {
@@ -54,6 +69,8 @@ export default function OutputDialog({ open, onClose, workOrder }: { open: boole
               helperText={invalid && !(Number(qty) > 0) ? "Must be above zero" : `Planned ${Number(workOrder.plannedQty)} ${workOrder.uom}, done ${Number(workOrder.completedBaseQty)}`} />
             <TextField label="Lot number" value={lotNo} onChange={(e) => setLotNo(e.target.value)} helperText="Required for lot-tracked products" />
           </Stack>
+          <TextField label="Serial numbers (optional)" multiline minRows={2} value={serialsText} onChange={(e) => setSerialsText(e.target.value)}
+            helperText="Comma or newline separated; leave blank to auto-generate per item serial policy" />
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>

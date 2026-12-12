@@ -11,7 +11,10 @@ vi.mock("./api", () => ({
   woApi: {
     get: (id: string) => get(id), release: (id: string) => release(id), hold: (id: string, r: string) => hold(id, r),
     resume: (id: string) => resume(id), cancel: (id: string, r: string) => cancel(id, r), update: vi.fn(),
-    movements: vi.fn().mockResolvedValue([]), genealogy: vi.fn().mockResolvedValue({ workOrderId: "w1", workOrderNo: "x", inputs: [], outputs: [] }), complete: vi.fn(), execute: vi.fn(),
+    movements: vi.fn().mockResolvedValue([]), genealogy: vi.fn().mockResolvedValue({ workOrderId: "w1", workOrderNo: "x", inputs: [], outputs: [] }),
+    complete: vi.fn(), execute: vi.fn(), start: vi.fn(),
+    reservations: vi.fn().mockResolvedValue([]), reserve: vi.fn(), releaseReservations: vi.fn(),
+    defects: vi.fn().mockResolvedValue([]), recordDefect: vi.fn(), trace: vi.fn().mockResolvedValue([]),
   },
 }));
 vi.mock("../org/api", () => ({ orgApi: { factories: vi.fn().mockResolvedValue([]), warehousesOfFactory: vi.fn().mockResolvedValue([]) } }));
@@ -29,7 +32,7 @@ const wo = (status: string, over: object = {}) => ({
     { seq: 10, name: "Cut", workstationType: "CUTTING", workstationId: "w", workstationCode: "CUT1", status: "PENDING", qcRequired: true, plannedMinutes: 155 },
     { seq: 20, name: "Pack", workstationType: "PACKING", workstationId: null, workstationCode: null, status: "PENDING", qcRequired: false, plannedMinutes: 50 },
   ],
-  requirements: status === "DRAFT" ? [] : [{ lineNo: 1, componentItemId: "c", componentCode: "SCREW", componentName: "Screw", requiredQty: 246.9136, uom: "PCS", issueMethod: "MANUAL", optional: false, issuedQty: 0, consumedQty: 0, returnedQty: 0, scrappedQty: 0 }],
+  requirements: status === "DRAFT" ? [] : [{ lineNo: 1, componentItemId: "c", componentCode: "SCREW", componentName: "Screw", requiredQty: 246.9136, uom: "PCS", issueMethod: "MANUAL", optional: false, reservedQty: 0, issuedQty: 0, consumedQty: 0, returnedQty: 0, scrappedQty: 0 }],
   history: [{ fromStatus: null, toStatus: "DRAFT", reason: null, changedBy: "u", changedAt: "2026-12-12T01:02:00Z" }],
   ...over,
 });

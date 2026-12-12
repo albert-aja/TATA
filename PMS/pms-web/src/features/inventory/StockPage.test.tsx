@@ -25,7 +25,7 @@ import StockPage from "./StockPage";
 
 const rows = [
   { factoryId: "fa", warehouseId: "wa", binId: null, itemId: "i1", itemCode: "TV-1", itemName: "Television", baseUom: "PCS", lotId: "l1", lotNo: "LOT-9",
-    expiresAt: "2027-01-31T00:00:00Z", inventoryClass: "FG", qtyOnHand: 12.5 },
+    expiresAt: "2027-01-31T00:00:00Z", inventoryClass: "FG", qtyOnHand: 12.5, qtyReserved: 2.5, qtyAvailable: 10 },
   { factoryId: "fa", warehouseId: "wa", binId: null, itemId: "i2", itemCode: "STEEL-1", itemName: "Steel sheet", baseUom: "KG", lotId: null, lotNo: null,
     expiresAt: null, inventoryClass: "RAW", qtyOnHand: 40 },
 ];
@@ -51,6 +51,8 @@ describe("StockPage", () => {
     expect(tv).toHaveTextContent("2027-01-31");
     expect(tv).toHaveTextContent("FG");
     expect(tv).toHaveTextContent("12.5");
+    expect(tv).toHaveTextContent("2.5");
+    expect(tv).toHaveTextContent("10");
     expect(tv).toHaveTextContent("PCS");
     expect((screen.getByText("Steel sheet").closest("tr") as HTMLElement)).toHaveTextContent("40");
   });

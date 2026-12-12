@@ -1,5 +1,6 @@
 package com.pms.wo;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -17,11 +18,14 @@ record WorkOrderRequest(@NotNull UUID factoryId, @NotNull UUID itemId, @NotNull 
 
 record ReasonRequest(@NotBlank @Size(max = 300) String reason) { }
 
+record OptionalReasonRequest(@Size(max = 200) String reason) { }
+
 record WoOperationResponse(int seq, String name, String workstationType, UUID workstationId, String workstationCode, String status, boolean qcRequired,
                            BigDecimal plannedMinutes) { }
 
 record WoRequirementResponse(int lineNo, UUID componentItemId, String componentCode, String componentName, BigDecimal requiredQty, String uom,
-                             String issueMethod, boolean optional, BigDecimal issuedQty, BigDecimal consumedQty, BigDecimal returnedQty, BigDecimal scrappedQty) { }
+                             String issueMethod, boolean optional, BigDecimal reservedQty, BigDecimal issuedQty, BigDecimal consumedQty,
+                             BigDecimal returnedQty, BigDecimal scrappedQty) { }
 
 record StatusHistoryEntry(String fromStatus, String toStatus, String reason, UUID changedBy, Instant changedAt) { }
 
@@ -33,3 +37,12 @@ record WorkOrderResponse(UUID id, String no, UUID factoryId, UUID itemId, String
 
 record WorkOrderSummary(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom,
                         String status, LocalDate plannedStart, int priority, Instant createdAt) { }
+
+record ReserveLineRequest(@NotNull Integer lineNo, @NotNull BigDecimal qty, UUID binId, UUID lotId) { }
+
+record ReserveRequest(UUID warehouseId, @Valid List<ReserveLineRequest> lines) { }
+
+record ShortageEntry(int lineNo, UUID componentItemId, String componentCode, BigDecimal requestedQty, BigDecimal reservedQty, BigDecimal shortQty) { }
+
+record ReservationActionResponse(WorkOrderResponse workOrder, List<com.pms.inventory.ReservationService.ReservationView> reservations,
+                                 List<ShortageEntry> shortages) { }

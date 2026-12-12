@@ -19,6 +19,7 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/t/notfound") void nf() { throw new NotFoundException("nope"); }
         @GetMapping("/t/conflict") void cf() { throw new ConflictException("dup"); }
         @GetMapping("/t/rule") void br() { throw new BusinessRuleException("bad state"); }
+        @GetMapping("/t/expired") void exp() { throw new BusinessRuleException("LOT_EXPIRED", "lot expired", java.util.Map.of("lotNo", "L1")); }
         @GetMapping("/t/denied") void ad() { throw new AccessDeniedException("x"); }
         @GetMapping("/t/locked") void locked() { throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, "x"); }
         @GetMapping("/t/deadlock") void deadlock() { throw new org.springframework.dao.CannotAcquireLockException("deadlock detected"); }
@@ -37,36 +38,49 @@ class GlobalExceptionHandlerTest {
     @Test void notFoundIs404() throws Exception {
         mvc.perform(get("/t/notfound")).andExpect(status().isNotFound())
            .andExpect(jsonPath("$.status").value(404)).andExpect(jsonPath("$.path").value("/t/notfound"))
+           .andExpect(jsonPath("$.code").value("NOT_FOUND")).andExpect(jsonPath("$.retryable").value(false))
            .andExpect(jsonPath("$.message").value("nope"));
     }
 
     @Test void conflictIs409() throws Exception {
-        mvc.perform(get("/t/conflict")).andExpect(status().isConflict());
+        mvc.perform(get("/t/conflict")).andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("CONFLICT")).andExpect(jsonPath("$.retryable").value(false));
     }
 
     @Test void businessRuleIs422() throws Exception {
-        mvc.perform(get("/t/rule")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/t/rule")).andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.code").value("BUSINESS_RULE_VIOLATION")).andExpect(jsonPath("$.retryable").value(false));
+        mvc.perform(get("/t/expired")).andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.code").value("LOT_EXPIRED")).andExpect(jsonPath("$.details.lotNo").value("L1"))
+           .andExpect(jsonPath("$.retryable").value(false));
     }
 
     @Test void accessDeniedIs403() throws Exception {
-        mvc.perform(get("/t/denied")).andExpect(status().isForbidden());
+        mvc.perform(get("/t/denied")).andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.code").value("FORBIDDEN")).andExpect(jsonPath("$.retryable").value(false));
     }
 
     @Test void concurrentModificationIs409NotServerError() throws Exception {
-        mvc.perform(get("/t/locked")).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("changed by someone else")));
+        mvc.perform(get("/t/locked")).andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("OPTIMISTIC_LOCK"))
+           .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("changed by someone else")));
     }
 
     @Test void lockFailuresAreAskedToRetryWith409() throws Exception {
-        mvc.perform(get("/t/deadlock")).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("retry")));
+        mvc.perform(get("/t/deadlock")).andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("LOCK_BUSY")).andExpect(jsonPath("$.retryable").value(true))
+           .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("retry")));
     }
 
     @Test void unhandledIs500AndDoesNotLeakMessage() throws Exception {
         mvc.perform(get("/t/crash")).andExpect(status().isInternalServerError())
+           .andExpect(jsonPath("$.code").value("INTERNAL_ERROR")).andExpect(jsonPath("$.retryable").value(true))
            .andExpect(jsonPath("$.message").value("Unexpected error"));
     }
 
     @Test void malformedPathVariableIs400NotServerError() throws Exception {
-        mvc.perform(get("/t/uuid/not-a-uuid")).andExpect(status().isBadRequest());
+        mvc.perform(get("/t/uuid/not-a-uuid")).andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("BAD_REQUEST")).andExpect(jsonPath("$.retryable").value(false));
     }
 
     @Test void malformedJsonBodyIs400() throws Exception {

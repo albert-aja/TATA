@@ -107,7 +107,8 @@ export default function ExecutionDialog({ open, onClose, mode, workOrder, geneal
                     <MenuItem value="">Any (no bin / lot)</MenuItem>
                     {sources.map((s) => {
                       const k = `${s.binId ?? ""}|${s.lotId ?? ""}|${s.itemId}`;
-                      return <MenuItem key={k} value={k}>{s.lotNo ? `Lot ${s.lotNo}` : "No lot"} – {num(s.qtyOnHand)} on hand</MenuItem>;
+                      const avail = s.qtyAvailable ?? (s.qtyOnHand - (s.qtyReserved ?? 0));
+                      return <MenuItem key={k} value={k}>{s.lotNo ? `Lot ${s.lotNo}` : "No lot"} – {num(avail)} available ({num(s.qtyOnHand)} on hand)</MenuItem>;
                     })}
                   </TextField>
                 )}

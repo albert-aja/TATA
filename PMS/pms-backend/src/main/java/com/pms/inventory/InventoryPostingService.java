@@ -3,9 +3,11 @@ package com.pms.inventory;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
+import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
+import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.web.BusinessRuleException;
 import com.pms.platform.web.ConflictException;
 import com.pms.platform.web.NotFoundException;
@@ -19,10 +21,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -39,20 +43,27 @@ public class InventoryPostingService {
 
     static final UUID NIL = new UUID(0L, 0L);
     private static final int SCALE = 4;
+    private static final Set<MovementKind> OPERATIONAL_OUT_KINDS = Set.of(
+            MovementKind.ISSUE_TO_WO, MovementKind.CONSUME, MovementKind.TRANSFER_OUT, MovementKind.DISPATCH_OUT);
 
     private final JdbcTemplate jdbc;
     private final ItemQuery items;
     private final UomService uoms;
     private final ScopeCatalog catalog;
     private final LocationDirectory locations;
+    private final ScopeGuard scope;
+    private final AuditService audit;
     private final Clock clock;
 
-    InventoryPostingService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, ScopeCatalog catalog, LocationDirectory locations, Clock clock) {
+    InventoryPostingService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, ScopeCatalog catalog, LocationDirectory locations,
+                            ScopeGuard scope, AuditService audit, Clock clock) {
         this.jdbc = jdbc;
         this.items = items;
         this.uoms = uoms;
         this.catalog = catalog;
         this.locations = locations;
+        this.scope = scope;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -96,7 +107,7 @@ public class InventoryPostingService {
         String uom = c.uom() == null ? item.baseUom() : c.uom().toUpperCase();
         BigDecimal qtyBase = uoms.convert(c.itemId(), c.qty(), uom, item.baseUom(), SCALE);
         List<String> serials = checkContent(c, item, qtyBase, false);
-        checkLotExists(item, c, qtyBase.signum() > 0);
+        checkLotExists(item, c, qtyBase.signum() > 0, false);
         if (qtyBase.signum() > 0) {
             for (String serial : serials) { // read-only twin of applySerials: a serial that is already known (and not removed) cannot be received again
                 List<String> status = jdbc.queryForList("select status from inv.serial_unit where item_id = ? and serial_no = ?", String.class, item.id(), serial);
@@ -120,7 +131,7 @@ public class InventoryPostingService {
         List<String> serials = checkContent(c, item, qtyBase, reversal);
 
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        UUID lotId = item.lotTracked() ? resolveLot(item, c, qtyBase.signum() > 0, now) : null;
+        UUID lotId = item.lotTracked() ? resolveLot(item, c, qtyBase.signum() > 0, reversal, now) : null;
 
         UUID ledgerId = UUID.randomUUID();
         List<UUID> inserted = jdbc.queryForList("""
@@ -152,11 +163,13 @@ public class InventoryPostingService {
         } else {
             List<BigDecimal> updated = jdbc.queryForList("""
                     update inv.stock_balance set qty_on_hand = qty_on_hand + ?, updated_at = ?
-                     where warehouse_id = ? and bin_key = ? and item_id = ? and lot_key = ? and inventory_class = ? and qty_on_hand + ? >= 0
+                     where warehouse_id = ? and bin_key = ? and item_id = ? and lot_key = ? and inventory_class = ? and (qty_on_hand - qty_reserved) + ? >= 0
                     returning qty_on_hand""", BigDecimal.class,
                     qtyBase, now, c.warehouseId(), binKey, c.itemId(), lotKey, c.inventoryClass().name(), qtyBase);
             if (updated.isEmpty()) {
-                throw new BusinessRuleException("Insufficient stock for " + item.code() + " in this location");
+                throw new BusinessRuleException("INSUFFICIENT_STOCK",
+                        "Insufficient available stock for " + item.code() + " in this location",
+                        Map.of("itemCode", item.code()));
             }
             after = updated.get(0);
         }
@@ -194,26 +207,31 @@ public class InventoryPostingService {
     }
 
     /** Read-only twin of resolveLot: the lot must exist (or be creatable with valid dates) without creating it. */
-    private void checkLotExists(ItemInfo item, PostingCommand c, boolean receiving) {
+    private void checkLotExists(ItemInfo item, PostingCommand c, boolean receiving, boolean reversal) {
         LotSpec spec = c.lot();
         if (!item.lotTracked() || spec == null) {
             return;
         }
+        UUID existingLotId = null;
         if (spec.lotId() != null) {
-            if (jdbc.queryForList("select id from inv.lot where id = ? and item_id = ?", UUID.class, spec.lotId(), item.id()).isEmpty()) {
+            List<UUID> found = jdbc.queryForList("select id from inv.lot where id = ? and item_id = ?", UUID.class, spec.lotId(), item.id());
+            if (found.isEmpty()) {
                 throw new BusinessRuleException("The lot does not belong to this item");
             }
-            return;
+            existingLotId = found.get(0);
+        } else {
+            String lotNo = spec.lotNo().trim();
+            List<UUID> found = jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
+            if (!found.isEmpty()) {
+                existingLotId = found.get(0);
+            } else if (!receiving) {
+                throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
+            } else if (c.kind() != MovementKind.OUTPUT && item.shelfLifeDays() != null && spec.expiresAt() == null && spec.manufacturedAt() == null) {
+                throw new BusinessRuleException(item.code() + " has a shelf life: give the expiry date or the manufacturing date of the new lot");
+            }
         }
-        String lotNo = spec.lotNo().trim();
-        if (!jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo).isEmpty()) {
-            return;
-        }
-        if (!receiving) {
-            throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
-        }
-        if (item.shelfLifeDays() != null && spec.expiresAt() == null && spec.manufacturedAt() == null) {
-            throw new BusinessRuleException(item.code() + " has a shelf life: give the expiry date or the manufacturing date of the new lot");
+        if (existingLotId != null && !receiving && !reversal && OPERATIONAL_OUT_KINDS.contains(c.kind())) {
+            checkLotUsableForIssue(c, existingLotId, clock.instant(), false);
         }
     }
 
@@ -228,7 +246,7 @@ public class InventoryPostingService {
         }
     }
 
-    /** Returns the cleaned serial list (empty for non-serial items) after checking count, uniqueness and whole quantity. */
+    /** Returns the cleaned serial list (empty for non-serial items) after checking count, uniqueness, whole quantity and serial policy. */
     private List<String> validateSerials(ItemInfo item, PostingCommand c, BigDecimal qtyBase) {
         List<String> supplied = c.serials() == null ? List.of() : c.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
         if (!item.serialTracked()) {
@@ -236,6 +254,17 @@ public class InventoryPostingService {
                 throw new BusinessRuleException(item.code() + " is not serial tracked: remove the serial numbers");
             }
             return List.of();
+        }
+        if (c.kind() == MovementKind.OUTPUT) {
+            String assignAt = serialAssignAt(item);
+            if (!"OUTPUT".equals(assignAt)) {
+                if (!supplied.isEmpty()) {
+                    throw new BusinessRuleException("SERIAL_POLICY_VIOLATION",
+                            item.code() + ": serials are assigned at " + assignAt + ", not at OUTPUT",
+                            Map.of("itemCode", item.code(), "assignAt", assignAt));
+                }
+                return List.of();
+            }
         }
         if (qtyBase.stripTrailingZeros().scale() > 0) {
             throw new BusinessRuleException("A serial tracked item can only move in whole units");
@@ -252,36 +281,97 @@ public class InventoryPostingService {
         return supplied;
     }
 
-    private UUID resolveLot(ItemInfo item, PostingCommand c, boolean receiving, OffsetDateTime now) {
+    static String serialAssignAt(ItemInfo item) {
+        if (item.serialPolicy() == null) {
+            return "OUTPUT";
+        }
+        Object raw = item.serialPolicy().get("assignAt");
+        if (raw == null) {
+            raw = item.serialPolicy().get("assign_at");
+        }
+        if (raw == null || raw.toString().isBlank()) {
+            return "OUTPUT";
+        }
+        return raw.toString().trim().toUpperCase(Locale.ROOT);
+    }
+
+    private UUID resolveLot(ItemInfo item, PostingCommand c, boolean receiving, boolean reversal, OffsetDateTime now) {
         LotSpec spec = c.lot();
+        UUID lotId = null;
         if (spec.lotId() != null) {
             List<UUID> found = jdbc.queryForList("select id from inv.lot where id = ? and item_id = ?", UUID.class, spec.lotId(), item.id());
             if (found.isEmpty()) {
                 throw new BusinessRuleException("The lot does not belong to this item");
             }
-            return found.get(0);
-        }
-        String lotNo = spec.lotNo().trim();
-        List<UUID> existing = jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
-        if (!existing.isEmpty()) {
-            return existing.get(0);
-        }
-        if (!receiving) {
-            throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
-        }
-        Instant expires = spec.expiresAt();
-        if (item.shelfLifeDays() != null && expires == null) {
-            if (spec.manufacturedAt() == null) {
-                throw new BusinessRuleException(item.code() + " has a shelf life: give the expiry date or the manufacturing date of the new lot");
+            lotId = found.get(0);
+        } else {
+            String lotNo = spec.lotNo().trim();
+            List<UUID> existing = jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
+            if (!existing.isEmpty()) {
+                lotId = existing.get(0);
+            } else {
+                if (!receiving) {
+                    throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
+                }
+                Instant mfg = spec.manufacturedAt();
+                Instant expires = spec.expiresAt();
+                String origin = c.kind() == MovementKind.OUTPUT ? "PRODUCTION" : "RECEIPT";
+                if (c.kind() == MovementKind.OUTPUT && mfg == null && expires == null) {
+                    mfg = now.toInstant();
+                }
+                if (item.shelfLifeDays() != null && expires == null) {
+                    if (mfg == null) {
+                        throw new BusinessRuleException(item.code() + " has a shelf life: give the expiry date or the manufacturing date of the new lot");
+                    }
+                    expires = mfg.plus(Duration.ofDays(item.shelfLifeDays()));
+                }
+                jdbc.update("""
+                        insert into inv.lot(id, item_id, lot_no, manufactured_at, expires_at, origin, status, source_doc_type, source_doc_id)
+                        values (?, ?, ?, ?, ?, ?, 'AVAILABLE', ?, ?) on conflict (item_id, lot_no) do nothing""",
+                        UUID.randomUUID(), item.id(), lotNo, mfg == null ? null : Timestamp.from(mfg),
+                        expires == null ? null : Timestamp.from(expires), origin, c.sourceDocType(), c.sourceDocId());
+                lotId = jdbc.queryForObject("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
             }
-            expires = spec.manufacturedAt().plus(Duration.ofDays(item.shelfLifeDays()));
         }
-        jdbc.update("""
-                insert into inv.lot(id, item_id, lot_no, manufactured_at, expires_at, origin, status, source_doc_type, source_doc_id)
-                values (?, ?, ?, ?, ?, 'RECEIPT', 'AVAILABLE', ?, ?) on conflict (item_id, lot_no) do nothing""",
-                UUID.randomUUID(), item.id(), lotNo, spec.manufacturedAt() == null ? null : Timestamp.from(spec.manufacturedAt()),
-                expires == null ? null : Timestamp.from(expires), c.sourceDocType(), c.sourceDocId());
-        return jdbc.queryForObject("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
+        if (!receiving && !reversal && OPERATIONAL_OUT_KINDS.contains(c.kind())) {
+            checkLotUsableForIssue(c, lotId, now.toInstant(), true);
+        }
+        return lotId;
+    }
+
+    private void checkLotUsableForIssue(PostingCommand c, UUID lotId, Instant now, boolean recordAudit) {
+        Map<String, Object> lot = jdbc.queryForMap("select lot_no, status, expires_at from inv.lot where id = ?", lotId);
+        String lotNo = (String) lot.get("lot_no");
+        String status = (String) lot.get("status");
+        Timestamp expTs = (Timestamp) lot.get("expires_at");
+        Instant expiresAt = expTs == null ? null : expTs.toInstant();
+
+        if ("QUARANTINE".equals(status)) {
+            throw new BusinessRuleException("LOT_QUARANTINED",
+                    "Lot " + lotNo + " is quarantined and cannot be issued",
+                    Map.of("lotId", lotId, "lotNo", lotNo));
+        }
+        if ("REJECTED".equals(status)) {
+            throw new BusinessRuleException("LOT_REJECTED",
+                    "Lot " + lotNo + " is rejected and cannot be issued",
+                    Map.of("lotId", lotId, "lotNo", lotNo));
+        }
+        boolean expired = "EXPIRED".equals(status) || (expiresAt != null && !expiresAt.isAfter(now));
+        if (expired) {
+            String reason = c.expiredOverrideReason();
+            if (reason == null || reason.isBlank()) {
+                throw new BusinessRuleException("LOT_EXPIRED",
+                        "Lot " + lotNo + " is expired and cannot be issued",
+                        Map.of("lotId", lotId, "lotNo", lotNo));
+            }
+            if (!scope.current().canWarehouse("INV_EXPIRED_OVERRIDE", c.factoryId(), c.warehouseId())) {
+                throw new AccessDeniedException("Missing INV_EXPIRED_OVERRIDE for this location");
+            }
+            if (recordAudit) {
+                audit.record("LOT_EXPIRED_OVERRIDE", "lot", lotId, c.factoryId(), null,
+                        Map.of("lotNo", lotNo, "reason", reason.trim(), "sourceDocType", c.sourceDocType(), "sourceDocId", c.sourceDocId()));
+            }
+        }
     }
 
     private void applySerials(ItemInfo item, PostingCommand c, UUID lotId, List<String> serials, boolean receiving, UUID ledgerId) {
@@ -347,7 +437,7 @@ public class InventoryPostingService {
                 && java.util.Objects.equals(c.binId(), row.get("bin_id")) && c.inventoryClass().name().equals(row.get("inventory_class"))
                 && qtyBase.compareTo((BigDecimal) row.get("qty_delta_base")) == 0 && sameLot(c, (UUID) row.get("lot_id"));
         if (!samePayload) {
-            throw new ConflictException("This source line was already posted with different details (or the command id was reused)");
+            throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This source line was already posted with different details (or the command id was reused)");
         }
         UUID lotId = (UUID) row.get("lot_id");
         List<BigDecimal> current = jdbc.queryForList("""

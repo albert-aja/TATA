@@ -2,16 +2,19 @@ package com.pms.wo;
 
 import com.pms.inventory.InventoryClass;
 import com.pms.inventory.InventoryPostingService;
+import com.pms.inventory.InventoryTraceQuery;
 import com.pms.inventory.LotQuery;
 import com.pms.inventory.LotSpec;
 import com.pms.inventory.MovementKind;
 import com.pms.inventory.PostingCommand;
 import com.pms.inventory.PostingResult;
+import com.pms.inventory.ReservationService;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.idempotency.Idempotency;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.FactoryDirectory.FactoryRef;
@@ -24,6 +27,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Array;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -31,12 +35,19 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -45,9 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Work order execution (slice 3c-2). WIP is virtual: issued − returned − consumed − scrapped, derived from wo_movement. Stock reaches the
- * ledger only at the edges: ISSUE_TO_WO and RETURN_FROM_WO (class RAW) and OUTPUT (class FG), always through InventoryPostingService
- * in the caller's transaction, so a failing line rolls back the whole request.
+ * Work order execution (slices 3c-2 & 3c-3): issue (consuming reservations), return, consume, scrap, output (with serial_policy),
+ * start, defects, complete (releasing remaining reservations), genealogy, and forward/backward trace across lots, serials, and pallets.
  */
 @Service
 @Transactional
@@ -55,10 +65,18 @@ class WorkOrderExecutionService {
 
     private static final String VIEW = "WO_VIEW", EXECUTE = "WO_EXECUTE";
     private static final BigDecimal OVER_PRODUCTION = new BigDecimal("1.10");
+    private static final Set<String> SEVERITIES = Set.of("MINOR", "MAJOR", "CRITICAL");
+
+    record TracePage(List<TraceEntry> items, long totalCount) { }
+
+    record DefectPage(List<DefectResponse> items, long totalCount) { }
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
     private final InventoryPostingService posting;
+    private final ReservationService reservations;
     private final LotQuery lots;
+    private final InventoryTraceQuery traceQuery;
     private final ItemQuery items;
     private final UomService uoms;
     private final WorkOrderService orders;
@@ -69,11 +87,16 @@ class WorkOrderExecutionService {
     private final JsonMapper json;
     private final Clock clock;
 
-    WorkOrderExecutionService(JdbcTemplate jdbc, InventoryPostingService posting, LotQuery lots, ItemQuery items, UomService uoms, WorkOrderService orders, FactoryDirectory factories,
+    WorkOrderExecutionService(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc, InventoryPostingService posting,
+                              ReservationService reservations, LotQuery lots, InventoryTraceQuery traceQuery,
+                              ItemQuery items, UomService uoms, WorkOrderService orders, FactoryDirectory factories,
                               NumberingService numbering, ScopeGuard scope, AuditService audit, JsonMapper json, Clock clock) {
         this.jdbc = jdbc;
+        this.namedJdbc = namedJdbc;
         this.posting = posting;
+        this.reservations = reservations;
         this.lots = lots;
+        this.traceQuery = traceQuery;
         this.items = items;
         this.uoms = uoms;
         this.orders = orders;
@@ -97,32 +120,137 @@ class WorkOrderExecutionService {
     GenealogyResponse genealogy(UUID woId) {
         Order o = load(woId, false);
         requireView(o);
-        return new GenealogyResponse(o.id(), o.no(), inputsOf(woId), outputsOf(woId));
+        Set<UUID> visible = scope.current().factoryIds(VIEW);
+        return new GenealogyResponse(o.id(), o.no(), inputsOf(woId, visible), outputsOf(woId, visible));
     }
 
-    /** Where a lot went (as a component) or where it came from (as an output), limited to factories the caller can view. */
     @Transactional(readOnly = true)
-    List<TraceEntry> trace(UUID lotId) {
+    DefectPage defects(UUID woId, int page, int size) {
+        Order o = load(woId, false);
+        requireView(o);
+        int clampedSize = Math.max(1, Math.min(200, size));
+        int clampedPage = Math.max(0, page);
+        long total = jdbc.queryForObject("select count(*) from wo.wo_defect where wo_id = ?", Long.class, woId);
+        List<DefectResponse> rows = jdbc.query("""
+                select id, doc_no, operation_seq, item_id, item_code, lot_id, lot_no, qty, uom, defect_code, severity, note, serials, recorded_by, recorded_at
+                  from wo.wo_defect where wo_id = ? order by recorded_at desc, id limit ? offset ?""",
+                (rs, n) -> mapDefect(rs), woId, clampedSize, (long) clampedPage * clampedSize);
+        return new DefectPage(rows, total);
+    }
+
+    /** Forward or backward trace by lotId, lotNo, serialNo, or palletCode, scoped to factories the caller can view. */
+    @Transactional(readOnly = true)
+    TracePage trace(UUID lotId, String lotNo, String serialNo, String palletCode, int page, int size) {
         Set<UUID> visible = scope.current().factoryIds(VIEW);
-        if (visible.isEmpty()) return List.of();
-        List<Object> args = new ArrayList<>();
-        args.add(lotId);
-        args.add(lotId);
-        args.addAll(visible);
-        String in = String.join(",", java.util.Collections.nCopies(visible.size(), "?"));
+        if (visible.isEmpty()) {
+            return new TracePage(List.of(), 0);
+        }
+        Set<UUID> targetLotIds = new LinkedHashSet<>();
+        Set<String> targetSerials = new LinkedHashSet<>();
+        if (lotId != null) {
+            targetLotIds.add(lotId);
+        }
+        if (lotNo != null && !lotNo.isBlank()) {
+            traceQuery.findLotsByNo(lotNo).forEach(l -> targetLotIds.add(l.id()));
+        }
+        if (serialNo != null && !serialNo.isBlank()) {
+            String sn = serialNo.trim();
+            targetSerials.add(sn);
+            traceQuery.findSerialsByNo(sn).forEach(sr -> {
+                if (sr.lotId() != null && sr.factoryId() != null && visible.contains(sr.factoryId())) {
+                    targetLotIds.add(sr.lotId());
+                }
+            });
+        }
+        if (palletCode != null && !palletCode.isBlank()) {
+            traceQuery.findPalletByCode(palletCode, visible).ifPresent(pd -> {
+                for (InventoryTraceQuery.PalletLine pl : pd.contents()) {
+                    if (pl.lotId() != null) {
+                        targetLotIds.add(pl.lotId());
+                    }
+                    targetSerials.addAll(pl.serials());
+                }
+            });
+        }
+        if (targetLotIds.isEmpty() && targetSerials.isEmpty()) {
+            return new TracePage(List.of(), 0);
+        }
+
+        List<String> matchClauses = new ArrayList<>();
+        MapSqlParameterSource params = new MapSqlParameterSource("visible", visible);
+        if (!targetLotIds.isEmpty()) {
+            matchClauses.add("m.lot_id in (:lotIds)");
+            params.addValue("lotIds", targetLotIds);
+        }
+        if (!targetSerials.isEmpty()) {
+            matchClauses.add("exists (select 1 from unnest(m.serials) s where s in (:serials))");
+            params.addValue("serials", targetSerials);
+        }
+
+        String baseSql = """
+                from wo.wo_movement m
+                join wo.work_order w on w.id = m.wo_id
+               where m.kind in ('OUTPUT', 'CONSUME')
+                 and w.factory_id in (:visible)
+                 and (""" + String.join(" or ", matchClauses) + ")";
+
         record Hit(UUID woId, String no, UUID factoryId, String role, BigDecimal qty) { }
-        List<Hit> hits = jdbc.query("""
-                select w.id, w.no, w.factory_id, case when m.kind = 'OUTPUT' then 'OUTPUT' else 'INPUT' end role, sum(m.qty_base) qty
-                  from wo.wo_movement m join wo.work_order w on w.id = m.wo_id
-                 where m.kind in ('OUTPUT','CONSUME') and (m.lot_id = ? or m.lot_id = ?) and w.factory_id in (""" + in + """
-                 ) group by w.id, w.no, w.factory_id, case when m.kind = 'OUTPUT' then 'OUTPUT' else 'INPUT' end order by w.no""",
-                (rs, n) -> new Hit(rs.getObject("id", UUID.class), rs.getString("no"), rs.getObject("factory_id", UUID.class), rs.getString("role"), rs.getBigDecimal("qty")),
-                args.toArray());
-        return hits.stream().map(h -> new TraceEntry(h.woId(), h.no(), h.factoryId(), h.role(), h.qty(),
-                "INPUT".equals(h.role()) ? outputsOf(h.woId()) : List.of(), "OUTPUT".equals(h.role()) ? inputsOf(h.woId()) : List.of())).toList();
+        List<Hit> allHits = namedJdbc.query("""
+                select w.id, w.no, w.factory_id,
+                       case when m.kind = 'OUTPUT' then 'OUTPUT' else 'INPUT' end role,
+                       sum(m.qty_base) qty
+                """ + baseSql + """
+                 group by w.id, w.no, w.factory_id, case when m.kind = 'OUTPUT' then 'OUTPUT' else 'INPUT' end
+                 order by w.no, role""",
+                params,
+                (rs, n) -> new Hit(rs.getObject("id", UUID.class), rs.getString("no"),
+                        rs.getObject("factory_id", UUID.class), rs.getString("role"), rs.getBigDecimal("qty")));
+
+        int clampedSize = Math.max(1, Math.min(200, size));
+        int clampedPage = Math.max(0, page);
+        int from = Math.min(allHits.size(), clampedPage * clampedSize);
+        int to = Math.min(allHits.size(), from + clampedSize);
+        List<TraceEntry> entries = allHits.subList(from, to).stream()
+                .map(h -> new TraceEntry(h.woId(), h.no(), h.factoryId(), h.role(), h.qty(),
+                        "INPUT".equals(h.role()) ? outputsOf(h.woId(), visible) : List.of(),
+                        "OUTPUT".equals(h.role()) ? inputsOf(h.woId(), visible) : List.of()))
+                .toList();
+        return new TracePage(entries, allHits.size());
     }
 
     // ------------------------------------------------------------ commands
+    WorkOrderResponse start(UUID woId, UUID key) {
+        if (key != null) {
+            Idempotency.lock(jdbc, "wo-start", key);
+        }
+        Order o = load(woId, true);
+        requireExecute(o);
+        if (key != null) {
+            String hash = hash(Map.of("woId", woId));
+            List<Map<String, Object>> prior = jdbc.queryForList("select wo_id, kind, request_hash, user_id from wo.wo_command where command_id = ?", key);
+            if (!prior.isEmpty()) {
+                Map<String, Object> p = prior.get(0);
+                if (!woId.equals(p.get("wo_id")) || !"START".equals(p.get("kind")) || !hash.equals(p.get("request_hash")) || !currentStaff().equals(p.get("user_id"))) {
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
+                }
+                return orders.get(woId);
+            }
+            if (!"RELEASED".equals(o.status())) {
+                throw new ConflictException("Only a released work order can be started (current status: " + o.status() + ")");
+            }
+            startOrder(o);
+            jdbc.update("insert into wo.wo_command(command_id, wo_id, kind, request_hash, user_id) values (?, ?, 'START', ?, ?)", key, woId, hash, currentStaff());
+        } else {
+            if (!"RELEASED".equals(o.status())) {
+                throw new ConflictException("Only a released work order can be started (current status: " + o.status() + ")");
+            }
+            startOrder(o);
+        }
+        WorkOrderResponse res = orders.get(woId);
+        audit.record("WORK_ORDER_STARTED", "work_order", woId, o.factoryId(), null, res);
+        return res;
+    }
+
     ExecutionResponse issue(UUID woId, UUID key, IssueRequest req) {
         return run(woId, key, "ISSUE", req, (o, batch) -> {
             requireWarehouse(o, req.warehouseId());
@@ -137,12 +265,19 @@ class WorkOrderExecutionService {
                     throw new BusinessRuleException("Line " + l.lineNo() + ": issuing " + plain(l.qty()) + " would exceed the requirement of " + plain(r.required())
                             + " " + r.uom() + " (already issued, net of returns: " + plain(net) + ")");
                 }
+                reservations.consumeForIssue(req.warehouseId(), l.binId(), r.itemId(), l.lotId(), InventoryClass.RAW,
+                        l.qty(), "WORK_ORDER", o.id(), r.id());
                 PostingResult p = post(o, l, idx, r, MovementKind.ISSUE_TO_WO, InventoryClass.RAW, l.qty().negate(), "WO_ISSUE", batch, req.warehouseId());
                 record(o, batch, l, idx, docNo, "ISSUE", r, l.lotId(), p, req.warehouseId(), null);
                 jdbc.update("update wo.wo_material_requirement set issued_qty = issued_qty + ? where id = ?", l.qty(), r.id());
+
+                BigDecimal newNet = r.issued().add(l.qty()).subtract(r.returned());
+                BigDecimal maxKeep = r.required().subtract(newNet).max(BigDecimal.ZERO);
+                BigDecimal remainingReserved = reservations.trimExcessForLine("WORK_ORDER", o.id(), r.id(), maxKeep, "ISSUED_ALTERNATE", currentStaff());
+                jdbc.update("update wo.wo_material_requirement set reserved_qty = ? where id = ?", remainingReserved, r.id());
             }
-            start(o);
-        }, null);
+            startOrder(o);
+        });
     }
 
     ExecutionResponse returnStock(UUID woId, UUID key, IssueRequest req) {
@@ -158,7 +293,7 @@ class WorkOrderExecutionService {
                 record(o, batch, l, idx, docNo, "RETURN", r, l.lotId(), p, req.warehouseId(), null);
                 jdbc.update("update wo.wo_material_requirement set returned_qty = returned_qty + ? where id = ?", l.qty(), r.id());
             }
-        }, null);
+        });
     }
 
     ExecutionResponse consume(UUID woId, UUID key, UseRequest req) {
@@ -172,7 +307,7 @@ class WorkOrderExecutionService {
                 record(o, batch, l, idx, docNo, "CONSUME", r, l.lotId(), null, null, null);
                 jdbc.update("update wo.wo_material_requirement set consumed_qty = consumed_qty + ? where id = ?", l.qty(), r.id());
             }
-        }, null);
+        });
     }
 
     ExecutionResponse scrap(UUID woId, UUID key, UseRequest req) {
@@ -187,7 +322,7 @@ class WorkOrderExecutionService {
                 record(o, batch, l, idx, docNo, "SCRAP", r, l.lotId(), null, null, l.reasonCode().trim());
                 jdbc.update("update wo.wo_material_requirement set scrapped_qty = scrapped_qty + ? where id = ?", l.qty(), r.id());
             }
-        }, null);
+        });
     }
 
     ExecutionResponse output(UUID woId, UUID key, OutputRequest req) {
@@ -211,13 +346,13 @@ class WorkOrderExecutionService {
                         + plain(cap) + " (110% of the planned quantity)");
             }
             LotSpec lot = req.lotNo() == null || req.lotNo().isBlank() ? null : new LotSpec(req.lotNo().trim(), null, req.manufacturedAt(), req.expiresAt());
-            List<String> serials = req.serials() == null || req.serials().isEmpty() ? null : req.serials().stream().map(String::trim).toList();
+            List<String> serials = resolveOutputSerials(item, base, req.serials());
             PostingResult p;
             try {
                 p = posting.post(new PostingCommand(o.factoryId(), warehouseId, req.binId(), item.id(), InventoryClass.FG, MovementKind.OUTPUT, req.qty(), uom, lot, serials,
                         "WO_OUTPUT", batch, "0", commandFor(batch, 0), o.id()));
             } catch (BusinessRuleException e) {
-                throw new BusinessRuleException("Output: " + e.getMessage());
+                throw new BusinessRuleException(e.code(), "Output: " + e.getMessage(), e.details());
             }
             String docNo = docNo(o, "WOOUT");
             jdbc.update("""
@@ -226,22 +361,105 @@ class WorkOrderExecutionService {
                     o.id(), batch, docNo, item.id(), item.code(), p.lotId(), lot == null ? null : lot.lotNo(), req.qty(), uom, base, warehouseId, req.binId(), p.ledgerId(),
                     serials == null ? null : serials.toArray(new String[0]), currentStaff());
             jdbc.update("update wo.work_order set completed_base_qty = completed_base_qty + ? where id = ?", base, o.id());
-            start(o);
-        }, null);
+            startOrder(o);
+        });
     }
 
-    WorkOrderResponse complete(UUID woId) {
+    DefectExecutionResponse recordDefect(UUID woId, UUID key, DefectRequest req) {
+        Idempotency.lock(jdbc, "wo-defect", key);
         Order o = load(woId, true);
         requireExecute(o);
+        String hash = hash(req);
+        List<Map<String, Object>> prior = jdbc.queryForList("select wo_id, kind, request_hash, user_id from wo.wo_command where command_id = ?", key);
+        if (!prior.isEmpty()) {
+            Map<String, Object> p = prior.get(0);
+            if (!woId.equals(p.get("wo_id")) || !"DEFECT".equals(p.get("kind")) || !hash.equals(p.get("request_hash")) || !currentStaff().equals(p.get("user_id"))) {
+                throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
+            }
+            return new DefectExecutionResponse(true, orders.get(woId), loadDefectByBatch(key));
+        }
+        if (!Set.of("RELEASED", "IN_PROGRESS").contains(o.status())) {
+            throw new ConflictException("Work order is " + o.status() + "; only released or in-progress orders can record defects");
+        }
+        if (req.qty() == null || req.qty().signum() <= 0) {
+            throw new BusinessRuleException("Defect quantity must be greater than zero");
+        }
+        String severity = req.severity() == null || req.severity().isBlank() ? "MINOR" : req.severity().trim().toUpperCase(Locale.ROOT);
+        if (!SEVERITIES.contains(severity)) {
+            throw new BusinessRuleException("Invalid severity: " + req.severity());
+        }
+        if (req.operationSeq() != null) {
+            Integer count = jdbc.queryForObject("select count(*) from wo.wo_operation where wo_id = ? and seq = ?", Integer.class, woId, req.operationSeq());
+            if (count == null || count == 0) {
+                throw new BusinessRuleException("Operation sequence " + req.operationSeq() + " does not exist on this work order");
+            }
+        }
+        ItemInfo item = items.find(o.itemId()).orElseThrow(() -> new BusinessRuleException("Item no longer exists"));
+        UUID lotId = req.lotId();
+        String lotNo = req.lotNo() == null || req.lotNo().isBlank() ? null : req.lotNo().trim();
+        if (lotId != null) {
+            LotQuery.LotInfo info = lots.find(lotId).orElseThrow(() -> new BusinessRuleException("Lot not found"));
+            if (!info.itemId().equals(item.id())) {
+                throw new BusinessRuleException("The lot does not belong to this work order item");
+            }
+            lotNo = info.lotNo();
+        } else if (lotNo != null) {
+            for (InventoryTraceQuery.LotRef lr : traceQuery.findLotsByNo(lotNo)) {
+                if (lr.itemId().equals(item.id())) {
+                    lotId = lr.id();
+                    break;
+                }
+            }
+        }
+        List<String> serials = req.serials() == null || req.serials().isEmpty() ? null : req.serials().stream().map(String::trim).toList();
+        String docNo = docNo(o, "WODEF");
+        jdbc.update("""
+                insert into wo.wo_defect(wo_id, batch_id, doc_no, operation_seq, item_id, item_code, lot_id, lot_no, qty, uom,
+                    defect_code, severity, note, serials, recorded_by)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                woId, key, docNo, req.operationSeq(), item.id(), item.code(), lotId, lotNo, req.qty(), item.baseUom(),
+                req.defectCode().trim().toUpperCase(Locale.ROOT), severity, req.note() == null ? null : req.note().trim(),
+                serials == null ? null : serials.toArray(new String[0]), currentStaff());
+        jdbc.update("insert into wo.wo_command(command_id, wo_id, kind, request_hash, user_id) values (?, ?, 'DEFECT', ?, ?)", key, woId, hash, currentStaff());
+        DefectResponse defect = loadDefectByBatch(key);
+        audit.record("WORK_ORDER_DEFECT", "work_order", woId, o.factoryId(), null, defect);
+        return new DefectExecutionResponse(false, orders.get(woId), defect);
+    }
+
+    WorkOrderResponse complete(UUID woId, UUID key) {
+        if (key != null) {
+            Idempotency.lock(jdbc, "wo-complete", key);
+        }
+        Order o = load(woId, true);
+        requireExecute(o);
+        if (key != null) {
+            String hash = hash(Map.of("woId", woId));
+            List<Map<String, Object>> prior = jdbc.queryForList("select wo_id, kind, request_hash, user_id from wo.wo_command where command_id = ?", key);
+            if (!prior.isEmpty()) {
+                Map<String, Object> p = prior.get(0);
+                if (!woId.equals(p.get("wo_id")) || !"COMPLETE".equals(p.get("kind")) || !hash.equals(p.get("request_hash")) || !currentStaff().equals(p.get("user_id"))) {
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
+                }
+                return orders.get(woId);
+            }
+        }
         if (!"IN_PROGRESS".equals(o.status())) throw new ConflictException("Only an in-progress work order can be completed (current status: " + o.status() + ")");
         if (o.completedBaseQty().signum() <= 0) throw new BusinessRuleException("Record at least one output before completing the work order");
         List<String> open = jdbc.queryForList("""
                 select component_code || ' (' || (issued_qty - returned_qty - consumed_qty - scrapped_qty) || ' ' || uom || ')'
                   from wo.wo_material_requirement where wo_id = ? and issued_qty - returned_qty - consumed_qty - scrapped_qty > 0 order by line_no""", String.class, woId);
         if (!open.isEmpty()) throw new BusinessRuleException("Material is still in progress: " + String.join(", ", open) + ". Consume, scrap or return it first");
+
+        reservations.releaseAllForSource("WORK_ORDER", woId, "WORK_ORDER_COMPLETED", currentStaff());
+        jdbc.update("update wo.wo_material_requirement set reserved_qty = 0 where wo_id = ?", woId);
+
         jdbc.update("update wo.work_order set status = 'COMPLETED', actual_end = ?, updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
                 Timestamp.from(Instant.now(clock)), currentStaff(), woId);
         history(woId, "IN_PROGRESS", "COMPLETED", null);
+        if (key != null) {
+            jdbc.update("insert into wo.wo_command(command_id, wo_id, kind, request_hash, user_id) values (?, ?, 'COMPLETE', ?, ?)",
+                    key, woId, hash(Map.of("woId", woId)), currentStaff());
+        }
         WorkOrderResponse res = orders.get(woId);
         audit.record("WORK_ORDER_COMPLETED", "work_order", woId, o.factoryId(), null, res);
         return res;
@@ -250,16 +468,16 @@ class WorkOrderExecutionService {
     // ------------------------------------------------------------ shared flow
     private interface Action { void apply(Order o, UUID batch); }
 
-    private ExecutionResponse run(UUID woId, UUID key, String kind, Object request, Action action, Object unused) {
+    private ExecutionResponse run(UUID woId, UUID key, String kind, Object request, Action action) {
         Idempotency.lock(jdbc, "wo-" + kind.toLowerCase(), key);
         Order o = load(woId, true);
         requireExecute(o);
         String hash = hash(request);
-        List<java.util.Map<String, Object>> prior = jdbc.queryForList("select wo_id, kind, request_hash, user_id from wo.wo_command where command_id = ?", key);
+        List<Map<String, Object>> prior = jdbc.queryForList("select wo_id, kind, request_hash, user_id from wo.wo_command where command_id = ?", key);
         if (!prior.isEmpty()) {
-            java.util.Map<String, Object> p = prior.get(0);
+            Map<String, Object> p = prior.get(0);
             if (!woId.equals(p.get("wo_id")) || !kind.equals(p.get("kind")) || !hash.equals(p.get("request_hash")) || !currentStaff().equals(p.get("user_id"))) {
-                throw new ConflictException("This Idempotency-Key was already used for a different request");
+                throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
             }
             return new ExecutionResponse(true, orders.get(woId), movementsOf("m.batch_id = ?", key));
         }
@@ -274,8 +492,7 @@ class WorkOrderExecutionService {
         return new ExecutionResponse(false, res, moves);
     }
 
-    /** The first stock movement starts the order. */
-    private void start(Order o) {
+    private void startOrder(Order o) {
         if ("RELEASED".equals(o.status())) {
             jdbc.update("update wo.work_order set status = 'IN_PROGRESS', actual_start = ?, updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
                     Timestamp.from(Instant.now(clock)), currentStaff(), o.id());
@@ -283,14 +500,65 @@ class WorkOrderExecutionService {
         }
     }
 
+    private List<String> resolveOutputSerials(ItemInfo item, BigDecimal baseQty, List<String> requested) {
+        List<String> cleaned = requested == null || requested.isEmpty() ? null : requested.stream().map(String::trim).toList();
+        if (!item.serialTracked() || cleaned != null) {
+            return cleaned;
+        }
+        Map<String, Object> policy = item.serialPolicy();
+        if (policy == null) {
+            return null;
+        }
+        String assignAt = str(policy.get("assignAt"), str(policy.get("assign_at"), "OUTPUT")).toUpperCase(Locale.ROOT);
+        if (!"OUTPUT".equals(assignAt)) {
+            return null;
+        }
+        String mode = str(policy.get("mode"), "").toUpperCase(Locale.ROOT);
+        boolean autoGen = "AUTO".equals(mode) || "true".equalsIgnoreCase(str(policy.get("autoGenerate"), "false"));
+        if (!autoGen) {
+            return null;
+        }
+        if (baseQty.stripTrailingZeros().scale() > 0) {
+            throw new BusinessRuleException("A serial tracked item can only move in whole units");
+        }
+        int count = baseQty.intValueExact();
+        if (count <= 0) {
+            return null;
+        }
+        String prefix = str(policy.get("prefix"), item.code());
+        String separator = policy.containsKey("separator") ? String.valueOf(policy.get("separator")) : "-";
+        int padLength = 6;
+        Object rawPad = policy.get("padLength");
+        if (rawPad instanceof Number n) {
+            padLength = Math.max(1, Math.min(16, n.intValue()));
+        }
+        long end = jdbc.queryForObject("""
+                insert into wo.serial_counter(item_id, last_val) values (?, ?)
+                on conflict (item_id) do update set last_val = wo.serial_counter.last_val + excluded.last_val
+                returning last_val""", Long.class, item.id(), (long) count);
+        long start = end - count + 1;
+        List<String> out = new ArrayList<>(count);
+        String fmt = "%0" + padLength + "d";
+        for (long i = start; i <= end; i++) {
+            out.add(prefix + separator + String.format(fmt, i));
+        }
+        return out;
+    }
+
+    private static String str(Object val, String fallback) {
+        if (val == null) return fallback;
+        String s = val.toString().trim();
+        return s.isEmpty() ? fallback : s;
+    }
+
     private PostingResult post(Order o, ExecLineRequest l, int idx, Req r, MovementKind kind, InventoryClass cls, BigDecimal signedQty, String docType, UUID batch, UUID warehouseId) {
         LotSpec lot = l.lotId() == null ? null : new LotSpec(null, l.lotId(), null, null);
         List<String> serials = l.serials() == null || l.serials().isEmpty() ? null : l.serials().stream().map(String::trim).toList();
         try {
             return posting.post(new PostingCommand(o.factoryId(), warehouseId, l.binId(), r.itemId(), cls, kind, signedQty, r.uom(), lot, serials,
-                    docType, batch, String.valueOf(idx), commandFor(batch, idx), o.id()));
+                    docType, batch, String.valueOf(idx), commandFor(batch, idx), o.id(), l.expiredOverrideReason()));
         } catch (BusinessRuleException e) {
-            throw new BusinessRuleException("Line " + l.lineNo() + ": " + e.getMessage());
+            throw new BusinessRuleException(e.code(), "Line " + l.lineNo() + ": " + e.getMessage(), e.details());
         }
     }
 
@@ -344,7 +612,6 @@ class WorkOrderExecutionService {
     }
 
     private void requireWarehouse(Order o, UUID warehouseId) {
-        // posting validates that the warehouse belongs to the factory; this gives a clearer message first
         if (warehouseId == null) throw new BusinessRuleException("A warehouse is required");
     }
 
@@ -372,6 +639,21 @@ class WorkOrderExecutionService {
         }
     }
 
+    private DefectResponse loadDefectByBatch(UUID batchId) {
+        return jdbc.queryForObject("""
+                select id, doc_no, operation_seq, item_id, item_code, lot_id, lot_no, qty, uom, defect_code, severity, note, serials, recorded_by, recorded_at
+                  from wo.wo_defect where batch_id = ?""", (rs, n) -> mapDefect(rs), batchId);
+    }
+
+    private static DefectResponse mapDefect(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Array arr = rs.getArray("serials");
+        return new DefectResponse(rs.getObject("id", UUID.class), rs.getString("doc_no"), (Integer) rs.getObject("operation_seq"),
+                rs.getObject("item_id", UUID.class), rs.getString("item_code"), rs.getObject("lot_id", UUID.class),
+                rs.getString("lot_no"), rs.getBigDecimal("qty"), rs.getString("uom"), rs.getString("defect_code"),
+                rs.getString("severity"), rs.getString("note"), arr == null ? List.of() : Arrays.asList((String[]) arr.getArray()),
+                rs.getObject("recorded_by", UUID.class), rs.getTimestamp("recorded_at").toInstant());
+    }
+
     private String docNo(Order o, String type) {
         FactoryRef ref = factories.find(o.factoryId()).orElseThrow(() -> new NotFoundException("Factory not found"));
         return numbering.next(ref.id(), ref.code(), type, ZoneId.of(ref.timezone()));
@@ -388,7 +670,7 @@ class WorkOrderExecutionService {
                   from wo.wo_movement m left join wo.wo_material_requirement r on r.id = m.requirement_id
                  where """ + " " + where + " order by m.recorded_at, m.line_idx",
                 (rs, n) -> {
-                    java.sql.Array arr = rs.getArray("serials");
+                    Array arr = rs.getArray("serials");
                     return new MovementResponse(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getString("doc_no"), (Integer) rs.getObject("line_no"),
                             rs.getObject("item_id", UUID.class), rs.getString("item_code"), rs.getObject("lot_id", UUID.class), rs.getString("lot_no"), rs.getBigDecimal("qty"),
                             rs.getString("uom"), rs.getObject("warehouse_id", UUID.class), rs.getObject("bin_id", UUID.class), rs.getObject("ledger_id", UUID.class),
@@ -397,22 +679,70 @@ class WorkOrderExecutionService {
                 }, arg);
     }
 
-    private List<GenealogyInput> inputsOf(UUID woId) {
-        return jdbc.query("""
+    private List<GenealogyInput> inputsOf(UUID woId, Set<UUID> visible) {
+        Map<String, LinkedHashSet<String>> serialsByKey = new HashMap<>();
+        jdbc.query("select r.component_item_id, m.lot_id, m.serials from wo.wo_movement m join wo.wo_material_requirement r on r.id = m.requirement_id where m.wo_id = ? and m.serials is not null",
+                rs -> {
+                    String k = rs.getObject("component_item_id", UUID.class) + "|" + rs.getObject("lot_id", UUID.class);
+                    Array arr = rs.getArray("serials");
+                    if (arr != null) {
+                        serialsByKey.computeIfAbsent(k, x -> new LinkedHashSet<>()).addAll(Arrays.asList((String[]) arr.getArray()));
+                    }
+                }, woId);
+
+        record RawIn(UUID itemId, String code, UUID lotId, String lotNo, BigDecimal issued, BigDecimal returned, BigDecimal consumed, BigDecimal scrapped) { }
+        List<RawIn> raw = jdbc.query("""
                 select r.component_item_id, r.component_code, m.lot_id, m.lot_no,
                        sum(case when m.kind = 'ISSUE' then m.qty_base else 0 end) issued, sum(case when m.kind = 'RETURN' then m.qty_base else 0 end) returned,
                        sum(case when m.kind = 'CONSUME' then m.qty_base else 0 end) consumed, sum(case when m.kind = 'SCRAP' then m.qty_base else 0 end) scrapped
                   from wo.wo_movement m join wo.wo_material_requirement r on r.id = m.requirement_id where m.wo_id = ?
                  group by r.component_item_id, r.component_code, m.lot_id, m.lot_no order by r.component_code, m.lot_no""",
-                (rs, n) -> new GenealogyInput(rs.getObject("component_item_id", UUID.class), rs.getString("component_code"), rs.getObject("lot_id", UUID.class), rs.getString("lot_no"),
+                (rs, n) -> new RawIn(rs.getObject("component_item_id", UUID.class), rs.getString("component_code"),
+                        rs.getObject("lot_id", UUID.class), rs.getString("lot_no"),
                         rs.getBigDecimal("issued"), rs.getBigDecimal("returned"), rs.getBigDecimal("consumed"), rs.getBigDecimal("scrapped")), woId);
+
+        Set<UUID> lotIds = new HashSet<>();
+        for (RawIn r : raw) if (r.lotId() != null) lotIds.add(r.lotId());
+        Map<UUID, List<InventoryTraceQuery.PalletSummary>> palletsByLot = traceQuery.palletsForLots(lotIds, visible);
+
+        return raw.stream().map(r -> new GenealogyInput(
+                r.itemId(), r.code(), r.lotId(), r.lotNo(), r.issued(), r.returned(), r.consumed(), r.scrapped(),
+                List.copyOf(serialsByKey.getOrDefault(r.itemId() + "|" + r.lotId(), new LinkedHashSet<>())),
+                toPalletRefs(palletsByLot.getOrDefault(r.lotId(), List.of()))
+        )).toList();
     }
 
-    private List<GenealogyOutput> outputsOf(UUID woId) {
-        return jdbc.query("""
+    private List<GenealogyOutput> outputsOf(UUID woId, Set<UUID> visible) {
+        Map<String, LinkedHashSet<String>> serialsByKey = new HashMap<>();
+        jdbc.query("select item_id, lot_id, serials from wo.wo_movement where wo_id = ? and kind = 'OUTPUT' and serials is not null",
+                rs -> {
+                    String k = rs.getObject("item_id", UUID.class) + "|" + rs.getObject("lot_id", UUID.class);
+                    Array arr = rs.getArray("serials");
+                    if (arr != null) {
+                        serialsByKey.computeIfAbsent(k, x -> new LinkedHashSet<>()).addAll(Arrays.asList((String[]) arr.getArray()));
+                    }
+                }, woId);
+
+        record RawOut(UUID itemId, String code, UUID lotId, String lotNo, BigDecimal qty) { }
+        List<RawOut> raw = jdbc.query("""
                 select item_id, item_code, lot_id, lot_no, sum(qty_base) qty from wo.wo_movement where wo_id = ? and kind = 'OUTPUT'
                  group by item_id, item_code, lot_id, lot_no order by lot_no""",
-                (rs, n) -> new GenealogyOutput(rs.getObject("item_id", UUID.class), rs.getString("item_code"), rs.getObject("lot_id", UUID.class), rs.getString("lot_no"), rs.getBigDecimal("qty")), woId);
+                (rs, n) -> new RawOut(rs.getObject("item_id", UUID.class), rs.getString("item_code"),
+                        rs.getObject("lot_id", UUID.class), rs.getString("lot_no"), rs.getBigDecimal("qty")), woId);
+
+        Set<UUID> lotIds = new HashSet<>();
+        for (RawOut r : raw) if (r.lotId() != null) lotIds.add(r.lotId());
+        Map<UUID, List<InventoryTraceQuery.PalletSummary>> palletsByLot = traceQuery.palletsForLots(lotIds, visible);
+
+        return raw.stream().map(r -> new GenealogyOutput(
+                r.itemId(), r.code(), r.lotId(), r.lotNo(), r.qty(),
+                List.copyOf(serialsByKey.getOrDefault(r.itemId() + "|" + r.lotId(), new LinkedHashSet<>())),
+                toPalletRefs(palletsByLot.getOrDefault(r.lotId(), List.of()))
+        )).toList();
+    }
+
+    private static List<PalletSummaryRef> toPalletRefs(List<InventoryTraceQuery.PalletSummary> list) {
+        return list.stream().map(p -> new PalletSummaryRef(p.palletId(), p.code(), p.warehouseId(), p.binId(), p.status())).toList();
     }
 
     private static UUID commandFor(UUID batch, int idx) {

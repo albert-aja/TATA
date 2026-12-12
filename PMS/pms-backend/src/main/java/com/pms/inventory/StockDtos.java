@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.UUID;
 
 record StockRow(UUID factoryId, UUID warehouseId, UUID binId, UUID itemId, String itemCode, String itemName, String baseUom,
-                UUID lotId, String lotNo, Instant expiresAt, String inventoryClass, BigDecimal qtyOnHand) { }
+                UUID lotId, String lotNo, Instant expiresAt, String inventoryClass, BigDecimal qtyOnHand,
+                BigDecimal qtyReserved, BigDecimal qtyAvailable) { }
 
 record LedgerRow(UUID id, Instant occurredAt, UUID warehouseId, UUID binId, UUID itemId, String itemCode, UUID lotId, String lotNo,
                  String inventoryClass, String movementKind, BigDecimal qtyDelta, String uom, BigDecimal qtyDeltaBase,

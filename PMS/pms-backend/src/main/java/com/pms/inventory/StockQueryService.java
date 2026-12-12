@@ -47,12 +47,13 @@ class StockQueryService {
         }
         return jdbc.query("""
                 select b.factory_id, b.warehouse_id, b.bin_id, b.item_id, i.code item_code, i.name item_name, i.base_uom,
-                       b.lot_id, l.lot_no, l.expires_at, b.inventory_class, b.qty_on_hand
+                       b.lot_id, l.lot_no, l.expires_at, b.inventory_class, b.qty_on_hand, b.qty_reserved,
+                       (b.qty_on_hand - b.qty_reserved) qty_available
                   from inv.stock_balance b join item.item i on i.id = b.item_id left join inv.lot l on l.id = b.lot_id
                  where""" + " " + String.join(" and ", where) + " order by i.code, b.warehouse_id, b.bin_id, l.lot_no limit 2000", p,
                 (rs, n) -> new StockRow(uuid(rs, "factory_id"), uuid(rs, "warehouse_id"), uuid(rs, "bin_id"), uuid(rs, "item_id"), rs.getString("item_code"),
                         rs.getString("item_name"), rs.getString("base_uom"), uuid(rs, "lot_id"), rs.getString("lot_no"), instant(rs, "expires_at"),
-                        rs.getString("inventory_class"), rs.getBigDecimal("qty_on_hand")));
+                        rs.getString("inventory_class"), rs.getBigDecimal("qty_on_hand"), rs.getBigDecimal("qty_reserved"), rs.getBigDecimal("qty_available")));
     }
 
     List<LedgerRow> ledger(UUID factoryId, UUID warehouseId, UUID itemId, Instant from, Instant to, Integer limit) {

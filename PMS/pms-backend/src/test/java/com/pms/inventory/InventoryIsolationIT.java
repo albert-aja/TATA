@@ -126,6 +126,24 @@ class InventoryIsolationIT extends PostgresIT {
         }
     }
 
+    @Test void reservationsAreScopedAndPaginated() throws Exception {
+        UUID woId = UUID.randomUUID(), lineId = UUID.randomUUID();
+        UUID resWa1 = UUID.randomUUID(), resWa2 = UUID.randomUUID(), resWb1 = UUID.randomUUID();
+        jdbc.update("insert into inv.reservation(id, factory_id, warehouse_id, item_id, qty_reserved, source_doc_type, source_doc_id, source_line_id) values (?, ?, ?, ?, 1, 'WORK_ORDER', ?, ?)", resWa1, fa, wa1, item, woId, lineId);
+        jdbc.update("insert into inv.reservation(id, factory_id, warehouse_id, item_id, qty_reserved, source_doc_type, source_doc_id, source_line_id) values (?, ?, ?, ?, 1, 'WORK_ORDER', ?, ?)", resWa2, fa, wa2, item, woId, lineId);
+        jdbc.update("insert into inv.reservation(id, factory_id, warehouse_id, item_id, qty_reserved, source_doc_type, source_doc_id, source_line_id) values (?, ?, ?, ?, 1, 'WORK_ORDER', ?, ?)", resWb1, fb, wb1, item, UUID.randomUUID(), UUID.randomUUID());
+
+        mvc.perform(get("/api/v1/reservations").param("warehouseId", wb1.toString()).header("Authorization", mgrA.bearer())).andExpect(status().isOk()).andExpect(jsonPath("$", empty()));
+        mvc.perform(get("/api/v1/reservations").param("warehouseId", wa2.toString()).header("Authorization", whViewerA1.bearer())).andExpect(status().isOk()).andExpect(jsonPath("$", empty()));
+        mvc.perform(get("/api/v1/reservations").param("warehouseId", wa1.toString()).header("Authorization", whViewerA1.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Total-Count", "1"))
+                .andExpect(jsonPath("$[*].warehouseId", hasItem(wa1.toString())));
+        mvc.perform(get("/api/v1/reservations").header("Authorization", mgrB.bearer())).andExpect(jsonPath("$[*].warehouseId", not(hasItem(wa1.toString()))));
+        mvc.perform(get("/api/v1/reservations").param("itemId", item.toString()).header("Authorization", adminOrg.bearer()))
+                .andExpect(jsonPath("$[*].warehouseId", hasItem(wa1.toString()))).andExpect(jsonPath("$[*].warehouseId", hasItem(wb1.toString())));
+    }
+
     @Test void reconcileLotsAndSerialsAreScoped() throws Exception {
         mvc.perform(get("/api/v1/stock/reconcile").param("factoryId", fb.toString()).header("Authorization", mgrA.bearer())).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/stock/reconcile").param("factoryId", fa.toString()).header("Authorization", whViewerA1.bearer())).andExpect(status().isNotFound());
@@ -174,7 +192,7 @@ class InventoryIsolationIT extends PostgresIT {
     @Test void everyEndpointRequiresAuthentication() throws Exception {
         List<String[]> endpoints = List.of(
                 new String[] {"GET", "/api/v1/stock"}, new String[] {"GET", "/api/v1/stock/ledger"}, new String[] {"GET", "/api/v1/stock/reconcile?factoryId=" + fa},
-                new String[] {"GET", "/api/v1/lots"}, new String[] {"GET", "/api/v1/serials"}, new String[] {"GET", "/api/v1/adjustments"},
+                new String[] {"GET", "/api/v1/lots"}, new String[] {"GET", "/api/v1/serials"}, new String[] {"GET", "/api/v1/reservations"}, new String[] {"GET", "/api/v1/adjustments"},
                 new String[] {"GET", "/api/v1/adjustments/" + adjA1}, new String[] {"POST", "/api/v1/adjustments"}, new String[] {"PUT", "/api/v1/adjustments/" + adjA1},
                 new String[] {"POST", "/api/v1/adjustments/" + adjA1 + "/submit"}, new String[] {"POST", "/api/v1/adjustments/" + adjA1 + "/approve"},
                 new String[] {"POST", "/api/v1/adjustments/" + adjA1 + "/reject"}, new String[] {"POST", "/api/v1/adjustments/" + adjA1 + "/cancel"});

@@ -76,21 +76,27 @@ export default function StockPage() {
           <TableHead>
             <TableRow>
               <TableCell>Item</TableCell><TableCell>Warehouse</TableCell><TableCell>Lot</TableCell><TableCell>Expires</TableCell>
-              <TableCell>Class</TableCell><TableCell align="right">On hand</TableCell>
+              <TableCell>Class</TableCell><TableCell align="right">On hand</TableCell><TableCell align="right">Reserved</TableCell><TableCell align="right">Available</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {(stock.data ?? []).map((r, i) => (
-              <TableRow key={i} hover>
-                <TableCell><div>{r.itemName}</div><Typography variant="caption" color="text.secondary">{r.itemCode}</Typography></TableCell>
-                <TableCell>{warehouses.data?.find((w) => w.id === r.warehouseId)?.code ?? r.warehouseId.slice(0, 8)}</TableCell>
-                <TableCell>{r.lotNo ?? "–"}</TableCell>
-                <TableCell>{r.expiresAt ? r.expiresAt.slice(0, 10) : "–"}</TableCell>
-                <TableCell>{r.inventoryClass}</TableCell>
-                <TableCell align="right">{qty(r.qtyOnHand)} {r.baseUom}</TableCell>
-              </TableRow>
-            ))}
-            {stock.data?.length === 0 && <TableRow><TableCell colSpan={6}>No stock to show.</TableCell></TableRow>}
+            {(stock.data ?? []).map((r, i) => {
+              const reserved = r.qtyReserved ?? 0;
+              const available = r.qtyAvailable ?? (r.qtyOnHand - reserved);
+              return (
+                <TableRow key={i} hover>
+                  <TableCell><div>{r.itemName}</div><Typography variant="caption" color="text.secondary">{r.itemCode}</Typography></TableCell>
+                  <TableCell>{warehouses.data?.find((w) => w.id === r.warehouseId)?.code ?? r.warehouseId.slice(0, 8)}</TableCell>
+                  <TableCell>{r.lotNo ?? "–"}</TableCell>
+                  <TableCell>{r.expiresAt ? r.expiresAt.slice(0, 10) : "–"}</TableCell>
+                  <TableCell>{r.inventoryClass}</TableCell>
+                  <TableCell align="right">{qty(r.qtyOnHand)} {r.baseUom}</TableCell>
+                  <TableCell align="right">{qty(reserved)}</TableCell>
+                  <TableCell align="right">{qty(available)}</TableCell>
+                </TableRow>
+              );
+            })}
+            {stock.data?.length === 0 && <TableRow><TableCell colSpan={8}>No stock to show.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>
