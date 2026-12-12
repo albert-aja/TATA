@@ -185,6 +185,13 @@ wo.wo_output(id, wo_id→, item_id, qty, uom, lot_id, pallet_id, warehouse_id, q
 wo.wo_scrap(id, wo_id→, item_id, qty, reason_code, defect_id NULL, command_id)
 wo.wo_status_history(id, wo_id, from_status, to_status, at, by, reason)
 ```
+**Phase 3c-1 decisions (implemented in `V11__work_orders.sql`):**
+- Module `wo` owns `wo.*`; it reads BOMs and routings only through `bom.BomQuery` / `routing.RoutingQuery` and items through `ItemQuery`/`UomService`. Ids of other modules are plain ids (no FKs). Item and component codes/names and workstation codes are copied onto the order so documents stay readable.
+- Lifecycle implemented: `DRAFT → RELEASED ⇄ ON_HOLD`, and `DRAFT/RELEASED/ON_HOLD → CANCELLED` (reason required; refused once material was issued). `PLANNED`, `IN_PROGRESS`, `COMPLETED`, `CLOSED` are allowed by the schema but unused until later slices. Every transition writes `wo_status_history` and an audit row.
+- **Snapshot at release** (not at creation): the current APPROVED BOM version (required) and routing version (optional) ids are stored; `wo_material_requirement` and `wo_operation` are written in the same transaction and never recomputed. Requirement (component base unit) = qty per base × unit factor × (planned qty in BOM base unit ÷ BOM base qty) ÷ yield ÷ (1 − scrap), 4 decimals. Operation minutes = setup + run per unit × planned base quantity. The factory's workstation assignment is copied; an operation without one is allowed and flagged.
+- Permissions per factory scope: `WO_VIEW`, `WO_MANAGE` (create/edit draft/hold/resume/cancel), `WO_RELEASE`. Out-of-scope factory → 404; visible without the permission → 403. Release takes a row lock, so concurrent releases have one winner.
+- No stock moves yet: reservations, issue/return, consumption, output and scrap are slice 3c-2.
+
 Reservation flow: on RELEASE, planner/system creates `inv.reservation` rows against available lots (FEFO/FIFO policy) — reservation is a soft hold in `stock_balance.qty_reserved`; issue converts it into a ledger movement `ISSUE_TO_WO`; consumption/output/scrap write further ledger rows (RAW→WIP→FG). All via `InventoryPostingService`; `wo` stores its own document rows plus the `ledger_id` for traceability. **Genealogy** (which RM lots went into which FG lot) is derivable from issue/consume + output linked by `wo_id` — a forward/backward trace query is a required capability.
 
 ## 9. Quality inspection (`qc`)
