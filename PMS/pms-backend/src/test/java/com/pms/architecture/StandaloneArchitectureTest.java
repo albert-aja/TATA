@@ -123,4 +123,16 @@ class StandaloneArchitectureTest {
             noClasses().that().resideInAnyPackage("com.pms.item..", "com.pms.inventory..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.bom..")
                     .because("dependencies point from production to masters, never back");
+
+    @ArchTest
+    static final ArchRule routingUsesOnlyPublicApis =
+            noClasses().that().resideInAPackage("com.pms.routing..")
+                    .should().dependOnClassesThat().resideInAnyPackage("com.pms.org..", "com.pms.iam..", "com.pms.inventory..", "com.pms.bom..")
+                    .because("routing reaches items through ItemQuery and workstations through WorkstationDirectory");
+
+    @ArchTest
+    static final ArchRule mastersDoNotDependOnRouting =
+            noClasses().that().resideInAnyPackage("com.pms.item..", "com.pms.inventory..", "com.pms.bom..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.routing..")
+                    .because("dependencies point from production to masters, never back");
 }

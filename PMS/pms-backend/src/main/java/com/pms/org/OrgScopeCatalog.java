@@ -3,6 +3,8 @@ package com.pms.org;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
+import com.pms.platform.scope.WorkstationDirectory;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -12,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 /** The org module answers location questions for the platform scope resolver. */
 @Component
-class OrgScopeCatalog implements ScopeCatalog, LocationDirectory, FactoryDirectory {
+class OrgScopeCatalog implements ScopeCatalog, LocationDirectory, FactoryDirectory, WorkstationDirectory {
 
     private final JdbcTemplate jdbc;
 
@@ -77,5 +79,20 @@ class OrgScopeCatalog implements ScopeCatalog, LocationDirectory, FactoryDirecto
         }
         Integer n = jdbc.queryForObject("select count(*) from " + table + " where id = ?", Integer.class, scopeId);
         return n != null && n > 0;
+    }
+
+    @Override
+    public Optional<WorkstationRef> findWorkstation(UUID workstationId) {
+        return jdbc.query("select id, factory_id, code, name, type, active from org.workstation where id = ?", this::workstation, workstationId).stream().findFirst();
+    }
+
+    @Override
+    public List<WorkstationRef> workstationsOfFactory(UUID factoryId) {
+        return jdbc.query("select id, factory_id, code, name, type, active from org.workstation where factory_id = ? order by code", this::workstation, factoryId);
+    }
+
+    private WorkstationRef workstation(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+        return new WorkstationRef(rs.getObject("id", UUID.class), rs.getObject("factory_id", UUID.class), rs.getString("code"), rs.getString("name"),
+                rs.getString("type"), rs.getBoolean("active"));
     }
 }
