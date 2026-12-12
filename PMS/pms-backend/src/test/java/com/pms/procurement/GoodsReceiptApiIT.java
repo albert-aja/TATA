@@ -186,6 +186,70 @@ class GoodsReceiptApiIT extends PostgresIT {
         createRaw(receiver, body(wa, p2, null, line(l2, ctnItem, "1", "PCS", null))).andExpect(status().isUnprocessableEntity());
     }
 
+    @Test void aWarehouseOnlyClerkCanReceiveAndPostAgainstAPoOfTheirFactory() throws Exception {
+        UUID id = create(whOnly, body(wa, po, null, line(poLinePlain, plain, "4", "KG", null)));
+        act(whOnly, id, "post").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        assertThat(stock(plain)).isEqualByComparingTo("4");
+        assertThat(receivedOf(poLinePlain)).isEqualByComparingTo("4");
+        assertThat(poStatus(po)).isEqualTo("PARTIAL");
+    }
+
+    @Test void theOpenLinesOfAPoCanBeReadForReceivingByReceiversOnly() throws Exception {
+        UUID p2 = approvedPo(supplier);
+        UUID l2 = poLine(p2, 1, ctnItem, "1", "CTN");
+        UUID id = create(receiver, body(wa, p2, null, line(l2, ctnItem, "7", "PCS", null)));
+        act(receiver, id, "post").andExpect(status().isOk());
+        for (User u : List.of(whOnly, receiver)) {
+            mvc.perform(get("/api/v1/goods-receipts/po-lines").param("poId", p2.toString()).header("Authorization", u.bearer())).andExpect(status().isOk())
+               .andExpect(jsonPath("$.status").value("PARTIAL")).andExpect(jsonPath("$.lines[0].baseUom").value("PCS"))
+               .andExpect(jsonPath("$.lines[0].openBase").value(5)).andExpect(jsonPath("$.lines[0].uom").value("CTN")).andExpect(jsonPath("$.supplierId").value(supplier.toString()));
+        }
+        mvc.perform(get("/api/v1/goods-receipts/po-lines").param("poId", p2.toString()).header("Authorization", viewerA.bearer())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/goods-receipts/po-lines").param("poId", p2.toString()).header("Authorization", mgrB.bearer())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/goods-receipts/po-lines").param("poId", UUID.randomUUID().toString()).header("Authorization", receiver.bearer())).andExpect(status().isNotFound());
+        // the remaining 5 PCS (not a rounded 0.4167 CTN) are accepted and close the order
+        UUID rest = create(receiver, body(wa, p2, null, line(l2, ctnItem, "5", "PCS", null)));
+        act(receiver, rest, "post").andExpect(status().isOk());
+        assertThat(poStatus(p2)).isEqualTo("CLOSED");
+    }
+
+    @Test void receiptsAgainstAPoNeedAnActiveSupplier() throws Exception {
+        UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "2", "KG", null)));
+        jdbc.update("update proc.supplier set active = false where id = ?", supplier);
+        createRaw(receiver, body(wa, po, null, line(poLinePlain, plain, "2", "KG", null))).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("inactive")));
+        act(receiver, id, "post").andExpect(status().isUnprocessableEntity());
+        assertThat(ledger(id)).isZero();
+    }
+
+    @Test void conflictingLinesOfOneReceiptAreRefusedWhenSaved() throws Exception {
+        createRaw(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[\"D1\"]"), line(null, serialItem, "1", "PCS", "\"serials\":[\"D1\"]")))
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("more than once")));
+        createRaw(receiver, body(wa, null, supplier, line(null, lotItem, "1", "KG", "\"lotNo\":\"X1\",\"expiresAt\":\"2027-01-01T00:00:00Z\""),
+                line(null, lotItem, "1", "KG", "\"lotNo\":\"X1\",\"expiresAt\":\"2027-02-01T00:00:00Z\""))).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("different dates")));
+        UUID seeded = create(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[\"E1\"]")));
+        act(receiver, seeded, "post").andExpect(status().isOk());
+        createRaw(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[\"E1\"]"))).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("already exists")));
+        createRaw(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[null]"))).andExpect(status().isUnprocessableEntity());
+        createRaw(receiver, body(wa, po, null, line(poLinePlain, plain, "0.00001", "KG", null))).andExpect(status().isBadRequest());
+    }
+
+    @Test void aFailureInsideThePostLoopRollsBackTheEarlierLines() throws Exception {
+        UUID id = create(receiver, body(wa, null, supplier, line(null, lotItem, "3", "KG", "\"lotNo\":\"ROLL1\""), line(null, serialItem, "1", "PCS", "\"serials\":[\"R1\"]")));
+        jdbc.update("insert into inv.serial_unit(id, item_id, serial_no, status, factory_id, inventory_class) values (?, ?, 'R1', 'IN_STOCK', ?, 'RAW')", UUID.randomUUID(), serialItem, fa);
+        act(receiver, id, "post").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("Line 2")));
+        assertThat(grStatus(id)).isEqualTo("DRAFT");
+        assertThat(ledger(id)).isZero();
+        assertThat(stock(lotItem)).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("select count(*) from inv.lot where item_id = ? and lot_no = 'ROLL1'", Integer.class, lotItem)).isZero();
+    }
+
+    @Test void replayingAPostKeyIsOnlyHonouredForTheSamePerson() throws Exception {
+        UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "4", "KG", null)));
+        UUID key = UUID.randomUUID();
+        act(receiver, id, "post", key).andExpect(status().isOk());
+        act(other, id, "post", key).andExpect(status().isConflict());
+    }
+
     @Test void aLaterLineFailingLeavesNothingBehind() throws Exception {
         UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "3", "KG", null), line(poLineCtn, ctnItem, "12", "PCS", null)));
         jdbc.update("update item.item_factory set active = false where item_id = ?", ctnItem);
@@ -308,8 +372,7 @@ class GoodsReceiptApiIT extends PostgresIT {
         assertThat(jdbc.queryForObject("select expires_at::date::text from inv.lot where item_id = ? and lot_no = 'L2'", String.class, shelfItem)).isEqualTo("2026-01-31");
         assertThat(stock(lotItem)).isEqualByComparingTo("5");
         // the same serial cannot be received twice
-        UUID again = create(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[\"S1\"]")));
-        act(receiver, again, "post").andExpect(status().isUnprocessableEntity());
+        createRaw(receiver, body(wa, null, supplier, line(null, serialItem, "1", "PCS", "\"serials\":[\"S1\"]"))).andExpect(status().isUnprocessableEntity()); // refused when saved
     }
 
     @Test void onlyTheCreatorEditsAndCancelsAndOnlyDrafts() throws Exception {

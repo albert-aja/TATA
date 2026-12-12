@@ -29,3 +29,7 @@ export interface ReceiptLineInput {
 }
 export interface ReceiptInput { warehouseId: string; poId?: string | null; supplierId?: string | null; deliveryNoteNo?: string | null; lines: ReceiptLineInput[] }
 export interface ReceiptListParams { status?: ReceiptStatus; warehouseId?: string; poId?: string }
+
+/** An open purchase order as the receipt form needs it; open quantities are exact, in each item's base unit. */
+export interface PoReceivingLine { id: string; lineNo: number; itemId: string; itemCode: string; itemName: string; uom: string; qty: number; openBase: number; baseUom: string }
+export interface PoReceiving { id: string; no: string; factoryId: string; supplierId: string; supplierCode: string; status: string; lines: PoReceivingLine[] }

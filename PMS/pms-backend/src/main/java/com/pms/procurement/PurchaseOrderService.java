@@ -195,7 +195,7 @@ class PurchaseOrderService {
 
     /** Locks the PO header (serializing concurrent receipts) and returns its lines; callers must run in a transaction. */
     LockedPo lockForReceipt(UUID poId) {
-        PurchaseOrder p = lock(poId);
+        PurchaseOrder p = lockUnchecked(poId); // the receipt's own warehouse scope already gated the caller (warehouse-only clerks hold no PROC_VIEW)
         return new LockedPo(p.getId(), p.getFactoryId(), p.getSupplierId(), p.getStatus(), openLines(poId));
     }
 
@@ -207,7 +207,7 @@ class PurchaseOrderService {
 
     /** Adds received quantities (in each line's item base unit) and moves the PO to PARTIAL or CLOSED. Caller holds the lock. */
     void applyReceived(UUID poId, Map<UUID, BigDecimal> receivedBaseByLine) {
-        PurchaseOrder p = lock(poId);
+        PurchaseOrder p = lockUnchecked(poId);
         for (OpenLine l : openLines(poId)) {
             BigDecimal add = receivedBaseByLine.get(l.id());
             if (add == null) continue;
@@ -323,6 +323,15 @@ class PurchaseOrderService {
         PurchaseOrder p = orders.lockById(id).orElseThrow(() -> new NotFoundException("Purchase order not found"));
         requireVisible(p);
         return p;
+    }
+
+    private PurchaseOrder lockUnchecked(UUID id) {
+        return orders.lockById(id).orElseThrow(() -> new NotFoundException("Purchase order not found"));
+    }
+
+    /** Header facts for the receipt form, readable by receivers without PROC_VIEW. */
+    String numberOf(UUID poId) {
+        return jdbc.queryForObject("select no from proc.purchase_order where id = ?", String.class, poId);
     }
 
     private void apply(PurchaseOrder p, PoRequest req) {

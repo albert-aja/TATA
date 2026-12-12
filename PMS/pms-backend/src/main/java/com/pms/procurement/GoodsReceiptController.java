@@ -32,6 +32,9 @@ class GoodsReceiptController {
         return service.list(status, warehouseId, poId, limit);
     }
 
+    @GetMapping("/po-lines") @PreAuthorize("hasAuthority('INV_RECEIVE')")
+    PoReceiving poLines(@RequestParam UUID poId) { return service.poForReceiving(poId); }
+
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('PROC_VIEW')")
     ReceiptResponse get(@PathVariable UUID id) { return service.get(id); }
 

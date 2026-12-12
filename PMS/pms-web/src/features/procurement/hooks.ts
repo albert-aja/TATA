@@ -74,6 +74,7 @@ function refreshReceipt(qc: ReturnType<typeof useQueryClient>, id?: string) {
   if (id) void qc.invalidateQueries({ queryKey: ["receipt", id] });
   void qc.invalidateQueries({ queryKey: ["purchase-orders"] });
   void qc.invalidateQueries({ queryKey: ["purchase-order"] });
+  void qc.invalidateQueries({ queryKey: ["po-receiving"] });
   void qc.invalidateQueries({ queryKey: ["stock"] });
   void qc.invalidateQueries({ queryKey: ["ledger"] });
 }

@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createReceipt = vi.fn();
-const purchaseOrder = vi.fn();
+const poForReceiving = vi.fn();
 vi.mock("./api", () => ({
   procurementApi: {
-    createReceipt: (v: unknown) => createReceipt(v), updateReceipt: vi.fn(), purchaseOrder: (id: string) => purchaseOrder(id), receipt: vi.fn(),
+    createReceipt: (v: unknown) => createReceipt(v), updateReceipt: vi.fn(), poForReceiving: (id: string) => poForReceiving(id), receipt: vi.fn(),
     suppliers: vi.fn().mockResolvedValue([{ id: "s1", code: "ACME", name: "Acme Ltd", contact: null, paymentTerms: null, active: true, version: 0 }]),
   },
 }));
@@ -37,13 +37,13 @@ import { renderWithProviders } from "../../test/renderWithProviders";
 import { useAuthStore } from "../../store/authStore";
 import ReceiptFormPage from "./ReceiptFormPage";
 
+// Open quantities come from the server exactly, in each item's base unit (the PO line may be ordered in a bigger unit).
 const po = {
-  id: "p1", no: "PO/F1/12/2026/0001", factoryId: "fa", supplierId: "s1", supplierCode: "ACME", status: "PARTIAL", currency: null, expectedDate: null, note: null,
-  createdBy: "u", submittedBy: "u", approvedBy: "a", decidedAt: null, decisionNote: null, version: 1,
+  id: "p1", no: "PO/F1/12/2026/0001", factoryId: "fa", supplierId: "s1", supplierCode: "ACME", status: "PARTIAL",
   lines: [
-    { id: "l1", lineNo: 1, itemId: "i1", itemCode: "STEEL", itemName: "Steel", qty: 10, uom: "KG", receivedQty: 4 },
-    { id: "l2", lineNo: 2, itemId: "i2", itemCode: "MOTOR", itemName: "Motor", qty: 2, uom: "PCS", receivedQty: 0 },
-    { id: "l3", lineNo: 3, itemId: "i3", itemCode: "BOLT", itemName: "Bolt", qty: 5, uom: "PCS", receivedQty: 5 },
+    { id: "l1", lineNo: 1, itemId: "i1", itemCode: "STEEL", itemName: "Steel", uom: "KG", qty: 10, openBase: 6, baseUom: "KG" },
+    { id: "l2", lineNo: 2, itemId: "i2", itemCode: "MOTOR", itemName: "Motor", uom: "CTN", qty: 1, openBase: 2, baseUom: "PCS" },
+    { id: "l3", lineNo: 3, itemId: "i3", itemCode: "BOLT", itemName: "Bolt", uom: "PCS", qty: 5, openBase: 0, baseUom: "PCS" },
   ],
 };
 const open = (url = "/procurement/receipts/new?poId=p1") => renderWithProviders(<ReceiptFormPage />, { path: "/procurement/receipts/new", url });
@@ -51,7 +51,7 @@ const open = (url = "/procurement/receipts/new?poId=p1") => renderWithProviders(
 describe("ReceiptFormPage", () => {
   beforeEach(() => {
     createReceipt.mockReset().mockResolvedValue({ id: "r9" });
-    purchaseOrder.mockReset().mockResolvedValue(po);
+    poForReceiving.mockReset().mockResolvedValue(po);
     useAuthStore.setState({ profile: { id: "me", fullName: "A", permissions: ["PROC_VIEW", "INV_RECEIVE"], orgWidePermissions: [], grants: [] }, loaded: true });
   });
 
@@ -60,7 +60,9 @@ describe("ReceiptFormPage", () => {
     expect(await screen.findByText(/PO\/F1\/12\/2026\/0001/)).toBeInTheDocument();
     const l1 = await screen.findByRole("group", { name: /STEEL/ });
     expect(within(l1).getByLabelText(/quantity/i)).toHaveValue(6);
-    expect(screen.getByRole("group", { name: /MOTOR/ })).toBeInTheDocument();
+    const motor = screen.getByRole("group", { name: /MOTOR/ });
+    expect(within(motor).getByLabelText(/quantity/i)).toHaveValue(2); // exact base quantity, not a rounded carton fraction
+    expect(within(motor).getByRole("combobox", { name: /unit/i })).toHaveTextContent("PCS");
     expect(screen.queryByRole("group", { name: /BOLT/ })).not.toBeInTheDocument(); // fully received
   });
 

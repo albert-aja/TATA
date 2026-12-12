@@ -13,7 +13,7 @@ import { orgApi } from "../org/api";
 import { procurementApi } from "./api";
 import { useCreateReceipt, useSuppliers, useUpdateReceipt } from "./hooks";
 import { apiMessage } from "./statusColor";
-import type { PurchaseOrder, Receipt, ReceiptInput } from "./types";
+import type { PoReceiving, Receipt, ReceiptInput } from "./types";
 
 const lineSchema = z.object({
   poLineId: z.string(), itemId: z.string().min(1, "Select an item"), qty: z.string(), uom: z.string(), binId: z.string(),
@@ -114,7 +114,7 @@ function LineFields({ index, control, items, bins, uoms, errors, hasPo, label, c
   );
 }
 
-function ReceiptForm({ po, receipt, items, uoms }: { po: PurchaseOrder | null; receipt?: Receipt; items: Item[]; uoms: { code: string }[] }) {
+function ReceiptForm({ po, receipt, items, uoms }: { po: PoReceiving | null; receipt?: Receipt; items: Item[]; uoms: { code: string }[] }) {
   const navigate = useNavigate();
   const editing = !!receipt;
   const hasPo = !!po;
@@ -138,7 +138,7 @@ function ReceiptForm({ po, receipt, items, uoms }: { po: PurchaseOrder | null; r
     if (po) {
       return {
         warehouseId: "", supplierId: po.supplierId, deliveryNoteNo: "",
-        lines: po.lines.filter((l) => l.qty - l.receivedQty > 0).map((l) => ({ ...emptyLine, poLineId: l.id, itemId: l.itemId, qty: String(Math.round((l.qty - l.receivedQty) * 10000) / 10000), uom: l.uom })),
+        lines: po.lines.filter((l) => l.openBase > 0).map((l) => ({ ...emptyLine, poLineId: l.id, itemId: l.itemId, qty: String(l.openBase), uom: l.baseUom })),
       };
     }
     return { warehouseId: "", supplierId: "", deliveryNoteNo: "", lines: [{ ...emptyLine }] };
@@ -215,7 +215,7 @@ export default function ReceiptFormPage() {
   const [params] = useSearchParams();
   const existing = useQuery({ queryKey: ["receipt", id], queryFn: () => procurementApi.receipt(id!), enabled: !!id });
   const poId = id ? existing.data?.poId ?? null : params.get("poId");
-  const po = useQuery({ queryKey: ["purchase-order", poId], queryFn: () => procurementApi.purchaseOrder(poId!), enabled: !!poId });
+  const po = useQuery({ queryKey: ["po-receiving", poId], queryFn: () => procurementApi.poForReceiving(poId!), enabled: !!poId });
   const itemsQuery = useQuery({ queryKey: ["items", {}], queryFn: () => itemsApi.list({}) });
   const uoms = useQuery({ queryKey: ["uoms"], queryFn: itemsApi.uoms });
 

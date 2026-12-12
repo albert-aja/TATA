@@ -1,6 +1,7 @@
 package com.pms.procurement;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -11,7 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-record PoLineRequest(@NotNull UUID itemId, @NotNull BigDecimal qty, @NotBlank @Size(max = 10) String uom) { }
+record PoLineRequest(@NotNull UUID itemId, @NotNull @Digits(integer = 14, fraction = 4) BigDecimal qty, @NotBlank @Size(max = 10) String uom) { }
 
 record PoRequest(@NotNull UUID factoryId, @NotNull UUID supplierId, LocalDate expectedDate, @Size(min = 3, max = 3) String currency,
                  @Size(max = 300) String note, @NotEmpty @Valid List<PoLineRequest> lines) { }

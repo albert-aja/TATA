@@ -185,6 +185,9 @@ class GoodsReceiptService {
         GoodsReceipt g = lock(id);
         require(g.getFactoryId(), g.getWarehouseId());
         if (g.getStatus() == GoodsReceiptStatus.POSTED && commandId.equals(g.getPostCommandId())) {
+            if (!currentStaff().equals(g.getPostedBy())) {
+                throw new ConflictException("This Idempotency-Key was already used by someone else");
+            }
             return toResponse(g).asDuplicate();
         }
         if (receipts.existsByPostCommandIdAndIdNot(commandId, id)) {
@@ -195,9 +198,8 @@ class GoodsReceiptService {
         PurchaseOrderService.LockedPo po = g.getPoId() == null ? null : orders.lockForReceipt(g.getPoId());
         if (po != null) {
             checkSupplierMatches(po, g.getSupplierId());
-        } else {
-            checkSupplier(g.getSupplierId());
         }
+        checkSupplier(g.getSupplierId());
         Map<UUID, BigDecimal> receivedByPoLine = validate(g.getFactoryId(), g.getWarehouseId(), po, lines, true);
 
         List<Line> ordered = new ArrayList<>(lines);
@@ -245,6 +247,7 @@ class GoodsReceiptService {
             throw new BusinessRuleException("Purchase order not found");
         }
         checkSupplierMatches(po, req.supplierId() == null ? po.supplierId() : req.supplierId());
+        checkSupplier(po.supplierId());
         return new Header(po, po.supplierId());
     }
 
@@ -272,8 +275,22 @@ class GoodsReceiptService {
         Map<UUID, PurchaseOrderService.OpenLine> poLines = new HashMap<>();
         if (po != null) po.lines().forEach(l -> poLines.put(l.id(), l));
         Map<UUID, BigDecimal> received = new HashMap<>();
+        java.util.Set<String> seenSerials = new java.util.HashSet<>();
+        Map<String, List<Instant>> lotDates = new HashMap<>();
         for (Line l : lines) {
             try {
+                for (String sn : l.serials()) {
+                    if (!seenSerials.add(l.itemId() + "|" + sn)) {
+                        throw new BusinessRuleException("Serial number " + sn + " appears more than once on this receipt");
+                    }
+                }
+                if (l.lotNo() != null) {
+                    List<Instant> dates = java.util.Arrays.asList(l.manufacturedAt(), l.expiresAt());
+                    List<Instant> before = lotDates.putIfAbsent(l.itemId() + "|" + l.lotNo(), dates);
+                    if (before != null && !before.equals(dates)) {
+                        throw new BusinessRuleException("Lot " + l.lotNo() + " has different dates on two lines of this receipt");
+                    }
+                }
                 if (po == null && l.poLineId() != null) {
                     throw new BusinessRuleException("A purchase order line was given but the receipt has no purchase order");
                 }
@@ -302,6 +319,30 @@ class GoodsReceiptService {
             }
         });
         return received;
+    }
+
+    /** Open quantities of a PO for the receipt form. Needs INV_RECEIVE in a warehouse of the PO's factory; no PROC_VIEW required. */
+    @Transactional(readOnly = true)
+    PoReceiving poForReceiving(UUID poId) {
+        PurchaseOrderService.LockedPo po;
+        try {
+            po = orders.peek(poId);
+        } catch (NotFoundException e) {
+            throw new NotFoundException("Purchase order not found");
+        }
+        ScopeContext ctx = scope.current();
+        boolean mayReceive = ctx.can(RECEIVE, po.factoryId())
+                || ctx.warehouseIds(RECEIVE).stream().anyMatch(w -> catalog.factoryOfWarehouse(w).map(po.factoryId()::equals).orElse(false));
+        if (!mayReceive) {
+            throw new NotFoundException("Purchase order not found");
+        }
+        List<PoReceivingLine> lines = new ArrayList<>();
+        for (PurchaseOrderService.OpenLine l : po.lines()) {
+            var item = items.find(l.itemId()).orElseThrow();
+            lines.add(new PoReceivingLine(l.id(), l.lineNo(), l.itemId(), item.code(), item.name(), l.uom(), l.qty(),
+                    l.orderedBase().subtract(l.receivedBase()).max(BigDecimal.ZERO), item.baseUom()));
+        }
+        return new PoReceiving(po.id(), orders.numberOf(poId), po.factoryId(), po.supplierId(), supplierCode(po.supplierId()), po.status().name(), lines);
     }
 
     private void require(UUID factoryId, UUID warehouseId) {
@@ -349,7 +390,7 @@ class GoodsReceiptService {
             if (cls != InventoryClass.RAW && cls != InventoryClass.PACKAGING) {
                 throw new BusinessRuleException("Line " + no + ": goods are received as RAW or PACKAGING");
             }
-            List<String> serials = r.serials() == null ? List.of() : r.serials().stream().map(String::trim).toList();
+            List<String> serials = r.serials() == null ? List.of() : r.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
             out.add(new Line(no++, r.poLineId(), r.itemId(), r.binId(), r.qty(), r.uom().toUpperCase(), SupplierService.blankToNull(r.lotNo()),
                     r.manufacturedAt(), r.expiresAt(), cls, serials));
         }

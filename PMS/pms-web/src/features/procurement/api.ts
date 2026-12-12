@@ -1,6 +1,6 @@
 import { apiClient } from "../../lib/apiClient";
 import type {
-  PoInput, PoListParams, PoSummary, PurchaseOrder, Receipt, ReceiptInput, ReceiptListParams, ReceiptSummary, Supplier, SupplierInput, SupplierUpdate,
+  PoInput, PoListParams, PoReceiving, PoSummary, PurchaseOrder, Receipt, ReceiptInput, ReceiptListParams, ReceiptSummary, Supplier, SupplierInput, SupplierUpdate,
 } from "./types";
 
 export const procurementApi = {
@@ -19,6 +19,7 @@ export const procurementApi = {
   poCancel: (id: string) => apiClient.post<PurchaseOrder>(`/api/v1/purchase-orders/${id}/cancel`).then((r) => r.data),
   poClose: (id: string) => apiClient.post<PurchaseOrder>(`/api/v1/purchase-orders/${id}/close`).then((r) => r.data),
 
+  poForReceiving: (poId: string) => apiClient.get<PoReceiving>("/api/v1/goods-receipts/po-lines", { params: { poId } }).then((r) => r.data),
   receipts: (params: ReceiptListParams = {}) => apiClient.get<ReceiptSummary[]>("/api/v1/goods-receipts", { params }).then((r) => r.data),
   receipt: (id: string) => apiClient.get<Receipt>(`/api/v1/goods-receipts/${id}`).then((r) => r.data),
   createReceipt: (input: ReceiptInput) => apiClient.post<Receipt>("/api/v1/goods-receipts", input).then((r) => r.data),
