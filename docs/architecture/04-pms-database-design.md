@@ -98,6 +98,14 @@ Rules: versions are **immutable once APPROVED** (trigger + service check); chang
 
 Routing mirrors it: `rtg.routing`, `rtg.routing_version`, `rtg.routing_operation(seq, workstation_type/workstation_id, setup_min, run_min_per_unit, qc_required)`.
 
+**Phase 3b decisions (implemented):**
+- Routings follow the BOM model exactly: global, one per FINISHED_GOOD/SEMI_FINISHED item, versions DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED, four-eyes approval, frozen once approved (triggers + service), partial unique indexes for one open and one approved version, concurrent approvals serialised by a row lock.
+- An operation carries a **workstation type** (stored upper-case), not a workstation id: `routing_operation(seq, name, workstation_type, setup_min, run_min_per_unit, qc_required, description)`.
+- **Workstation assignment** is factory data: `rtg.operation_assignment(routing_operation_id, factory_id, workstation_id)`, unique per (operation, factory), editable after approval. Only on the APPROVED version; the workstation must be active, in that factory, and of the operation's type (case-insensitive). Needs `ROUTING_ASSIGN` at that factory (factory not visible → 404, no permission → 403); responses only show assignments for factories the caller can view.
+- Permissions: `ROUTING_VIEW`, `ROUTING_MANAGE`/`ROUTING_APPROVE` (organization-wide), `ROUTING_ASSIGN` (factory scope). FACTORY_MANAGER gets view + assign.
+- `org.workstation` stays owned by org; routing reads it through `platform.scope.WorkstationDirectory`. Only listing is exposed (`GET /api/v1/routings/workstations?factoryId=`); workstation create/edit API and UI are not built yet.
+- Not implemented: routing diff, alternative workstations, BOM line → operation links.
+
 ## 6. Warehouse, inventory, stock movements, pallets (`inv`)
 
 ```

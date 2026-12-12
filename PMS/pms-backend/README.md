@@ -8,7 +8,9 @@ Done: project scaffold, error contract, schemas `org`/`iam`/`audit`/`platform`/`
 
 BOM (Phase 3a): `/api/v1/boms` — one global BOM per manufactured item, versions DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED, four-eyes approval (`BOM_MANAGE` / `BOM_APPROVE`, organization-wide), immutability after approval, cycle check and version diff.
 
-Not yet: routing, work orders, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
+Routing (Phase 3b): `/api/v1/routings` — same version/approval model as BOMs, operations with a workstation type and times, plus per-factory workstation assignment on the approved version (`ROUTING_ASSIGN`, factory scope).
+
+Not yet: work orders, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
 
 ## Run locally
 
