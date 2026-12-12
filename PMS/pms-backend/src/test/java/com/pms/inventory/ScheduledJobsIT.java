@@ -133,7 +133,7 @@ class ScheduledJobsIT extends PostgresIT {
         // Guard in InventoryPostingService blocks issue of EXPIRED lot
         assertThatThrownBy(() -> tx.execute(s -> posting.post(new PostingCommand(
                 fa, whA, binA, rmItem, InventoryClass.RAW, MovementKind.ISSUE_TO_WO,
-                BigDecimal.ONE, "PCS", new LotSpec("LOT-EXP", null, null, null), null, "WORK_ORDER", UUID.randomUUID(), "1", UUID.randomUUID(), null))))
+                BigDecimal.ONE.negate(), "PCS", new LotSpec("LOT-EXP", null, null, null), null, "WORK_ORDER", UUID.randomUUID(), "1", UUID.randomUUID(), null))))
                 .isInstanceOf(BusinessRuleException.class)
                 .extracting("code").isEqualTo("LOT_EXPIRED");
 

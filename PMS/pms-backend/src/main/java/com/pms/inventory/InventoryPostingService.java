@@ -168,7 +168,7 @@ public class InventoryPostingService {
                     qtyBase, now, c.warehouseId(), binKey, c.itemId(), lotKey, c.inventoryClass().name(), qtyBase);
             if (updated.isEmpty()) {
                 throw new BusinessRuleException("INSUFFICIENT_STOCK",
-                        "Insufficient available stock for " + item.code() + " in this location",
+                        "Insufficient stock for " + item.code() + " in this location (exceeds available quantity)",
                         Map.of("itemCode", item.code()));
             }
             after = updated.get(0);

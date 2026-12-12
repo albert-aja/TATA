@@ -407,6 +407,7 @@ public class ReservationService {
                 select count(*) from inv.reservation r
                  where r.source_doc_type = :docType and r.source_doc_id = :docId""", p, Long.class);
         List<ReservationView> rows = namedJdbc.query(selectColumns() + """
+
                  where r.source_doc_type = :docType and r.source_doc_id = :docId
                  order by r.created_at desc, r.id
                  limit :limit offset :offset""", p, (rs, n) -> mapRow(rs));
@@ -445,6 +446,7 @@ public class ReservationService {
         String predicate = String.join(" and ", where);
         long total = namedJdbc.queryForObject("select count(*) from inv.reservation r where " + predicate, p, Long.class);
         List<ReservationView> rows = namedJdbc.query(selectColumns() + " where " + predicate + """
+
                  order by r.created_at desc, r.id
                  limit :limit offset :offset""", p, (rs, n) -> mapRow(rs));
         return new PageResult(rows, total);

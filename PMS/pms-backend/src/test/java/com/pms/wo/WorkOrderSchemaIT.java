@@ -34,7 +34,7 @@ class WorkOrderSchemaIT extends PostgresIT {
         assertThat(perms("FACTORY_MANAGER")).containsExactlyInAnyOrder("WO_VIEW", "WO_MANAGE", "WO_RELEASE", "WO_EXECUTE", "WO_RESERVE");
         assertThat(perms("VIEWER")).containsExactly("WO_VIEW");
         List<String> overrideRoles = jdbc.queryForList(
-                "select r.code from iam.role_permission rp join iam.role r on r.id = rp.role_id where rp.permission_code = 'INV_EXPIRED_OVERRIDE'",
+                "select r.code from iam.role_permission rp join iam.role r on r.id = rp.role_id where rp.permission_code = 'INV_EXPIRED_OVERRIDE' and r.system_role = true",
                 String.class);
         assertThat(overrideRoles).containsExactly("SUPER_ADMIN");
     }

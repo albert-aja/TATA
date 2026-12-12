@@ -708,7 +708,7 @@ class WorkOrderExecutionService {
         return raw.stream().map(r -> new GenealogyInput(
                 r.itemId(), r.code(), r.lotId(), r.lotNo(), r.issued(), r.returned(), r.consumed(), r.scrapped(),
                 List.copyOf(serialsByKey.getOrDefault(r.itemId() + "|" + r.lotId(), new LinkedHashSet<>())),
-                toPalletRefs(palletsByLot.getOrDefault(r.lotId(), List.of()))
+                toPalletRefs(r.lotId() == null ? List.of() : palletsByLot.getOrDefault(r.lotId(), List.of()))
         )).toList();
     }
 
@@ -737,7 +737,7 @@ class WorkOrderExecutionService {
         return raw.stream().map(r -> new GenealogyOutput(
                 r.itemId(), r.code(), r.lotId(), r.lotNo(), r.qty(),
                 List.copyOf(serialsByKey.getOrDefault(r.itemId() + "|" + r.lotId(), new LinkedHashSet<>())),
-                toPalletRefs(palletsByLot.getOrDefault(r.lotId(), List.of()))
+                toPalletRefs(r.lotId() == null ? List.of() : palletsByLot.getOrDefault(r.lotId(), List.of()))
         )).toList();
     }
 

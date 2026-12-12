@@ -2,7 +2,9 @@
 
 Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
 
-## Status — Phase 2c-2
+## Status — Phase 3 complete (on stacked branches through `feat/pms-phase3e4-notifications`, 249 tests / 53 files)
+
+Phase 3 additions: **Work orders** detail page includes reservations (reserve/release), Start/Complete, defects, serial & pallet genealogy, and serial/lot/pallet trace (3c-3); **Shifts & schedules** (`/shifts`: per-factory shifts, calendars, workstation-shift assignments) and **Downtime log** (`/downtime`: categories + start/stop events with `Idempotency-Key`) (3e-1); standalone kiosk **Station mode** (`/station`, mounted outside `AppLayout` per ADR-022, with offline guard) (3e-2); header **Notifications** bell + unread badge and `/notifications` inbox (`NOTIF_VIEW`) (3e-4). Phase 2c-2:
 
 Pallets (Phase 2c-2): **Pallets** (SSCC-18 list, create, contents editor with lot/serial rules, close/reopen, label print with barcode text, consistency warning) and **Putaway** (tasks created from a pallet, completed with an `Idempotency-Key` that is reused on retry). Phase 2c-1:
 

@@ -2,17 +2,21 @@
 
 Standalone Production Management System backend (Spring Boot 4.1, Java 21, PostgreSQL 16). Own database, no dependency on SMS. Architecture: `../../docs/architecture/`.
 
-## Status — Phase 1 complete
+## Status — Phase 3 complete (stacked branches through `feat/pms-phase3e4-notifications`, migrations V1–V17)
 
-Done: project scaffold, error contract, schemas `org`/`iam`/`audit`/`platform`/`integ`, identity-only JWT with multi-issuer config and a mandatory local staff profile, scope model (`ORG` / `LEGAL_ENTITY` / `FACTORY` / `WAREHOUSE`) enforced in queries, org and staff-admin APIs (`/me`, staff, grants, roles, deactivation), append-only audit log, document numbering, dormant outbox/inbox with a retrying dispatcher, CORS for `pms-web`, architecture tests (no `com.sms` dependency).
+Done: project scaffold, error contract (`ApiError` machine `code`s & `X-Total-Count` pagination), schemas `org`/`iam`/`audit`/`platform`/`integ`/`item`/`inv`/`proc`/`bom`/`rtg`/`wo`/`notif`, identity-only JWT with multi-issuer config and a mandatory local staff profile, scope model (`ORG` / `LEGAL_ENTITY` / `FACTORY` / `WAREHOUSE`) enforced in queries, org and staff-admin APIs (`/me`, staff, grants, roles, deactivation), append-only audit log, document numbering, dormant outbox/inbox, CORS for `pms-web`, architecture & ownership tests (no `com.sms` dependency).
 
-BOM (Phase 3a): `/api/v1/boms` — one global BOM per manufactured item, versions DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED, four-eyes approval (`BOM_MANAGE` / `BOM_APPROVE`, organization-wide), immutability after approval, cycle check and version diff.
+BOM (Phase 3a, V10): `/api/v1/boms` — one global BOM per manufactured item, versions DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED, four-eyes approval (`BOM_MANAGE` / `BOM_APPROVE`, organization-wide), immutability after approval, cycle check and version diff.
 
-Routing (Phase 3b): `/api/v1/routings` — same version/approval model as BOMs, operations with a workstation type and times, plus per-factory workstation assignment on the approved version (`ROUTING_ASSIGN`, factory scope).
+Routing (Phase 3b, V11): `/api/v1/routings` — same version/approval model as BOMs, operations with workstation type, times, optional `idealCycleSeconds` (V15), and per-factory workstation assignment on the approved version (`ROUTING_ASSIGN`, factory scope).
 
-Work orders (Phase 3c-1): `/api/v1/work-orders` — create, release (freezes the approved BOM and routing versions into material requirements and operations), hold/resume/cancel, status history; per-factory `WO_VIEW`/`WO_MANAGE`/`WO_RELEASE`. Execution (3c-2): issue, return, consumption, scrap, output and complete under `WO_EXECUTE`, with Idempotency-Key, an append-only movement log, genealogy and lot trace; WIP is derived from the movements and stock moves only at issue, return and output.
+Work orders & execution (Phase 3c-1..3c-3, V12–V14): `/api/v1/work-orders` — create, release (BOM/routing snapshot + FEFO material reservations), hold/resume/cancel, start/complete, issue/return/consume/scrap/output/defects with `Idempotency-Key`, expiry & quarantine posting guards (+ `INV_EXPIRED_OVERRIDE`), output `serial_policy` assignment & production lots, genealogy & serial/lot/pallet `/trace`, paginated `/api/v1/reservations`.
 
-Not yet: reservations, backflush, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
+Shifts, downtime & Station mode (Phase 3e-1..3e-2, V15): `/api/v1/workstations`, `/api/v1/shifts`, `/api/v1/shift-calendar`, `/api/v1/workstation-shifts`, `/api/v1/downtime-categories`, `/api/v1/downtime-events` (`start`/`stop` with `Idempotency-Key`), and `/api/v1/workstations/{workstationId}/station`.
+
+Scheduled jobs & notifications (Phase 3e-3..3e-4, V16–V17): Postgres-advisory-locked `ExpiryJobService` & `ReorderJobService` (logging to `platform.job_run_log`, enabled when `pms.jobs.enabled=true`), `/api/v1/replenishment-signals`, and factory-scoped in-app notifications at `/api/v1/notifications` (`LOW_STOCK`, `LOT_EXPIRING`, `LOT_EXPIRED`, `WO_ON_HOLD`, `APPROVAL_WAITING`; zero writes to dormant `integ.outbox_event`). Verified: 444 tests passing (`./mvnw test`).
+
+Not yet: internal transfers & stock counts (2c-3), backflush, QC/costing (Phase 4), external notification channels, any integration with SMS (the dispatcher stays off).
 
 ## Run locally
 

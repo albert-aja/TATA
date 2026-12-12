@@ -143,14 +143,20 @@ class NotificationApiIT extends PostgresIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
 
-        // Revoking FA grant hides FA notifications immediately on next list call
-        jdbc.update("update iam.staff_scope_grant set revoked_at = now() where staff_profile_id = ?", mgrA2.profileId());
+        // Revoking FA grant while user still holds VIEWER on another factory hides FA notifications immediately
+        UUID fc = UUID.randomUUID();
+        jdbc.update("insert into org.factory(id, organization_id, legal_entity_id, code, name) select ?, organization_id, legal_entity_id, ?, 'FC' from org.factory where id = ?",
+                fc, "FC" + UUID.randomUUID().toString().substring(0, 6), fa);
+        jdbc.update("""
+                insert into iam.staff_scope_grant(staff_profile_id, role_id, scope_type, scope_id)
+                select ?, r.id, 'FACTORY', ? from iam.role r where r.code = 'VIEWER'""", mgrA2.profileId(), fc);
+        jdbc.update("update iam.staff_scope_grant set revoked_at = now() where staff_profile_id = ? and scope_id = ?", mgrA2.profileId(), fa);
         mvc.perform(get("/api/v1/notifications").header("Authorization", mgrA2.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "0"));
 
-        // Confirm zero rows written to integration.outbox (remains dormant until Phase 6)
-        assertThat(jdbc.queryForObject("select count(*) from integration.outbox", Integer.class)).isZero();
+        // Confirm zero rows written to integ.outbox_event (remains dormant until Phase 6)
+        assertThat(jdbc.queryForObject("select count(*) from integ.outbox_event", Integer.class)).isZero();
     }
 
     @Test
