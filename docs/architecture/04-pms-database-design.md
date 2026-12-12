@@ -146,6 +146,13 @@ proc.goods_receipt_line(id, receipt_id→, po_line_id NULL, item_id, qty, uom, l
 ```
 Posting a receipt calls inventory (class RAW, or `QUARANTINE` lot status pending incoming QC).
 
+**Phase 2c-1 decisions (implemented in `V8__procurement.sql`):**
+- Module `procurement` owns `proc.*`; it posts stock only through `InventoryPostingService` (`RECEIPT`, class RAW or PACKAGING) and reads items through `ItemQuery`/`UomService`. `inventory` and `item` never depend on it (ArchUnit + source-grep tests).
+- PO lifecycle `DRAFT → SUBMITTED → APPROVED → PARTIAL → CLOSED` (+ `REJECTED`, `CANCELLED`), approver ≠ submitter. Receipt lifecycle `DRAFT → POSTED | CANCELLED`, no four-eyes. Incoming QC hold (`INSPECTING`, quarantine lots) waits for Phase 4.
+- PO progress is tracked in the item **base unit** (`received_base`, with `received_qty` kept for display) so unit rounding can never leave an order permanently open; over-receipt (beyond ordered, no tolerance) is rejected at save and again at post under a row lock on the PO header.
+- Invalid documents are refused when saved (the same dry-run validation as posting), not only when posted. A receipt posts all lines atomically in balance-key order.
+- **Idempotency-Key** (client-generated UUID in the header, stored as `command_id`): required on stock-changing POSTs (`/goods-receipts/{id}/post`, stored as `post_command_id`), optional on draft creation (`/purchase-orders`, `/goods-receipts`); a repeat returns the original with `duplicate = true`, a reused key for a different request is 409. Suppliers (master data) and PO transitions are exempt. `POST /adjustments` follows in a later change.
+
 ## 8. Work orders, reservations, consumption, outputs (`wo`)
 
 ```
