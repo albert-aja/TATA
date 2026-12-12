@@ -215,7 +215,9 @@ class WorkOrderService {
     WorkOrderResponse hold(UUID id, String reason) {
         Row w = load(id, true);
         require(w, MANAGE);
-        requireStatus(w, "RELEASED", "Only a released work order can be put on hold");
+        if (!Set.of("RELEASED", "IN_PROGRESS").contains(w.status())) {
+            throw new ConflictException("Only a released or in-progress work order can be put on hold (current status: " + w.status() + ")");
+        }
         return transition(w, "ON_HOLD", reason.trim(), "WORK_ORDER_HELD");
     }
 
@@ -223,7 +225,8 @@ class WorkOrderService {
         Row w = load(id, true);
         require(w, MANAGE);
         requireStatus(w, "ON_HOLD", "Only a work order on hold can be resumed");
-        return transition(w, "RELEASED", null, "WORK_ORDER_RESUMED");
+        List<String> before = jdbc.queryForList("select from_status from wo.wo_status_history where wo_id = ? and to_status = 'ON_HOLD' order by changed_at desc, id desc limit 1", String.class, w.id());
+        return transition(w, before.isEmpty() || before.get(0) == null ? "RELEASED" : before.get(0), null, "WORK_ORDER_RESUMED");
     }
 
     WorkOrderResponse cancel(UUID id, String reason) {
@@ -232,8 +235,8 @@ class WorkOrderService {
         if (!Set.of("DRAFT", "RELEASED", "ON_HOLD").contains(w.status())) {
             throw new ConflictException("A work order that is " + w.status() + " cannot be cancelled");
         }
-        BigDecimal issued = jdbc.queryForObject("select coalesce(sum(issued_qty), 0) from wo.wo_material_requirement where wo_id = ?", BigDecimal.class, id);
-        if (issued != null && issued.signum() > 0) throw new ConflictException("Material has already been issued to this work order; return it before cancelling");
+        BigDecimal issued = jdbc.queryForObject("select coalesce(sum(issued_qty - returned_qty), 0) from wo.wo_material_requirement where wo_id = ?", BigDecimal.class, id);
+        if (issued != null && issued.signum() > 0) throw new ConflictException("Material is still issued to this work order; return it before cancelling");
         return transition(w, "CANCELLED", reason.trim(), "WORK_ORDER_CANCELLED");
     }
 
@@ -299,7 +302,7 @@ class WorkOrderService {
     // ------------------------------------------------------------ persistence helpers
     private record Row(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom, BigDecimal plannedBaseQty,
                        String status, LocalDate plannedStart, LocalDate plannedEnd, int priority, UUID outputWarehouseId, UUID bomVersionId, UUID routingVersionId,
-                       UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy, Instant createdAt, long version) { }
+                       UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy, Instant createdAt, long version, BigDecimal completedBaseQty, Instant actualStart, Instant actualEnd) { }
 
     private Row load(UUID id, boolean lock) {
         try {
@@ -310,7 +313,8 @@ class WorkOrderService {
                         rs.getString("status"), localDate(rs.getDate("planned_start")), localDate(rs.getDate("planned_end")), rs.getInt("priority"),
                         rs.getObject("output_warehouse_id", UUID.class), rs.getObject("bom_version_id", UUID.class), rs.getObject("routing_version_id", UUID.class),
                         rs.getObject("released_by", UUID.class), released == null ? null : released.toInstant(), rs.getString("status_reason"),
-                        rs.getObject("created_by", UUID.class), rs.getTimestamp("created_at").toInstant(), rs.getLong("version"));
+                        rs.getObject("created_by", UUID.class), rs.getTimestamp("created_at").toInstant(), rs.getLong("version"), rs.getBigDecimal("completed_base_qty"),
+                        instant(rs.getTimestamp("actual_start")), instant(rs.getTimestamp("actual_end")));
             }, id);
         } catch (EmptyResultDataAccessException e) {
             throw new NotFoundException("Work order not found");
@@ -327,17 +331,21 @@ class WorkOrderService {
                 (rs, n) -> new WoOperationResponse(rs.getInt("seq"), rs.getString("name"), rs.getString("workstation_type"), rs.getObject("workstation_id", UUID.class),
                         rs.getString("workstation_code"), rs.getString("status"), rs.getBoolean("qc_required"), rs.getBigDecimal("planned_minutes")), w.id());
         List<WoRequirementResponse> reqs = jdbc.query("""
-                select line_no, component_item_id, component_code, component_name, required_qty, uom, issue_method, is_optional, issued_qty, consumed_qty, returned_qty
+                select line_no, component_item_id, component_code, component_name, required_qty, uom, issue_method, is_optional, issued_qty, consumed_qty, returned_qty, scrapped_qty
                   from wo.wo_material_requirement where wo_id = ? order by line_no""",
                 (rs, n) -> new WoRequirementResponse(rs.getInt("line_no"), rs.getObject("component_item_id", UUID.class), rs.getString("component_code"),
                         rs.getString("component_name"), rs.getBigDecimal("required_qty"), rs.getString("uom"), rs.getString("issue_method"), rs.getBoolean("is_optional"),
-                        rs.getBigDecimal("issued_qty"), rs.getBigDecimal("consumed_qty"), rs.getBigDecimal("returned_qty")), w.id());
+                        rs.getBigDecimal("issued_qty"), rs.getBigDecimal("consumed_qty"), rs.getBigDecimal("returned_qty"), rs.getBigDecimal("scrapped_qty")), w.id());
         List<StatusHistoryEntry> hist = jdbc.query("select from_status, to_status, reason, changed_by, changed_at from wo.wo_status_history where wo_id = ? order by changed_at, id",
                 (rs, n) -> new StatusHistoryEntry(rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason"), rs.getObject("changed_by", UUID.class),
                         rs.getTimestamp("changed_at").toInstant()), w.id());
         return new WorkOrderResponse(w.id(), w.no(), w.factoryId(), w.itemId(), w.itemCode(), w.itemName(), w.plannedQty(), w.uom(), w.plannedBaseQty(), w.status(),
                 w.plannedStart(), w.plannedEnd(), w.priority(), w.outputWarehouseId(), w.bomVersionId(), w.routingVersionId(), w.releasedBy(), w.releasedAt(),
-                w.statusReason(), w.createdBy(), w.createdAt(), w.version(), ops, reqs, hist);
+                w.statusReason(), w.createdBy(), w.createdAt(), w.version(), w.completedBaseQty(), w.actualStart(), w.actualEnd(), ops, reqs, hist);
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
     }
 
     private static LocalDate localDate(Date d) {

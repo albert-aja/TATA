@@ -139,14 +139,16 @@ class StandaloneArchitectureTest {
     @ArchTest
     static final ArchRule workOrdersUseOnlyPublicApis =
             noClasses().that().resideInAPackage("com.pms.wo..")
-                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage("com.pms.org..", "com.pms.iam..", "com.pms.inventory..", "com.pms.procurement..").or(
-                            JavaClass.Predicates.resideInAnyPackage("com.pms.bom..", "com.pms.routing..").and(
-                                    new DescribedPredicate<JavaClass>("not BomQuery/RoutingQuery") {
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage("com.pms.org..", "com.pms.iam..", "com.pms.procurement..").or(
+                            JavaClass.Predicates.resideInAnyPackage("com.pms.bom..", "com.pms.routing..", "com.pms.inventory..", "com.pms.item..").and(
+                                    new DescribedPredicate<JavaClass>("not part of the public API of bom, routing, inventory or item") {
                                         @Override public boolean test(JavaClass c) {
-                                            return !java.util.Set.of("BomQuery", "RoutingQuery").contains(c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", ""));
+                                            String top = c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", "");
+                                            return !java.util.Set.of("BomQuery", "RoutingQuery", "InventoryPostingService", "PostingCommand", "PostingResult", "LotSpec", "MovementKind",
+                                                    "InventoryClass", "LotQuery", "ItemQuery", "ItemInfo", "UomService").contains(top);
                                         }
                                     })))
-                    .because("wo reads BOMs and routings only through BomQuery/RoutingQuery and locations through platform.scope interfaces");
+                    .because("wo reaches other modules only through their public APIs and locations through platform.scope interfaces");
 
     @ArchTest
     static final ArchRule nobodyDependsOnWorkOrders =

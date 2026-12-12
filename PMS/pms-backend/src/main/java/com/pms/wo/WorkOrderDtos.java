@@ -21,14 +21,14 @@ record WoOperationResponse(int seq, String name, String workstationType, UUID wo
                            BigDecimal plannedMinutes) { }
 
 record WoRequirementResponse(int lineNo, UUID componentItemId, String componentCode, String componentName, BigDecimal requiredQty, String uom,
-                             String issueMethod, boolean optional, BigDecimal issuedQty, BigDecimal consumedQty, BigDecimal returnedQty) { }
+                             String issueMethod, boolean optional, BigDecimal issuedQty, BigDecimal consumedQty, BigDecimal returnedQty, BigDecimal scrappedQty) { }
 
 record StatusHistoryEntry(String fromStatus, String toStatus, String reason, UUID changedBy, Instant changedAt) { }
 
 record WorkOrderResponse(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom,
                          BigDecimal plannedBaseQty, String status, LocalDate plannedStart, LocalDate plannedEnd, int priority, UUID outputWarehouseId,
                          UUID bomVersionId, UUID routingVersionId, UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy,
-                         Instant createdAt, long version, List<WoOperationResponse> operations, List<WoRequirementResponse> requirements,
+                         Instant createdAt, long version, BigDecimal completedBaseQty, Instant actualStart, Instant actualEnd, List<WoOperationResponse> operations, List<WoRequirementResponse> requirements,
                          List<StatusHistoryEntry> history) { }
 
 record WorkOrderSummary(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom,

@@ -267,11 +267,12 @@ class WorkOrderApiIT extends PostgresIT {
         UUID released = create(mgrA, fgNoBom, "5");
         act(mgrA, released, "release", null).andExpect(status().isOk());
         jdbc.update("update wo.wo_material_requirement set issued_qty = 1 where wo_id = ?", released);
-        act(mgrA, released, "cancel", "{\"reason\":\"oops\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("already been issued")));
+        act(mgrA, released, "cancel", "{\"reason\":\"oops\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("still issued")));
         jdbc.update("update wo.wo_material_requirement set issued_qty = 0 where wo_id = ?", released);
         jdbc.update("update wo.work_order set status = 'IN_PROGRESS' where id = ?", released);
         act(mgrA, released, "cancel", "{\"reason\":\"oops\"}").andExpect(status().isConflict());
-        act(mgrA, released, "hold", "{\"reason\":\"x\"}").andExpect(status().isConflict());
+        act(mgrA, released, "hold", "{\"reason\":\"x\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ON_HOLD"));
+        act(mgrA, released, "resume", null).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
     }
 
     @Test void orgWideAdminSeesEveryFactory() throws Exception {

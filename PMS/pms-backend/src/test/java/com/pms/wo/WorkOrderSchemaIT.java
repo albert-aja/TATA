@@ -30,8 +30,8 @@ class WorkOrderSchemaIT extends PostgresIT {
 
     @Test
     void permissionsAreSeededForTheRightRoles() {
-        assertThat(perms("SUPER_ADMIN")).containsExactlyInAnyOrder("WO_VIEW", "WO_MANAGE", "WO_RELEASE");
-        assertThat(perms("FACTORY_MANAGER")).containsExactlyInAnyOrder("WO_VIEW", "WO_MANAGE", "WO_RELEASE");
+        assertThat(perms("SUPER_ADMIN")).containsExactlyInAnyOrder("WO_VIEW", "WO_MANAGE", "WO_RELEASE", "WO_EXECUTE");
+        assertThat(perms("FACTORY_MANAGER")).containsExactlyInAnyOrder("WO_VIEW", "WO_MANAGE", "WO_RELEASE", "WO_EXECUTE");
         assertThat(perms("VIEWER")).containsExactly("WO_VIEW");
     }
 

@@ -160,7 +160,7 @@ public class InventoryPostingService {
             }
             after = updated.get(0);
         }
-        return new PostingResult(ledgerId, false, qtyBase, after);
+        return new PostingResult(ledgerId, false, qtyBase, after, lotId);
     }
 
     private ItemInfo checkBasics(PostingCommand c) {
@@ -354,7 +354,7 @@ public class InventoryPostingService {
                 select qty_on_hand from inv.stock_balance
                  where warehouse_id = ? and bin_key = ? and item_id = ? and lot_key = ? and inventory_class = ?""", BigDecimal.class,
                 c.warehouseId(), c.binId() == null ? NIL : c.binId(), c.itemId(), lotId == null ? NIL : lotId, c.inventoryClass().name());
-        return new PostingResult((UUID) row.get("id"), true, (BigDecimal) row.get("qty_delta_base"), current.isEmpty() ? BigDecimal.ZERO : current.get(0));
+        return new PostingResult((UUID) row.get("id"), true, (BigDecimal) row.get("qty_delta_base"), current.isEmpty() ? BigDecimal.ZERO : current.get(0), lotId);
     }
 
     private boolean sameLot(PostingCommand c, UUID postedLotId) {
