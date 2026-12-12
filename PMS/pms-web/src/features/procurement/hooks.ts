@@ -88,10 +88,12 @@ export function useUpdateReceipt(id: string) {
   return useMutation({ mutationFn: (input: ReceiptInput) => procurementApi.updateReceipt(id, input), onSuccess: () => { refreshReceipt(qc, id); enqueueSnackbar("Goods receipt saved", { variant: "success" }); } });
 }
 
+export type ReceiptAction = { kind: "post"; key: string } | { kind: "cancel" };
+
 export function useReceiptAction(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (kind: "post" | "cancel") => (kind === "post" ? procurementApi.postReceipt(id) : procurementApi.cancelReceipt(id)),
-    onSuccess: (_d, kind) => { refreshReceipt(qc, id); enqueueSnackbar(kind === "post" ? "Goods receipt posted" : "Goods receipt cancelled", { variant: "success" }); },
+    mutationFn: (a: ReceiptAction) => (a.kind === "post" ? procurementApi.postReceipt(id, a.key) : procurementApi.cancelReceipt(id)),
+    onSuccess: (_d, a) => { refreshReceipt(qc, id); enqueueSnackbar(a.kind === "post" ? "Goods receipt posted" : "Goods receipt cancelled", { variant: "success" }); },
   });
 }

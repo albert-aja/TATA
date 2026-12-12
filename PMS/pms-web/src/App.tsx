@@ -14,6 +14,9 @@ const AdjustmentDetailPage = lazy(() => import("./features/inventory/AdjustmentD
 const SupplierListPage = lazy(() => import("./features/procurement/SupplierListPage"));
 const PoListPage = lazy(() => import("./features/procurement/PoListPage"));
 const PoDetailPage = lazy(() => import("./features/procurement/PoDetailPage"));
+const ReceiptListPage = lazy(() => import("./features/procurement/ReceiptListPage"));
+const ReceiptFormPage = lazy(() => import("./features/procurement/ReceiptFormPage"));
+const ReceiptDetailPage = lazy(() => import("./features/procurement/ReceiptDetailPage"));
 const LedgerPage = lazy(() => import("./features/inventory/LedgerPage"));
 const StockPage = lazy(() => import("./features/inventory/StockPage"));
 const ItemListPage = lazy(() => import("./features/items/ItemListPage"));
@@ -39,6 +42,10 @@ export default function App() {
           <Route path="procurement/suppliers" element={<ProtectedRoute requiredPermission="PROC_VIEW"><SupplierListPage /></ProtectedRoute>} />
           <Route path="procurement/purchase-orders" element={<ProtectedRoute requiredPermission="PROC_VIEW"><PoListPage /></ProtectedRoute>} />
           <Route path="procurement/purchase-orders/:id" element={<ProtectedRoute requiredPermission="PROC_VIEW"><PoDetailPage /></ProtectedRoute>} />
+          <Route path="procurement/receipts" element={<ProtectedRoute requiredPermission="PROC_VIEW"><ReceiptListPage /></ProtectedRoute>} />
+          <Route path="procurement/receipts/new" element={<ProtectedRoute requiredPermission="INV_RECEIVE"><ReceiptFormPage /></ProtectedRoute>} />
+          <Route path="procurement/receipts/:id/edit" element={<ProtectedRoute requiredPermission="INV_RECEIVE"><ReceiptFormPage /></ProtectedRoute>} />
+          <Route path="procurement/receipts/:id" element={<ProtectedRoute requiredPermission="PROC_VIEW"><ReceiptDetailPage /></ProtectedRoute>} />
           <Route path="items" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemListPage /></ProtectedRoute>} />
           <Route path="items/setup" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><SetupPage /></ProtectedRoute>} />
           <Route path="items/:id" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemDetailPage /></ProtectedRoute>} />
