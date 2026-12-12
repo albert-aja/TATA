@@ -1,7 +1,7 @@
 import '../core/currency_formatter.dart';
 import '../core/app_text.dart';
 import '../core/localized_errors.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/app_theme.dart';
 import '../core/image_optimizer.dart';
@@ -543,11 +543,16 @@ class WishlistScreen extends ConsumerWidget {
                 ),
               ),
             ),
-
-            SizedBox(height: 10),
-            Divider(height: 1, color: Color(0xFFF1F5F9)),
-            SizedBox(height: 10),
-
+
+
+            SizedBox(height: 10),
+
+            Divider(height: 1, color: Color(0xFFF1F5F9)),
+
+            SizedBox(height: 10),
+
+
+
             // Card Action Buttons
             Row(
               children: [

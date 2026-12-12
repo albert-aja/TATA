@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +14,7 @@ import 'package:ecommerce_mobile/providers/wishlist_provider.dart';
 import 'package:ecommerce_mobile/widgets/product_card.dart';
 import 'package:ecommerce_mobile/screens/catalog_screen.dart';
 import 'package:ecommerce_mobile/screens/home_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TestNotificationNotifier extends NotificationNotifier {
   @override

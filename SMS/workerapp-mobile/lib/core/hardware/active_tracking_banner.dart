@@ -1,6 +1,6 @@
 import 'package:sms_mobile/core/localization/worker_format.dart';
 import 'package:sms_mobile/core/localization/worker_locale.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/app_colors.dart';
 import 'fleet_tracking_service.dart';

@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +10,7 @@ import 'package:ecommerce_mobile/models/delivery_schedule_model.dart';
 import 'package:ecommerce_mobile/providers/auth_provider.dart';
 import 'package:ecommerce_mobile/providers/catalog_provider.dart';
 import 'package:ecommerce_mobile/widgets/delivery_reschedule_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomerAuth extends AuthNotifier {
   CustomerAuth({this.guest = false});

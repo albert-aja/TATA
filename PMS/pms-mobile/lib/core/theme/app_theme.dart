@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // TATA brand: deep navy, warm alabaster, muted copper, slate charcoal.
 const brandNavy = Color(0xFF13293D);

@@ -1,5 +1,5 @@
 import 'package:sms_mobile/core/localization/worker_locale.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/worker_format.dart';
 import '../../../core/localization/worker_message.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

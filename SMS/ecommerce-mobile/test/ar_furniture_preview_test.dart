@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ecommerce_mobile/models/product_model.dart';
 import 'package:ecommerce_mobile/screens/ar_furniture_preview_screen.dart';
 import 'package:ecommerce_mobile/screens/product_detail_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 Widget createTestApp(Widget child) {
   return ProviderScope(

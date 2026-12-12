@@ -14,10 +14,11 @@ import 'package:ecommerce_mobile/providers/notification_provider.dart';
 import 'package:ecommerce_mobile/providers/wishlist_provider.dart';
 import 'package:ecommerce_mobile/screens/auth_screen.dart';
 import 'package:ecommerce_mobile/widgets/delivery_reschedule_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_test.dart' as auth_fixture;
