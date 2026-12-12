@@ -6,7 +6,9 @@ Standalone Production Management System backend (Spring Boot 4.1, Java 21, Postg
 
 Done: project scaffold, error contract, schemas `org`/`iam`/`audit`/`platform`/`integ`, identity-only JWT with multi-issuer config and a mandatory local staff profile, scope model (`ORG` / `LEGAL_ENTITY` / `FACTORY` / `WAREHOUSE`) enforced in queries, org and staff-admin APIs (`/me`, staff, grants, roles, deactivation), append-only audit log, document numbering, dormant outbox/inbox with a retrying dispatcher, CORS for `pms-web`, architecture tests (no `com.sms` dependency).
 
-Not yet: items, inventory, BOM, work orders, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
+BOM (Phase 3a): `/api/v1/boms` — one global BOM per manufactured item, versions DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED, four-eyes approval (`BOM_MANAGE` / `BOM_APPROVE`, organization-wide), immutability after approval, cycle check and version diff.
+
+Not yet: routing, work orders, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
 
 ## Run locally
 

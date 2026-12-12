@@ -22,6 +22,8 @@ const StockPage = lazy(() => import("./features/inventory/StockPage"));
 const ItemListPage = lazy(() => import("./features/items/ItemListPage"));
 const SetupPage = lazy(() => import("./features/items/SetupPage"));
 const ItemDetailPage = lazy(() => import("./features/items/ItemDetailPage"));
+const BomListPage = lazy(() => import("./features/bom/BomListPage"));
+const BomDetailPage = lazy(() => import("./features/bom/BomDetailPage"));
 const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
 const RolesPage = lazy(() => import("./features/roles/RolesPage"));
 
@@ -49,6 +51,8 @@ export default function App() {
           <Route path="items" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemListPage /></ProtectedRoute>} />
           <Route path="items/setup" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><SetupPage /></ProtectedRoute>} />
           <Route path="items/:id" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemDetailPage /></ProtectedRoute>} />
+          <Route path="bom" element={<ProtectedRoute requiredPermission="BOM_VIEW"><BomListPage /></ProtectedRoute>} />
+          <Route path="bom/:id" element={<ProtectedRoute requiredPermission="BOM_VIEW"><BomDetailPage /></ProtectedRoute>} />
           <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
           <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
         </Route>

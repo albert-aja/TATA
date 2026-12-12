@@ -41,6 +41,7 @@
 - *Exit:* a warehouse can receive, put away, move and count materials on mobile, fully offline-tolerant; ledger reconciles to balances.
 
 ### Phase 3 — BOM, routing & production execution (≈8–10 weeks)
+> **Slicing / progress (2026-12-12):** **3a** BOM + versions + approval (done on `feat/pms-phase3a-bom`: global BOMs, four-eyes approval, cycle check, immutability, version diff, web list/detail/editor; backend 264 tests, web 143 tests) · 3b routing + workstation assignment · 3c work orders, reservations, issue/consumption/output · 3d mobile execution + genealogy. Plan: `docs/superpowers/plans/2026-12-12-pms-phase3a-bom.md`. The migration is `V8__bom.sql`; 2c-1 also has a `V8`, so whichever branch merges second renumbers its file.
 - BOM + versions + approval; routing + versions; workstation assignment.
 - Work orders (plan → release with BOM/routing snapshot), reservations, material issue/return, consumption, output, scrap, status history.
 - Mobile: work order lookup, start/complete, consume, output, defects; WIP/FG postings; genealogy trace query.

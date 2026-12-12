@@ -88,6 +88,14 @@ bom.bom_line_substitute(bom_line_id→, substitute_item_id, ratio, priority)   -
 ```
 Rules: versions are **immutable once APPROVED** (trigger + service check); change = new version. Effectivity ranges must not overlap per (bom, factory). Work orders **snapshot** the approved version id (and copy lines into `wo.wo_material_requirement`), so later BOM changes never alter running orders. By-products/co-products modelled as lines with negative/`output` flag in a later iteration. Recursive BOMs (semi-finished) are resolved by planning/MRP; a cycle check runs on approval.
 
+**Phase 3a decisions (implemented):**
+- BOMs are **global masters**, one per FINISHED_GOOD/SEMI_FINISHED item (`ux_bom_item`). `factory_id` and effectivity ranges are deferred; the versioned model can take them later as nullable columns.
+- A version is DRAFT → IN_REVIEW → APPROVED → SUPERSEDED/RETIRED. Reject returns IN_REVIEW to DRAFT with a required note. Partial unique indexes allow one open (DRAFT/IN_REVIEW) and one APPROVED version per BOM; `bom.current_version_id` points to the APPROVED one (null after retire).
+- Approved, superseded and retired versions are immutable (triggers on `bom_version`/`bom_line`, plus service checks); a change means a new DRAFT copied from the latest version.
+- Permissions: `BOM_VIEW` (any scope), `BOM_MANAGE` and `BOM_APPROVE` (organization-wide only). Only the author edits, submits or discards a draft; the approver can never be the submitter. Approval re-validates the lines (active components, convertible units, no duplicates/self reference), runs a cycle check through approved BOMs, supersedes the previous version, and locks the BOM row so concurrent approvals have one winner.
+- `ItemInfo` gained `kind`. The `bom` module reaches items only through `ItemQuery`/`UomService`; ArchUnit and `BomOwnershipTest` keep `bom.*` tables private to the module.
+- Substitutes, by-product lines, routing links and effectivity are not implemented.
+
 Routing mirrors it: `rtg.routing`, `rtg.routing_version`, `rtg.routing_operation(seq, workstation_type/workstation_id, setup_min, run_min_per_unit, qc_required)`.
 
 ## 6. Warehouse, inventory, stock movements, pallets (`inv`)
