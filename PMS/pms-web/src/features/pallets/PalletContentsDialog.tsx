@@ -117,7 +117,7 @@ export default function PalletContentsDialog({ open, onClose, pallet }: { open: 
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={save.isPending}>Save</Button>
+          <Button type="submit" variant="contained" disabled={save.isPending || itemsQuery.isLoading}>Save</Button>
         </DialogActions>
       </form>
     </Dialog>

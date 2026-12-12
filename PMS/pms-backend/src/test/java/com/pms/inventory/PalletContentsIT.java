@@ -181,6 +181,44 @@ class PalletContentsIT extends PostgresIT {
         assertThat(contentRows(pal1)).isZero();
     }
 
+    @Test void twoPalletsRacingForTheSameSerialOnlyOneWins() throws Exception {
+        stock(serialItem, null, "RAW", "2");
+        serial(serialItem, "S1", "IN_STOCK", bin);
+        serial(serialItem, "S2", "IN_STOCK", bin);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch go = new CountDownLatch(1);
+        try {
+            Callable<Integer> a = () -> { go.await(); return putContents(mgr, pal1, line(serialItem, "1", "\"serials\":[\"S1\"]")).andReturn().getResponse().getStatus(); };
+            Callable<Integer> b = () -> { go.await(); return putContents(mgr, pal2, line(serialItem, "1", "\"serials\":[\"S1\"]")).andReturn().getResponse().getStatus(); };
+            Future<Integer> fa1 = pool.submit(a), fb1 = pool.submit(b);
+            go.countDown();
+            assertThat(List.of(fa1.get(), fb1.get())).containsExactlyInAnyOrder(200, 422);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from inv.pallet_content where item_id = ? and 'S1' = any(serials)", Integer.class, serialItem)).isEqualTo(1);
+    }
+
+    @Test void foreignIdsInTheBodyAreRefused() throws Exception {
+        stock(plain, null, "RAW", "10");
+        stock(lotItem, lot1, "RAW", "10");
+        UUID otherItemLot = UUID.randomUUID();
+        jdbc.update("insert into inv.lot(id, item_id, lot_no) values (?, ?, 'LOT-X')", otherItemLot, plain);
+        putContents(mgr, pal1, line(lotItem, "1", "\"lotId\":\"" + otherItemLot + "\"")).andExpect(status().isUnprocessableEntity());      // a lot of another item
+        putContents(mgr, pal1, line(plain, "1", "\"lotId\":\"" + lot1 + "\"")).andExpect(status().isUnprocessableEntity());                // lot on a non-lot item
+        UUID otherFactoryItem = UUID.randomUUID();
+        jdbc.update("insert into item.item(id, code, name, kind, base_uom) values (?, ?, 'FX', 'RAW_MATERIAL', 'KG')", otherFactoryItem, "FX" + otherFactoryItem.toString().substring(0, 8).toUpperCase());
+        User clerk = TestUsers.create(jdbc, "FACTORY_MANAGER", "WAREHOUSE", wa);
+        putContents(clerk, pal1, line(otherFactoryItem, "1", null)).andExpect(status().isUnprocessableEntity());                               // not active in this factory
+        putContents(clerk, pal1, line(inactiveItem, "1", null)).andExpect(status().isUnprocessableEntity());
+        assertThat(contentRows(pal1)).isZero();
+    }
+
+    @Test void aVeryLargeSerialQuantityIsAValidationErrorNotAServerError() throws Exception {
+        stock(serialItem, null, "RAW", "1");
+        putContents(mgr, pal1, line(serialItem, "3000000000", "\"serials\":[\"S1\"]")).andExpect(status().isUnprocessableEntity());
+    }
+
     @Test void twoPalletsRacingForTheSameStockOnlyOneWins() throws Exception {
         stock(plain, null, "RAW", "10");
         ExecutorService pool = Executors.newFixedThreadPool(2);

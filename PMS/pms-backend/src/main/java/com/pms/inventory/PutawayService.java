@@ -169,6 +169,9 @@ class PutawayService {
         if (!java.util.Objects.equals(p.getBinId(), t.getFromBinId())) {
             throw new ConflictException("The pallet is no longer in the bin this task was created for");
         }
+        if (!pallets.consistent(p)) {
+            throw new ConflictException("The pallet's contents no longer match the stock at its location; fix the contents before putting it away");
+        }
         List<Content> contents = jdbc.query("""
                 select c.item_id, c.lot_id, c.inventory_class, c.qty, c.serials from inv.pallet_content c where c.pallet_id = ?""", (rs, n) -> {
             java.sql.Array arr = rs.getArray("serials");

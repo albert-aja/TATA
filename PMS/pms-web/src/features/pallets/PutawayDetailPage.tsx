@@ -38,6 +38,7 @@ export default function PutawayDetailPage() {
       if (action.kind === "complete") key.current = crypto.randomUUID();
     } catch (e) {
       setError(apiMessage(e, "The action failed"));
+      void task.refetch(); // someone else may have completed or cancelled it: show the real state
     }
   };
 

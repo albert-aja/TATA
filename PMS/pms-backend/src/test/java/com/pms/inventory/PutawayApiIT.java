@@ -243,7 +243,7 @@ class PutawayApiIT extends PostgresIT {
     @Test void insufficientStockFailsAtomically() throws Exception {
         UUID t = create(mgr, pallet, binB);
         jdbc.update("update inv.stock_balance set qty_on_hand = 3 where item_id = ? and bin_id = ?", plain, binA);
-        complete(mgr, t, UUID.randomUUID()).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("Insufficient")));
+        complete(mgr, t, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("no longer match the stock")));
         assertThat(taskStatus(t)).isEqualTo("OPEN");
         assertThat(palletBin()).isEqualTo(binA);
         assertThat(putawayLedger(t)).isZero();
@@ -254,13 +254,23 @@ class PutawayApiIT extends PostgresIT {
         UUID t = create(mgr, pallet, binB);
         // lines are posted in item-id order; break the last one so earlier lines have really been written when it fails
         UUID last = List.of(plain, lotItem, serialItem).stream().max(UUID::compareTo).orElseThrow();
-        if (last.equals(serialItem)) jdbc.update("update inv.serial_unit set status = 'ADJUSTED_OUT' where item_id = ?", serialItem);
-        else jdbc.update("update inv.stock_balance set qty_on_hand = 0 where item_id = ? and bin_id = ?", last, binA);
+        jdbc.update("update item.item_factory set active = false where item_id = ? and factory_id = ?", last, fa);   // fails inside the posting loop, after earlier lines were written
         complete(mgr, t, UUID.randomUUID()).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.message", containsString("Line")));
         assertThat(taskStatus(t)).isEqualTo("OPEN");
         assertThat(palletBin()).isEqualTo(binA);
         assertThat(putawayLedger(t)).isZero();
         for (UUID item : List.of(plain, lotItem, serialItem)) assertThat(qtyAt(item, binB)).isEqualByComparingTo("0");
+    }
+
+    @Test void aToBinOfAnotherFactoryOrWarehouseIsRefusedEvenForAWarehouseOnlyClerk() throws Exception {
+        UUID fb2 = UUID.randomUUID(), wb2 = UUID.randomUUID(), binForeign = UUID.randomUUID();
+        UUID org = jdbc.queryForObject("select organization_id from org.factory where id = ?", UUID.class, fa);
+        UUID le = jdbc.queryForObject("select legal_entity_id from org.factory where id = ?", UUID.class, fa);
+        jdbc.update("insert into org.factory(id, organization_id, legal_entity_id, code, name) values (?, ?, ?, ?, 'F')", fb2, org, le, "ZZ" + fb2.toString().substring(0, 8));
+        jdbc.update("insert into org.warehouse(id, factory_id, code, name) values (?, ?, 'WZ', 'W')", wb2, fb2);
+        jdbc.update("insert into org.bin(id, warehouse_id, code) values (?, ?, 'Z')", binForeign, wb2);
+        createRaw(whOnlyA, pallet, binForeign, null).andExpect(status().isUnprocessableEntity());
+        createRaw(whOnlyA, pallet, binX, null).andExpect(status().isUnprocessableEntity());
     }
 
     @Test void completeAndCancelRacingOnlyOneWins() throws Exception {

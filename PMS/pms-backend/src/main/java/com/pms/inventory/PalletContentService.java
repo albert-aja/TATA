@@ -48,7 +48,11 @@ class PalletContentService {
         if (pallets.hasOpenTask(palletId)) {
             throw new ConflictException("The pallet has an open putaway task");
         }
-        List<Line> lines = parse(p, req.lines() == null ? List.of() : req.lines());
+        List<PalletContentRequest> requested = req.lines() == null ? List.of() : req.lines();
+        if (requested.stream().mapToInt(r -> r.serials() == null ? 0 : r.serials().size()).sum() > 5000) {
+            throw new BusinessRuleException("At most 5000 serial numbers fit on one pallet change");
+        }
+        List<Line> lines = parse(p, requested);
         UUID binKey = p.getBinId() == null ? NIL : p.getBinId();
 
         // Lock the balance rows in key order so two pallets competing for the same stock serialize instead of both passing the check.
@@ -68,6 +72,15 @@ class PalletContentService {
             if (l.qty().compareTo(free) > 0) {
                 throw new BusinessRuleException(l.item().code() + ": only " + free.max(BigDecimal.ZERO).stripTrailingZeros().toPlainString() + " " + l.item().baseUom()
                         + " is available at this location (not already on another pallet)");
+            }
+        }
+        // Re-check serials now that the balance rows are locked: two edits claiming the same serial serialize on its stock key,
+        // so the second one sees the first one's committed claim (the check in parse() alone ran before any lock).
+        for (Line l : lines) {
+            for (String sn : l.serials()) {
+                if (jdbc.queryForObject("select count(*) from inv.pallet_content where pallet_id <> ? and item_id = ? and ? = any(serials)", Integer.class, p.getId(), l.item().id(), sn) > 0) {
+                    throw new BusinessRuleException(l.item().code() + ": serial number " + sn + " is already on another pallet");
+                }
             }
         }
         PalletResponse before = pallets.toResponse(p);
@@ -131,7 +144,7 @@ class PalletContentService {
         List<String> serials = r.serials() == null ? List.of() : r.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
         if (item.serialTracked()) {
             if (r.qty().stripTrailingZeros().scale() > 0) throw new BusinessRuleException("A serial tracked item can only be counted in whole units");
-            if (serials.size() != r.qty().intValueExact()) throw new BusinessRuleException("Quantity " + r.qty().stripTrailingZeros().toPlainString() + " does not match " + serials.size() + " serial number(s)");
+            if (r.qty().compareTo(BigDecimal.valueOf(serials.size())) != 0) throw new BusinessRuleException("Quantity " + r.qty().stripTrailingZeros().toPlainString() + " does not match " + serials.size() + " serial number(s)");
             for (String sn : serials) {
                 if (sn.isEmpty()) throw new BusinessRuleException("Serial numbers must not be blank");
                 if (!serialsSeen.add(item.id() + "|" + sn)) throw new BusinessRuleException("Serial number " + sn + " appears more than once");
