@@ -1,0 +1,75 @@
+import 'package:dio/dio.dart';
+
+import 'api_error.dart';
+import 'models.dart';
+
+typedef TokenProvider = Future<String?> Function();
+
+/// Thin client for pms-backend. Every failure is thrown as [ApiError].
+class PmsApi {
+  PmsApi(this._dio);
+
+  /// Build a client with Bearer token injection.
+  factory PmsApi.create({required String baseUrl, required TokenProvider token, HttpClientAdapter? adapter}) {
+    final dio = Dio(BaseOptions(
+      baseUrl: baseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 20),
+    ));
+    if (adapter != null) dio.httpClientAdapter = adapter;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) async {
+      final t = await token();
+      if (t != null) o.headers['Authorization'] = 'Bearer $t';
+      h.next(o);
+    }));
+    return PmsApi(dio);
+  }
+
+  final Dio _dio;
+
+  Future<T> _run<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on DioException catch (e) {
+      throw ApiError.from(e);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _list(String path, [Map<String, dynamic>? query]) => _run(() async {
+        final r = await _dio.get<List<dynamic>>(path, queryParameters: _clean(query));
+        return (r.data ?? const []).cast<Map<String, dynamic>>();
+      });
+
+  static Map<String, dynamic>? _clean(Map<String, dynamic>? q) =>
+      q == null ? null : (Map.of(q)..removeWhere((_, v) => v == null));
+
+  Future<Me> me() => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/me');
+        return Me.fromJson(r.data!);
+      });
+
+  Future<List<StockRow>> stock({String? warehouseId, String? itemId, String? lotId, String? binId}) async =>
+      (await _list('/api/v1/stock', {'warehouseId': warehouseId, 'itemId': itemId, 'lotId': lotId, 'binId': binId}))
+          .map(StockRow.fromJson)
+          .toList();
+
+  Future<List<LotRow>> lots({String? itemId}) async =>
+      (await _list('/api/v1/lots', {'itemId': itemId})).map(LotRow.fromJson).toList();
+
+  Future<List<SerialRow>> serials({String? serialNo}) async =>
+      (await _list('/api/v1/serials', {'serialNo': serialNo})).map(SerialRow.fromJson).toList();
+
+  Future<List<ItemRow>> items({String? query}) async =>
+      (await _list('/api/v1/items', {'q': query})).map(ItemRow.fromJson).toList();
+
+  /// Creates a DRAFT adjustment (does not change stock until approved on the server).
+  /// Sends [commandId] as `Idempotency-Key` and in the body. Backend support for it is not
+  /// confirmed yet, see README.
+  Future<void> createAdjustmentDraft(Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/adjustments',
+          data: {...body, 'commandId': commandId},
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+}
