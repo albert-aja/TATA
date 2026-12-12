@@ -10,6 +10,7 @@ Architecture set for introducing the Production Management System (PMS) next to 
 | [04-pms-database-design.md](04-pms-database-design.md) | Phase 3 — PMS schema by domain, ownership, ledgers |
 | [05-roadmap-and-base-code-plan.md](05-roadmap-and-base-code-plan.md) | Phases 4–5 — roadmap, base-code changes, risks, open questions |
 | [06-decisions-assumptions-tradeoffs.md](06-decisions-assumptions-tradeoffs.md) | Product-owner decisions, current-phase vs future scope, remaining assumptions, trade-offs |
+| [adr/ADR-018-manufacturing-cost-ownership.md](adr/ADR-018-manufacturing-cost-ownership.md) | Manufacturing cost ownership, SMS snapshots, buy+make+sell, accounting readiness, dependencies |
 
 ## Decisions in one page
 
@@ -23,6 +24,7 @@ Architecture set for introducing the Production Management System (PMS) next to 
 6. **PMS standalone first.** Integration code lives in an isolated, removable module and is built in Phase 6; PMS Phases 1–5 need no SMS change.
 7. **Backend-enforced scope.** Organization → legal entity → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
 8. **One PMS deployable** (modular monolith), no microservices, no broker, no shared library on day one.
+9. **Manufacturing cost belongs to PMS** (ADR-018): standard (with breakdown, effective-dated), actual and variance live only in PMS; SMS keeps immutable read-only snapshots for margin. Purchased goods keep SMS acquisition cost. Valuation, transfer price and retail price stay separate concepts. SMS margin for manufactured goods waits on finalized PMS cost.
 
 ## Repository layout
 

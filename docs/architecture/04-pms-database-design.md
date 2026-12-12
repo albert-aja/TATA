@@ -61,7 +61,8 @@ item.item(id, code UNIQUE, name, kind[RAW_MATERIAL|PACKAGING|SEMI_FINISHED|FINIS
           category_id→, base_uom→, is_lot_tracked, is_serial_tracked,        -- independent flags: none, lot, serial, or both
           lot_policy jsonb /*expiry required, FEFO/FIFO, lot format*/, serial_policy jsonb /*format/prefix, assign at[OUTPUT|PACK|DISPATCH]*/,
           shelf_life_days, gtin NULL,
-          is_purchased, is_manufactured, is_sold_externally, standard_cost NULL, status, attributes jsonb)
+          is_purchased, is_manufactured, is_sold_externally, standard_cost NULL /*legacy placeholder, superseded by cost.standard_cost_*, see §10.5*/,
+          cost_granularity[LOT|UNIT] default LOT /*Phase 4: snapshot granularity, ADR-018*/, status, attributes jsonb)
 item.item_supplier(id, item_id→, supplier_id (proc), supplier_sku, lead_time_days, min_order_qty, preferred)
 ```
 Items are **factory-agnostic masters** (global for the organization), but are *activated per factory* if needed: `item.item_factory(item_id, factory_id, active, default_warehouse_id, reorder_point, safety_stock)`. Global master ≠ global stock: stock lives in `inv`, keyed by warehouse.
@@ -184,15 +185,68 @@ qc.rework_request(id, wo_id/lot_id, ncr_id, status, …)
 ```
 QC outcomes **drive** inventory status through service calls (PASS → release lot; FAIL → move to REJECTED/QUARANTINE) — qc never writes `inv.*`.
 
-## 10. Manufacturing costing (`cost`)
+## 10. Manufacturing costing (`cost`) — PMS is the single source of truth (ADR-018)
+
+PMS owns **standard cost, its breakdown, effective-dated revisions, actual production cost, variance and cost history**. SMS only receives immutable snapshots (doc 03 §4.9). Cost here is **operational production costing**: what a unit/lot should cost and what it did cost. It is **not** inventory valuation, not a transfer price, and produces no journal entries, tax or invoices in the current phase (A5). The six cost/price concepts are defined in [ADR-018 §3](adr/ADR-018-manufacturing-cost-ownership.md).
+
+Everything below is keyed by **factory** and carries **legal entity** and **currency**, so different factories/entities can have different costs for the same item.
+
+### 10.1 Rates (inputs)
 
 ```
-cost.cost_rate(id, factory_id, rate_type[LABOR|MACHINE|OVERHEAD], workstation_id NULL, rate_per_hour, effective_from, effective_to)
-cost.item_cost(id, item_id, factory_id, method[STANDARD|MOVING_AVG], cost_per_base_uom, effective_from, source_doc)
-cost.cost_ledger(id, occurred_at, factory_id, item_id, lot_id, movement_ledger_id→inv(id only), qty, unit_cost, amount, cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD|SCRAP], wo_id)   -- append-only
-cost.wo_cost_summary(id, wo_id, material, labor, machine, overhead, scrap, total, per_unit, snapshot_at, status[ESTIMATED|ACTUAL|FINAL])
+cost.cost_rate(id, factory_id, legal_entity_id, rate_type[LABOR|MACHINE|OVERHEAD], workstation_id NULL,
+               rate_basis[PER_HOUR|PER_UNIT|PCT_OF_MATERIAL|PCT_OF_LABOR], rate, currency,
+               effective_from, status[DRAFT|APPROVED], approved_by, approved_at)
 ```
-Initial costing: **moving average** for materials, rate × actual time for labor/machine, overhead as % or per-hour; WO cost summary on completion; variance vs BOM standard. Costing consumes inventory events (ledger ids) — it does not write inventory. Exports to a future GL are an integration contract, not a table share. This is **operational production costing** (what did this work order cost); it produces no journal entries, tax or invoices in the current phase (A5).
+Append-only revisions; the end of a rate is derived from the next APPROVED row's `effective_from` per (factory, rate_type, workstation). An APPROVED rate row is never edited.
+
+### 10.2 Standard cost (planned) — effective-dated, immutable revisions
+
+```
+cost.standard_cost_series(id, item_id, factory_id, legal_entity_id, base_uom, currency)        UNIQUE(item_id, factory_id)
+cost.standard_cost_revision(id, series_id→, revision_no, status[DRAFT|IN_REVIEW|APPROVED|SUPERSEDED],
+                            kind[REVISION|CORRECTION], corrects_revision_id NULL, reason NULL,
+                            effective_from, bom_version_id, routing_version_id, lot_size_basis,
+                            total_per_base_uom, content_hash, approved_by, approved_at, published_at NULL,
+                            UNIQUE(series_id, revision_no))
+cost.standard_cost_element(id, revision_id→, line_no, cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD],
+                           component_item_id NULL, rtg_operation_ref NULL, cost_rate_id NULL,
+                           qty_per_base, unit_price_or_rate, price_source[MOVING_AVG|LAST_PURCHASE|MANUAL|RATE],
+                           amount_per_base_uom)
+```
+- A roll-up reads the approved BOM version, routing version and approved rates, and **snapshots** them into element lines (material price source is recorded). `total_per_base_uom` = sum of elements.
+- Revisions are **immutable once APPROVED** (trigger + service check, same pattern as BOM versions). A change is a new revision; Effectivity is expressed only by `effective_from`; the end of a revision is **derived** (the next APPROVED revision's `effective_from`), so approving a new revision never edits an old one. Effective dates must be strictly increasing per series. A correction is a new revision with `kind = CORRECTION` and `corrects_revision_id`; history is never rewritten.
+- `published_at` is set when the revision is placed on the outbox (`pms.cost.standard_revision.published`).
+
+### 10.3 Actual cost (what really happened)
+
+```
+cost.cost_ledger(id, occurred_at, factory_id, legal_entity_id, item_id, lot_id NULL, movement_ledger_id→inv(id only),
+                 wo_id NULL, qty, unit_cost, amount, currency,
+                 cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD|SCRAP],
+                 inventory_state[RAW|WIP|FG|SCRAP])                 -- append-only
+cost.production_cost(id, wo_id→, factory_id, legal_entity_id, item_id, lot_id NULL, scope[LOT|UNIT],
+                     qty_good, base_uom, currency, standard_revision_id→, cost_version, status[ESTIMATED|FINAL|SUPERSEDED],
+                     supersedes_id NULL, correction_reason NULL, total_amount, cost_per_base_uom, content_hash,
+                     finalized_at NULL, finalized_by NULL, published_at NULL,
+                     UNIQUE(wo_id, lot_id, cost_version))
+cost.production_cost_element(production_cost_id→, cost_element, amount_total, amount_per_base_uom)
+cost.production_cost_unit(production_cost_id→, serial_unit_id, unit_cost)              -- only for items flagged cost_granularity = UNIT
+cost.production_variance(id, production_cost_id→, standard_revision_id→, cost_element,
+                         variance_type[MATERIAL_PRICE|MATERIAL_USAGE|LABOR_RATE|LABOR_EFFICIENCY|OVERHEAD_SPENDING|OVERHEAD_VOLUME|SCRAP],
+                         standard_amount, actual_amount, variance_amount, favourable)
+```
+- Material is valued at the **PMS moving average of PMS raw-material receipts** (a PMS acquisition cost basis, not an accounting valuation); labor/machine = rate × actual time; overhead per the factory's absorption basis (rate row). The ledger references inventory ledger ids; costing **reads** inventory events and never writes inventory.
+- `ESTIMATED` results may be recomputed while the WO is open. `FINAL` is set at work-order close (decision pending, ADR-018 §10.5) and is then **immutable**. A later change is a new row with `cost_version + 1`, `supersedes_id` and a reason; the old row becomes `SUPERSEDED`-by-reference (status field is the only transition allowed; cost values never change).
+- Variance compares the FINAL result with the standard revision effective on the production date, per element and type. Variance is a **PMS analysis**; SMS does not compute or require it.
+
+### 10.4 Accounting-ready structure (no accounting built)
+
+Cost rows carry `legal_entity_id`, `factory_id`, `currency`, `cost_element`, `inventory_state`, source document ids and the inventory ledger id, are append-only/versioned, and hold **no valuation, transfer-price, tax or posting columns**. A future valuation module (RM/WIP/FG), production-variance accounting, or transfer-pricing layer can read these rows and add its own tables keyed by row id without altering them. See [ADR-018 §6](adr/ADR-018-manufacturing-cost-ownership.md).
+
+### 10.5 Legacy placeholder
+
+`item.standard_cost` (V5, `Item`, DTOs, web form) is a single non-authoritative number from Phase 2a. It is **superseded** by §10.2 and must never be published to SMS. It is removed by a migration when Phase 4 delivers standard revisions (doc 05).
 
 ## 10b. Appendix — FUTURE: transfer valuation & settlement (`tp`) — NOT part of the current phase
 
@@ -235,7 +289,7 @@ Outbox/inbox exist from the platform phase but are **dormant** until a partner i
 | bom, routing | bom, rtg | wo, planning, costing |
 | work orders / execution | wo | inv (post), qc, cost, reporting |
 | quality | qc | wo, inv (commands), reporting |
-| costing | cost | reporting |
+| costing (standard, actual, variance, history) | cost | reporting; integration publishes snapshots to SMS via outbox (read-only for SMS) |
 | integration | integ | — |
 
 ## 13. Migration & testing practice (mirrors SMS)
@@ -246,4 +300,4 @@ Outbox/inbox exist from the platform phase but are **dormant** until a partner i
 
 ## 14. Deliberately deferred
 
-Serial/lot policy engines beyond the `*_policy` JSON (e.g. complex serial formats), tax and GL postings for transfers, MRP/capacity tables, machine maintenance, subcontracting (use `proc` + `wo` extension), by-product costing, multi-currency, RLS policies (decide in Phase 2).
+Serial/lot policy engines beyond the `*_policy` JSON (e.g. complex serial formats), tax and GL postings for transfers, MRP/capacity tables, machine maintenance, subcontracting (use `proc` + `wo` extension), by-product costing, multi-currency and FX conversion, inventory valuation / WIP-FG valuation and variance postings (structure ready, see §10.4), RLS policies (decide in Phase 2).

@@ -73,6 +73,11 @@
 - SMS needs a `pms_product_link` and `pms_location_link` mapping, owned by SMS.
 - SMS `Supplier`/`PurchaseOrder` are retailer-to-supplier; a factory is *not* modelled as an SMS supplier by default. A factory-to-store shipment is a different document (`inbound_shipment`), not a PO, unless the business chooses "internal PO" semantics.
 
+### 6b. Cost (added with ADR-018)
+- SMS holds purchase cost only (`purchase_order_item.unit_cost`, V11); `stock_unit` has no cost and there is no COGS. Manufactured goods need cost snapshots from PMS (doc 03 §4.9) and a per-unit cost-basis read model; both are additive.
+- The business is now **buy + make + sell**, so one variant can have purchased and manufactured units; cost is attached per unit by origin.
+- PMS `item.standard_cost` (V5) is a single-number placeholder superseded by `cost.standard_cost_*` (doc 04 §10).
+
 ## 7. Reuse / extend / keep independent
 
 | Keep independent (do not touch) | Extend later (integration phase only) | Reuse as pattern in PMS |

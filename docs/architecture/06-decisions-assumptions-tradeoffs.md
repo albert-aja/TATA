@@ -12,6 +12,7 @@
 | D4 (A1) | **Multiple legal entities.** Organization, Legal Entity and Operating Location (store/factory) are distinct. Each factory and store belongs to exactly one legal entity; one entity may own many. Initial deployment may use one entity; no design may assume that. | ADR-015; 02 §8, §8.1; 04 `org`; 03 §4.7 |
 | D5 (A3) | **SMS manages discrete stock units only.** Lot-tracked goods from PMS become individual SMS stock units, each retaining its source lot (20 units of `LOT-202612-001` → 20 units). **No bulk lot-quantity inventory in SMS now.** Shipment, pallet, lot and serial references are preserved. | 03 §4.5, §4.8; 05 Phase 6 |
 | D6 (A5) | **No tax calculation/reporting, invoice generation, accounting journals/postings, or intercompany accounting settlement** in the current phase. Physical inventory movements and operational transfer documents are in scope. No partial accounting or tax subsystem. | 03 §4.7; 04 §10, §10b; 05 |
+| D7 (ADR-018) | **PMS owns manufacturing cost** (standard with material/labor/overhead breakdown, effective-dated revisions, actual production cost, variance, history; per factory/legal entity). **SMS holds immutable read-only snapshots** (factory, item, lot/unit, cost type, amount, currency, effective date, version, source ref) and uses them for margin. Purchase cost, standard cost, actual cost, inventory valuation cost, transfer price and retail price remain distinct. Business is **buy + make + sell**: purchased goods take cost from SMS receipts, manufactured goods from PMS snapshots. SMS margin for manufactured goods depends on PMS publishing finalized cost. No accounting built; model stays accounting-ready. | 03 §4.9; 04 §10; adr/ADR-018 |
 
 ## 2. Current phase vs future capability
 
@@ -22,10 +23,10 @@
 | Tracking | Per-item serial/lot flags, pallets as logistics entity, full trace across PMS→SMS | Advanced serial formats/policies |
 | SMS inventory | Discrete `stock_unit`s with source-trace fields; lot as a reference on each unit | Bulk lot-quantity inventory (separate, larger SMS enhancement) |
 | Transfers | Shipment, pallets, serials, lots, dispatch/receipt, reconciliation; `transfer_type` (same-entity / intercompany / external) derived from entities; intercompany dispatch permission + receiver entity acknowledgement; ownership change at receipt | Valuation, configurable transfer-pricing rules, settlement (internal charge / intercompany / commercial invoice) |
-| Finance | Operational production costing in PMS (WO cost summary, no postings) | Tax, invoices, journal entries, accounting/ERP integration, intercompany settlement |
+| Finance | Operational production costing in PMS: standard cost + breakdown, effective-dated revisions, actual cost, variance, history; SMS read-only cost snapshots and margin (no postings) | Tax, invoices, journal entries, accounting/ERP integration, intercompany settlement |
 | Integration | Shipment events, product/location links, outbox/inbox, idempotency (Phase 6, optional) | Optional `valuation` block on events, settlement events, sales-demand, production requests |
 
-Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, it is future.
+Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, it is future. **Cost information (standard/actual manufacturing cost) is not valuation and is in scope (D7); inventory valuation, WIP/FG valuation, variance postings and transfer pricing are still future.**
 
 ## 3. What the clarifications changed
 
@@ -45,7 +46,10 @@ Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, 
 | A7 | Pallets are optional on shipments. | Pallet-mandatory dispatch changes mobile flows. |
 | A8 | One shared Supabase project is acceptable; `principal_type` is set server-side, not user-editable. | Compliance may force separation; ADR-012 keeps the cost low. |
 | A9 | Product-link approval sits with SMS (consumer). | Governance may prefer joint approval. |
-| A10 | Single currency per legal entity where amounts exist (only costing today). | Multi-currency affects future finance layer. |
+| A10 | Single functional currency per legal entity where amounts exist (costing and purchase cost). Rows carry an ISO currency code; neither system converts. | Cross-currency margins are flagged "not comparable"; FX belongs to the future finance layer. |
+| A11 | Specific identification: a unit's margin uses the cost snapshot of its own lot/unit (ADR-018 §10.1). | Averaging policies approach valuation and need finance input. |
+| A12 | Actual cost becomes FINAL at work-order close; later changes are correction versions (ADR-018 §10.5). | Period-close finalization delays final margin. |
+| A13 | Cost and margin visibility is restricted by new SMS permissions (`COST_VIEW`, `MARGIN_VIEW`) and never reaches the storefront. | Wider exposure needs an explicit decision. |
 
 ## 5. Trade-offs, stated plainly
 
@@ -56,6 +60,7 @@ Rule of thumb: if it needs a price, a tax rate, a journal or an invoice number, 
 5. **Legal entity now vs later.** One extra master and FK now, versus retrofitting every shipment, scope and report later. It is not multi-tenancy.
 6. **Deferring valuation/settlement vs building it now.** Avoids a half-built accounting/tax subsystem and keeps focus on physical flow; intercompany transfers carry no financial support until the future phase, so finance must follow up manually. The future layer is designed to be additive, so the deferral should not force rework of inventory or shipment tables.
 7. **Intercompany as an operational flag only.** It adds governance (permission, acknowledgement, reporting) without financial meaning; the risk is users expecting more from the flag than it does — mitigated by documentation and UI wording.
+8. **Duplicated cost numbers (PMS master + SMS snapshots) vs SMS recomputation.** Two places hold the numbers, so reconciliation and immutability rules are mandatory; the benefit is that SMS carries no manufacturing logic and past margins are reproducible. Margin for manufactured goods waits on finalized PMS cost.
 
 ## 6. Next steps
 

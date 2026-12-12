@@ -49,9 +49,9 @@
 
 ### Phase 4 — Quality & costing (≈6–8 weeks)
 - Inspection plans/checklists, incoming/in-process/final inspections, defects, photos, NCR/rework; QC drives lot status.
-- Costing (operational production costing only — no accounting postings): moving-average material cost, labor/machine/overhead rates, WO cost summary and variance.
+- Costing (operational production costing only — no accounting postings; ADR-018): approved cost rates per factory; **standard cost revisions** (effective-dated, immutable, material/labor/machine/overhead breakdown, approval); append-only cost ledger from real consumption; **production cost result** per WO/lot (ESTIMATED → FINAL at WO close, correction versions); variance vs the applicable standard; publish standard revisions and FINAL/corrected costs to the outbox (dormant until Phase 6). Migration removing the legacy `item.standard_cost` placeholder and adding `item.cost_granularity`.
 - Mobile QC flows with photo attachments (object storage).
-- *Exit:* incoming materials quarantined until QC pass; WO cost reported.
+- *Exit:* incoming materials quarantined until QC pass; WO cost reported with variance; a FINAL production cost and an APPROVED standard revision can be published.
 
 ### Phase 5 — Dispatch, reporting & pilot (≈6 weeks)
 - Finished-goods staging, pallet building, loading verification, dispatch documents, `shipment` documents to generic ship-to parties (customers/warehouses) — still no SMS. Shipments carry `transfer_type` (same-entity / intercompany / external sale, derived from legal entities), legal-entity refs, and serial/lot/pallet references. Intercompany adds a dispatch permission and a receiver entity acknowledgement; physical flow is identical for all types.
@@ -65,7 +65,8 @@
 - Finalize `contracts/` v1 (shipment dispatched/received/reconciled).
 - PMS: `integration` module (partner config, delivery worker, sync APIs, reconciliation job/UI).
 - SMS (separate PR series, additive only): `integration` package (outbox, inbox, partner config), `pms_product_link`, `pms_location_link`, `inbound_shipment` receipt flow, reconciliation UI; mobile receipt screen in worker app. Inventory changes (decision A3): **source-trace columns** on `stock_unit` (`external_shipment_id`, `external_shipment_line_id`, `external_pallet_code`, `external_lot_no`, `external_serial_no`); receipt expands each received quantity into **individual stock units** that keep the source lot (20 units of `LOT-202612-001` → 20 units); idempotent unit creation key; `legal_entity` table and `store.legal_entity_id`. **No bulk lot-quantity inventory in SMS.** Schema in doc 03 §4.8.
-- Contract tests on both sides, chaos tests (duplicate, delayed, out-of-order, dead-letter, partner down).
+- **Cost slice (ADR-018, doc 03 §4.9)**, delivered after the shipment trio: `mfg_cost_snapshot` (+ elements, insert-only), cost events (`standard_revision.published`, `production_finalized`, `correction_published`), digest/pull reconciliation, `stock_unit` trace additions (`external_item_code`, `external_factory_ref`), receipt-line base-UoM fields, unit cost-basis read model, `COST_VIEW`/`MARGIN_VIEW` permissions, margin report for **purchased and manufactured** goods. Manufactured margin is *indicative* until a FINAL actual exists.
+- Contract tests on both sides, chaos tests (duplicate, delayed, out-of-order, dead-letter, partner down) — including cost events arriving before/after shipments and version gaps.
 - *Exit:* factory dispatch → store receipt → reconciliation, with idempotency and full audit; both systems still function if the other is disabled.
 
 ### Phase 7+ — Advanced (backlog, no commitment)
@@ -95,6 +96,9 @@ PMS Phases 1–5 need no change to `core-backend`, `sms-web`, `workerapp-mobile`
 | Correct docs: outbox is not implemented | Avoid false assumptions | None |
 | Add `principal_type` claim check to staff chain (needs Supabase config) | Align with ADR-002 | Low |
 
+### Tier 1b — Optional early SMS track: margin on **purchased** goods (no PMS dependency)
+Link each `stock_unit` to the purchase receipt item that created it (verify `stock_movement.reference_*` suffices), add the unit cost-basis read model for `origin = PURCHASED`, `COST_VIEW`/`MARGIN_VIEW` permissions and a margin report. Delivers value for the buy-and-sell side now and builds the read model the manufactured side later plugs into. Needs the open decisions on margin basis and visibility (ADR-018 §10.1, §10.7).
+
 ### Tier 2 — Integration phase (Phase 6), additive only
 SMS outbox/inbox + integration config; product/location link tables; inbound shipment receipt; lot/quantity receipt path. All in a new package and new Flyway migrations (V47+), feature-flagged, off by default.
 
@@ -121,6 +125,9 @@ Splitting Fleet/E-commerce from `core-backend`; sharing a library with PMS day o
 | R13 | Intercompany transfers happen with no system support for valuation/settlement in this phase | Finance handles follow-up manually; inconsistent practice | Documented as out of scope (A5); shipment keeps entity refs + type so finance can report; future layer designed additively |
 | R14 | Legal-entity configuration disagrees between PMS and SMS | Wrong transfer type | Entity refs on shipment, `ENTITY_MISMATCH` in reconciliation, override requires permission + reason; shared entity codes governed by admin checklist |
 | R15 | Serial/lot data mismatch across systems (missing/duplicate serials) | Stuck receipts | Explicit mismatch table (doc 03 §4.5), quarantine states, audited override |
+| R16 | Cost duplicated across systems drifts, or SMS shows a final margin from a provisional standard | Wrong profitability decisions | Insert-only snapshots + content hash; digest reconciliation; margin labelled `finality`; final margin only from FINAL actual; hash mismatch = alert, never overwrite |
+| R17 | Cost cannot be joined to units (missing lot/factory/item/UoM in shipment or trace) | Manufactured units stay `UNKNOWN` cost | Shipment contract requires lot, `manufactured_at`, factory, item code, base-UoM qty (doc 03 §4.9); `COST_NOT_FINALIZED`/unmapped reporting |
+| R18 | Existing `item.standard_cost` placeholder mistaken for the cost master | Two competing standards | Marked superseded (doc 04 §10.5); never published; removed in Phase 4 |
 | R8 | Scope creep toward "full ERP" | Delay | Phase gates; backlog for Phase 7+ |
 | R9 | Duplicate foundation code drifts between systems | Inconsistent behavior | Copy-then-extract rule (ADR-006); common error contract documented |
 | R10 | Costing wrong due to ledger/cost timing | Bad margins | Cost ledger keyed to movement ids; variance reports; accountant review in pilot |
@@ -134,5 +141,6 @@ Splitting Fleet/E-commerce from `core-backend`; sharing a library with PMS day o
 2. Who performs finance follow-up of intercompany transfers in the meantime, and what report do they need from shipments (entity, type, items, quantities)?
 3. Label standard: GS1 (SSCC/GS1-128) acceptable? Printer models?
 4. Which factory is the pilot, and what are the first 3 materials/products?
-5. Languages for PMS (SMS has i18n) and currency needs (no tax in current phase).
-6. Preferred cloud/object storage for photos and documents (Supabase Storage as in SMS?).
+5. Cost decisions (ADR-018 §10): margin basis, lot vs unit granularity, currency, FINAL timing, standard-cost approval, overhead absorption, cost/margin visibility, commission-on-margin, backfill of existing stock.
+6. Languages for PMS (SMS has i18n) and currency needs (no tax in current phase).
+7. Preferred cloud/object storage for photos and documents (Supabase Storage as in SMS?).
