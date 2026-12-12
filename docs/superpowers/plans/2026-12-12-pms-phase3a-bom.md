@@ -1,6 +1,6 @@
 # PMS Phase 3a — BOM, versions, approval (plan)
 
-Design: `docs/superpowers/specs/2026-12-12-pms-phase3a-bom-design.md`. Branch `feat/pms-phase3a-bom` (worktree `../SMS-3a`, off `main`). Migration is `V10__bom.sql` (after 2c-1's `V8`); 2c-2 also plans `V9`, so the second branch to merge renumbers.
+Design: `docs/superpowers/specs/2026-12-12-pms-phase3a-bom-design.md`. Branch `feat/pms-phase3a-bom` (worktree `../SMS-3a`, off `main`). Migration is `V10__bom.sql` (after 2c-2's `V9`).
 
 ### Task 1: Schema, permissions, item `kind` in `ItemInfo`
 - [ ] `BomSchemaIT`: tables exist; trigger blocks editing lines/header of APPROVED versions; one open and one APPROVED version per BOM; permissions seeded with the role sets in the design.
