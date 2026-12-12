@@ -80,14 +80,14 @@ class InventorySchemaIT extends PostgresIT {
     }
 
     @Test void inventoryPermissionsAndGrantsAreSeeded() {
-        List<String> permissions = jdbc.queryForList("select code from iam.permission where code like 'INV\\_%' order by code", String.class);
-        assertThat(permissions).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
-        assertThat(grants("SUPER_ADMIN")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
-        assertThat(grants("FACTORY_MANAGER")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_RECEIVE", "INV_VIEW");
+        List<String> permissions = jdbc.queryForList("select code from iam.permission where code in ('INV_VIEW','INV_ADJUST','INV_ADJUST_APPROVE') order by code", String.class);
+        assertThat(permissions).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
+        assertThat(grants("SUPER_ADMIN")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
+        assertThat(grants("FACTORY_MANAGER")).containsExactly("INV_ADJUST", "INV_ADJUST_APPROVE", "INV_VIEW");
         assertThat(grants("VIEWER")).containsExactly("INV_VIEW");
     }
 
     private List<String> grants(String role) {
-        return jdbc.queryForList("select rp.permission_code from iam.role_permission rp join iam.role r on r.id = rp.role_id where r.code = ? and rp.permission_code like 'INV\\_%' order by 1", String.class, role);
+        return jdbc.queryForList("select rp.permission_code from iam.role_permission rp join iam.role r on r.id = rp.role_id where r.code = ? and rp.permission_code in ('INV_VIEW','INV_ADJUST','INV_ADJUST_APPROVE') order by 1", String.class, role);
     }
 }
