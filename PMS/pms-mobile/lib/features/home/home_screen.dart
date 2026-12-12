@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/auth/auth_controller.dart';
+
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(authControllerProvider).me;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('TATA Production'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Hello, ${me?.fullName ?? ''}', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 16),
+          if (me?.can('INV_VIEW') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.qr_code_scanner),
+                title: const Text('Scan / stock lookup'),
+                onTap: () => context.push('/lookup'),
+              ),
+            ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.sync),
+              title: const Text('Offline queue'),
+              onTap: () => context.push('/queue'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
