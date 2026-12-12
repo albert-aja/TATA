@@ -1,0 +1,49 @@
+package com.pms.inventory;
+
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/pallets")
+class PalletController {
+
+    private final PalletService service;
+
+    PalletController(PalletService service) {
+        this.service = service;
+    }
+
+    @GetMapping @PreAuthorize("hasAuthority('INV_VIEW')")
+    List<PalletSummary> list(@RequestParam(required = false) UUID warehouseId, @RequestParam(required = false) String status,
+                             @RequestParam(required = false) String code, @RequestParam(defaultValue = "200") int limit) {
+        return service.list(warehouseId, status, code, limit);
+    }
+
+    @GetMapping("/{id}") @PreAuthorize("hasAuthority('INV_VIEW')")
+    PalletResponse get(@PathVariable UUID id) { return service.get(id); }
+
+    /** Idempotency-Key is optional (a new pallet holds no stock) but honoured when sent: a repeat returns the original with duplicate = true (200). */
+    @PostMapping @PreAuthorize("hasAuthority('INV_PALLET')")
+    ResponseEntity<PalletResponse> create(@RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody PalletRequest req) {
+        PalletResponse res = service.create(req, key);
+        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+    }
+
+    @PostMapping("/{id}/close") @PreAuthorize("hasAuthority('INV_PALLET')")
+    PalletResponse close(@PathVariable UUID id) { return service.close(id); }
+
+    @PostMapping("/{id}/reopen") @PreAuthorize("hasAuthority('INV_PALLET')")
+    PalletResponse reopen(@PathVariable UUID id) { return service.reopen(id); }
+}

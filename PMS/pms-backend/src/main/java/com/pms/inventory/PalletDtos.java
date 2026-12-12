@@ -1,0 +1,28 @@
+package com.pms.inventory;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+record PalletRequest(@NotNull UUID warehouseId, UUID binId) { }
+
+record PalletContentRequest(@NotNull UUID itemId, @Size(max = 60) String lotNo, UUID lotId, String inventoryClass,
+                            @NotNull @Digits(integer = 14, fraction = 4) BigDecimal qty, @Size(max = 5000) List<@Size(max = 100) String> serials) { }
+
+record PalletContentsRequest(@Valid @Size(max = 200) List<PalletContentRequest> lines) { }
+
+record PalletContentResponse(UUID itemId, String itemCode, String itemName, UUID lotId, String lotNo, String inventoryClass, BigDecimal qty, String uom, List<String> serials) { }
+
+record PalletResponse(UUID id, String code, UUID factoryId, UUID warehouseId, UUID binId, String status, Instant labelPrintedAt, UUID createdBy, long version,
+                      List<PalletContentResponse> contents, boolean consistent, boolean duplicate) {
+    PalletResponse asDuplicate() {
+        return new PalletResponse(id, code, factoryId, warehouseId, binId, status, labelPrintedAt, createdBy, version, contents, consistent, true);
+    }
+}
+
+record PalletSummary(UUID id, String code, UUID factoryId, UUID warehouseId, UUID binId, String status, int contentCount, Instant createdAt) { }
