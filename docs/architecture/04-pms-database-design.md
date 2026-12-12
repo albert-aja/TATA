@@ -189,7 +189,7 @@ QC outcomes **drive** inventory status through service calls (PASS → release l
 
 PMS owns **standard cost, its breakdown, effective-dated revisions, actual production cost, variance and cost history**. SMS only receives immutable snapshots (doc 03 §4.9). Cost here is **operational production costing**: what a unit/lot should cost and what it did cost. It is **not** inventory valuation, not a transfer price, and produces no journal entries, tax or invoices in the current phase (A5). The six cost/price concepts are defined in [ADR-018 §3](adr/ADR-018-manufacturing-cost-ownership.md); decisions are closed in ADR-018 §10.
 
-Everything below is keyed by **factory** and carries **legal entity** and **currency** (ISO 4217; IDR initially), so different factories/entities can have different costs for the same item. Currency columns: `currency` (original), and where conversion applies `reporting_currency`, `reporting_amount`, `fx_rate_ref` (all nullable while everything is IDR; FX master deferred, ADR-018 §10.3).
+Everything below is keyed by **factory** and carries **legal entity** and **currency** (ISO 4217; IDR initially), so different factories/entities can have different costs for the same item. FX: PMS has no FX master; it may consume FX data published by SMS **read-only and optionally** (Finance owns policy and approval, ADR-018 §15.5) and is IDR-only without it; mixed-currency calculations are rejected. Currency columns: `currency` (original), and where conversion applies `reporting_currency`, `reporting_amount`, `fx_rate_ref` (all nullable while everything is IDR; FX master deferred, ADR-018 §10.3).
 
 ### 10.1 Shared lifecycle (rates, overhead rules, standard revisions)
 
@@ -219,16 +219,17 @@ cost.overhead_allocation_rule(id, pool_id→, rule_no, allocation_basis[LABOR_HO
 ```
 cost.standard_cost_series(id, item_id, factory_id, legal_entity_id, base_uom, currency)        UNIQUE(item_id, factory_id)
 cost.standard_cost_revision(id, series_id→, revision_no, status[lifecycle §10.1],
-                            kind[REVISION|CORRECTION], corrects_revision_id NULL, reason NULL,
+                            kind[REVISION|CORRECTION], costing_basis[MANUFACTURED|ASSEMBLED], corrects_revision_id NULL, reason NULL,
                             effective_from, bom_version_id, routing_version_id, lot_size_basis,
                             total_per_base_uom, content_hash, prepared_by, submitted_at, approved_by, approved_at,
                             published_at NULL, UNIQUE(series_id, revision_no))
 cost.standard_cost_element(id, revision_id→, line_no, cost_element[MATERIAL|LABOR|MACHINE|OVERHEAD],
                            component_item_id NULL, rtg_operation_ref NULL, cost_rate_id NULL,
                            overhead_allocation_rule_id NULL, qty_per_base, unit_price_or_rate,
-                           price_source[MOVING_AVG|LAST_PURCHASE|MANUAL|RATE|OVERHEAD_RULE], amount_per_base_uom)
+                           price_source[MOVING_AVG|LAST_PURCHASE|MANUAL|RATE|OVERHEAD_RULE|COMPONENT_STANDARD], amount_per_base_uom)
 ```
 - A roll-up reads the approved BOM version, routing version, **approved** rates and overhead rules and **snapshots** them into element lines. `total_per_base_uom` = sum of elements.
+- **Assembled goods** (`costing_basis = ASSEMBLED`) get an **approved derived cost**: the roll-up of the approved assembly BOM's component costs (`COMPONENT_STANDARD` for PMS-made components, `LAST_PURCHASE`/`MOVING_AVG` for bought ones) plus assembly labor/machine/overhead. SMS never sums components itself (ADR-018 §15.2).
 - A correction is a new revision with `kind = CORRECTION` and `corrects_revision_id`; history is never rewritten.
 - **Only revisions at `APPROVED` or later are published** to the outbox (`pms.cost.standard_revision.published`); `published_at` is set then. `DRAFT`/`SUBMITTED` never leave PMS.
 
