@@ -1,0 +1,25 @@
+package com.pms.procurement;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+record ReceiptLineRequest(UUID poLineId, @NotNull UUID itemId, UUID binId, @NotNull BigDecimal qty, @NotBlank @Size(max = 10) String uom,
+                          @Size(max = 60) String lotNo, Instant manufacturedAt, Instant expiresAt, String inventoryClass, List<@Size(max = 100) String> serials) { }
+
+record ReceiptRequest(@NotNull UUID warehouseId, UUID poId, UUID supplierId, @Size(max = 60) String deliveryNoteNo,
+                      @NotEmpty @Valid List<ReceiptLineRequest> lines) { }
+
+record ReceiptLineResponse(int lineNo, UUID poLineId, UUID itemId, String itemCode, UUID binId, String lotNo, Instant manufacturedAt, Instant expiresAt,
+                           BigDecimal qty, String uom, String inventoryClass, List<String> serials) { }
+
+record ReceiptResponse(UUID id, String no, UUID factoryId, UUID warehouseId, UUID poId, String poNo, UUID supplierId, String supplierCode, String status,
+                       String deliveryNoteNo, UUID createdBy, UUID postedBy, Instant postedAt, long version, List<ReceiptLineResponse> lines) { }
+
+record ReceiptSummary(UUID id, String no, UUID factoryId, UUID warehouseId, UUID poId, UUID supplierId, String supplierCode, String status, int lineCount, Instant createdAt) { }
