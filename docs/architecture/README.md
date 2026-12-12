@@ -24,7 +24,7 @@ Architecture set for introducing the Production Management System (PMS) next to 
 6. **PMS standalone first.** Integration code lives in an isolated, removable module and is built in Phase 6; PMS Phases 1–5 need no SMS change.
 7. **Backend-enforced scope.** Organization → legal entity → factory/warehouse, plus explicit cross-location grants; enforced in the data layer with negative tests.
 8. **One PMS deployable** (modular monolith), no microservices, no broker, no shared library on day one.
-9. **Manufacturing cost belongs to PMS** (ADR-018): standard (with breakdown, effective-dated), actual and variance live only in PMS; SMS keeps immutable read-only snapshots for margin. Purchased goods keep SMS acquisition cost. Valuation, transfer price and retail price stay separate concepts. SMS margin for manufactured goods waits on finalized PMS cost.
+9. **Manufacturing cost belongs to PMS** (ADR-018, decisions closed 2026-12-12): standard (breakdown, approval lifecycle, effective-dated), actual (FINAL at WO close, adjustments as new versions) and variance live only in PMS; overhead allocation is configured per factory. SMS keeps immutable read-only snapshots, explicit cost statuses (`KNOWN`/`ESTIMATED`/`PENDING`/`UNKNOWN`, never zero) and **immutable margin records** for reproducible profitability; IDR initially with ISO 4217/FX-ready fields. Purchased goods keep SMS acquisition cost. Dedicated cost/margin permissions are enforced in the backend. Valuation, transfer price and retail price stay separate concepts.
 
 ## Repository layout
 
