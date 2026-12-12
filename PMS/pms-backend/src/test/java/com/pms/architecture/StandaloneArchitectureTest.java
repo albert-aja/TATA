@@ -111,4 +111,16 @@ class StandaloneArchitectureTest {
             classes().that().resideInAPackage("com.pms.procurement..")
                     .and().areAssignableTo(org.springframework.data.repository.Repository.class)
                     .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service");
+
+    @ArchTest
+    static final ArchRule bomUsesOnlyPublicItemApis =
+            noClasses().that().resideInAPackage("com.pms.bom..")
+                    .should().dependOnClassesThat().resideInAnyPackage("com.pms.org..", "com.pms.iam..", "com.pms.inventory..")
+                    .because("bom reaches items through ItemQuery/UomService and never touches other modules");
+
+    @ArchTest
+    static final ArchRule itemAndInventoryDoNotDependOnBom =
+            noClasses().that().resideInAnyPackage("com.pms.item..", "com.pms.inventory..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.bom..")
+                    .because("dependencies point from production to masters, never back");
 }
