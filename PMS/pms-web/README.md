@@ -2,7 +2,9 @@
 
 Production Web for the standalone PMS (React 19, TypeScript, Vite, MUI). It talks only to `pms-backend`; it has no dependency on the SMS apps.
 
-## Status — Phase 2c-1
+## Status — Phase 2c-2
+
+Pallets (Phase 2c-2): **Pallets** (SSCC-18 list, create, contents editor with lot/serial rules, close/reopen, label print with barcode text, consistency warning) and **Putaway** (tasks created from a pallet, completed with an `Idempotency-Key` that is reused on retry). Phase 2c-1:
 
 Procurement (Phase 2c-1): **Suppliers** (organization-wide manage), **Purchase orders** (list, form, detail with submit / approve / reject / cancel / close; approver is never the submitter) and **Goods receipts** (form prefilled from a PO, lot/serial/bin/expiry inputs, detail with post / cancel). Posting a receipt sends an `Idempotency-Key` header; a retry of the same attempt reuses the key. 
 ## Phase 2b
