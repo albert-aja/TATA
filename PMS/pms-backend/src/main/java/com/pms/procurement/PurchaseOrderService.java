@@ -176,7 +176,8 @@ class PurchaseOrderService {
     }
 
     // ------------------------------------------------------------ hooks for goods receipts (same module)
-    record OpenLine(UUID id, int lineNo, UUID itemId, BigDecimal qty, String uom, BigDecimal receivedQty) { }
+    /** orderedBase / receivedBase are in the item's base unit, so progress never drifts through unit rounding. */
+    record OpenLine(UUID id, int lineNo, UUID itemId, BigDecimal qty, String uom, BigDecimal receivedQty, BigDecimal orderedBase, BigDecimal receivedBase) { }
     record LockedPo(UUID id, UUID factoryId, UUID supplierId, PurchaseOrderStatus status, List<OpenLine> lines) { }
 
     /** Locks the PO header (serializing concurrent receipts) and returns its lines; callers must run in a transaction. */
@@ -191,12 +192,18 @@ class PurchaseOrderService {
         return new LockedPo(p.getId(), p.getFactoryId(), p.getSupplierId(), p.getStatus(), openLines(poId));
     }
 
-    /** Adds received quantities (in each PO line's UoM) and moves the PO to PARTIAL or CLOSED. Caller holds the lock. */
-    void applyReceived(UUID poId, Map<UUID, BigDecimal> receivedByLine) {
-        receivedByLine.forEach((lineId, qty) ->
-                jdbc.update("update proc.purchase_order_line set received_qty = received_qty + ? where id = ?", qty, lineId));
+    /** Adds received quantities (in each line's item base unit) and moves the PO to PARTIAL or CLOSED. Caller holds the lock. */
+    void applyReceived(UUID poId, Map<UUID, BigDecimal> receivedBaseByLine) {
         PurchaseOrder p = lock(poId);
-        boolean complete = jdbc.queryForObject("select bool_and(received_qty >= qty) from proc.purchase_order_line where po_id = ?", Boolean.class, poId);
+        for (OpenLine l : openLines(poId)) {
+            BigDecimal add = receivedBaseByLine.get(l.id());
+            if (add == null) continue;
+            BigDecimal base = l.receivedBase().add(add);
+            ItemInfo item = items.find(l.itemId()).orElseThrow();
+            jdbc.update("update proc.purchase_order_line set received_base = ?, received_qty = ? where id = ?", base,
+                    uoms.convert(l.itemId(), base, item.baseUom(), l.uom(), SCALE), l.id());
+        }
+        boolean complete = openLines(poId).stream().allMatch(l -> l.receivedBase().compareTo(l.orderedBase()) >= 0);
         p.setStatus(complete ? PurchaseOrderStatus.CLOSED : PurchaseOrderStatus.PARTIAL);
         orders.saveAndFlush(p);
         audit.record(complete ? "PO_CLOSED" : "PO_PARTIALLY_RECEIVED", "purchase_order", poId, p.getFactoryId(), null, Map.of("status", p.getStatus().name()));
@@ -252,7 +259,7 @@ class PurchaseOrderService {
     }
 
     private boolean anyReceived(UUID poId) {
-        return jdbc.queryForObject("select count(*) from proc.purchase_order_line where po_id = ? and received_qty > 0", Integer.class, poId) > 0;
+        return jdbc.queryForObject("select count(*) from proc.purchase_order_line where po_id = ? and (received_base > 0 or received_qty > 0)", Integer.class, poId) > 0;
     }
 
     /** Supplier must be active, every item active in the factory, quantity positive and the unit convertible to the item's base unit. */
@@ -322,9 +329,15 @@ class PurchaseOrderService {
     }
 
     private List<OpenLine> openLines(UUID poId) {
-        return jdbc.query("select id, line_no, item_id, qty, uom, received_qty from proc.purchase_order_line where po_id = ? order by line_no",
-                (rs, n) -> new OpenLine(rs.getObject("id", UUID.class), rs.getInt("line_no"), rs.getObject("item_id", UUID.class), rs.getBigDecimal("qty"),
-                        rs.getString("uom"), rs.getBigDecimal("received_qty")), poId);
+        return jdbc.query("select id, line_no, item_id, qty, uom, received_qty, received_base from proc.purchase_order_line where po_id = ? order by line_no",
+                (rs, n) -> {
+                    UUID itemId = rs.getObject("item_id", UUID.class);
+                    BigDecimal qty = rs.getBigDecimal("qty");
+                    String uom = rs.getString("uom");
+                    String base = items.find(itemId).map(ItemInfo::baseUom).orElse(uom);
+                    return new OpenLine(rs.getObject("id", UUID.class), rs.getInt("line_no"), itemId, qty, uom, rs.getBigDecimal("received_qty"),
+                            uoms.convert(itemId, qty, uom, base, SCALE), rs.getBigDecimal("received_base"));
+                }, poId);
     }
 
     private String supplierCode(UUID supplierId) {

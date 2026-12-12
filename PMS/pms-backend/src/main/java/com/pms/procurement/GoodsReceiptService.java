@@ -218,7 +218,8 @@ class GoodsReceiptService {
         } catch (NotFoundException e) {
             throw new BusinessRuleException("Purchase order not found");
         }
-        if (!po.factoryId().equals(factoryId) || !scope.current().can(VIEW, po.factoryId())) {
+        // the caller already holds INV_RECEIVE on a warehouse of this factory, so a PO of the same factory is fair game (warehouse-only clerks receive too)
+        if (!po.factoryId().equals(factoryId)) {
             throw new BusinessRuleException("Purchase order not found");
         }
         checkSupplierMatches(po, req.supplierId() == null ? po.supplierId() : req.supplierId());
@@ -240,7 +241,7 @@ class GoodsReceiptService {
 
     /**
      * Dry-runs everything posting would check (PO state, item belongs to PO line, open quantity, tracking, units, locations).
-     * Returns the received quantity per PO line in that line's unit. {@code po} must be the locked copy when called from post.
+     * Returns the received quantity per PO line in the item's base unit. {@code po} must be the locked copy when called from post.
      */
     private Map<UUID, BigDecimal> validate(UUID factoryId, UUID warehouseId, PurchaseOrderService.LockedPo po, List<Line> lines, boolean atPost) {
         if (po != null && po.status() != PurchaseOrderStatus.APPROVED && po.status() != PurchaseOrderStatus.PARTIAL) {
@@ -262,7 +263,7 @@ class GoodsReceiptService {
                     if (!pl.itemId().equals(l.itemId())) {
                         throw new BusinessRuleException("The item does not match the purchase order line");
                     }
-                    received.merge(pl.id(), uoms.convert(l.itemId(), l.qty(), l.uom(), pl.uom(), SCALE), BigDecimal::add);
+                    received.merge(pl.id(), uoms.convert(l.itemId(), l.qty(), l.uom(), items.find(l.itemId()).orElseThrow().baseUom(), SCALE), BigDecimal::add);
                 }
                 posting.validate(command(factoryId, warehouseId, UUID.randomUUID(), l));
             } catch (BusinessRuleException e) {
@@ -271,10 +272,11 @@ class GoodsReceiptService {
         }
         received.forEach((lineId, qty) -> {
             PurchaseOrderService.OpenLine pl = poLines.get(lineId);
-            BigDecimal open = pl.qty().subtract(pl.receivedQty());
+            BigDecimal open = pl.orderedBase().subtract(pl.receivedBase());
             if (qty.compareTo(open) > 0) {
-                throw new BusinessRuleException("Receiving " + qty.stripTrailingZeros().toPlainString() + " " + pl.uom() + " exceeds the open quantity "
-                        + open.stripTrailingZeros().toPlainString() + " " + pl.uom() + " of purchase order line " + pl.lineNo());
+                String base = items.find(pl.itemId()).orElseThrow().baseUom();
+                throw new BusinessRuleException("Receiving " + qty.stripTrailingZeros().toPlainString() + " " + base + " exceeds the open quantity "
+                        + open.stripTrailingZeros().toPlainString() + " " + base + " of purchase order line " + pl.lineNo());
             }
         });
         return received;

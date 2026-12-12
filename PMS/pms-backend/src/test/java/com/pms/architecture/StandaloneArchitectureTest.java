@@ -81,4 +81,34 @@ class StandaloneArchitectureTest {
             classes().that().resideInAPackage("com.pms.inventory..")
                     .and().areAssignableTo(org.springframework.data.repository.Repository.class)
                     .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service");
+
+    @ArchTest
+    static final ArchRule procurementDoesNotTouchOrgOrIam =
+            noClasses().that().resideInAPackage("com.pms.procurement..")
+                    .should().dependOnClassesThat().resideInAnyPackage("com.pms.org..", "com.pms.iam..")
+                    .because("procurement reaches locations through platform.scope interfaces only");
+
+    @ArchTest
+    static final ArchRule nobodyDependsOnProcurement =
+            noClasses().that().resideOutsideOfPackage("com.pms.procurement..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.procurement..")
+                    .because("procurement sits on top of inventory and item; the dependency never points back");
+
+    @ArchTest
+    static final ArchRule procurementUsesOnlyThePublicInventoryAndItemApis =
+            noClasses().that().resideInAPackage("com.pms.procurement..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage("com.pms.inventory..", "com.pms.item..").and(
+                            new DescribedPredicate<JavaClass>("not part of the public API of inventory or item") {
+                                @Override public boolean test(JavaClass c) {
+                                    return !java.util.Set.of("InventoryPostingService", "PostingCommand", "PostingResult", "LotSpec", "MovementKind", "InventoryClass",
+                                            "ItemQuery", "ItemInfo", "UomService").contains(c.getSimpleName());
+                                }
+                            }))
+                    .because("procurement posts stock only through InventoryPostingService and reads items only through ItemQuery/UomService");
+
+    @ArchTest
+    static final ArchRule procurementRepositoriesAreOnlyUsedByProcurementServices =
+            classes().that().resideInAPackage("com.pms.procurement..")
+                    .and().areAssignableTo(org.springframework.data.repository.Repository.class)
+                    .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service");
 }

@@ -187,9 +187,9 @@ class PurchaseOrderApiIT extends PostgresIT {
     @Test void cancelRules() throws Exception {
         UUID id = submitted();
         act(approver, id, "approve", null).andExpect(status().isOk());
-        jdbc.update("update proc.purchase_order_line set received_qty = 1 where po_id = ?", id);
+        jdbc.update("update proc.purchase_order_line set received_qty = 1, received_base = 1 where po_id = ?", id);
         act(buyer, id, "cancel", null).andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("close")));
-        jdbc.update("update proc.purchase_order_line set received_qty = 0 where po_id = ?", id);
+        jdbc.update("update proc.purchase_order_line set received_qty = 0, received_base = 0 where po_id = ?", id);
         act(buyer, id, "cancel", null).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         act(buyer, id, "cancel", null).andExpect(status().isConflict());
     }

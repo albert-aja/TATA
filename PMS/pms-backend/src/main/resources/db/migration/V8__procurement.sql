@@ -44,7 +44,8 @@ create table proc.purchase_order_line (
     item_id      uuid not null references item.item(id),
     qty          numeric(18,4) not null check (qty > 0),
     uom          varchar(10) not null,
-    received_qty numeric(18,4) not null default 0 check (received_qty >= 0),
+    received_qty numeric(18,4) not null default 0 check (received_qty >= 0),   -- in the line's unit, for display (rounded)
+    received_base numeric(18,4) not null default 0 check (received_base >= 0), -- in the item's base unit: the exact progress used for open quantity and completion
     unique (po_id, line_no)
 );
 

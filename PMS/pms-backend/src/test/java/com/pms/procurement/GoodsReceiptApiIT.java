@@ -168,6 +168,19 @@ class GoodsReceiptApiIT extends PostgresIT {
         assertThat(stock(plain).compareTo(new BigDecimal("7"))).isZero();
     }
 
+    @Test void unitRoundingNeverBlocksCompletionOfAPoLine() throws Exception {
+        UUID p2 = approvedPo(supplier);
+        UUID l2 = poLine(p2, 1, ctnItem, "1", "CTN");
+        for (int i = 0; i < 3; i++) {
+            UUID id = create(receiver, body(wa, p2, null, line(l2, ctnItem, "4", "PCS", null)));
+            act(receiver, id, "post").andExpect(status().isOk());
+        }
+        assertThat(poStatus(p2)).isEqualTo("CLOSED");
+        assertThat(jdbc.queryForObject("select received_base from proc.purchase_order_line where id = ?", BigDecimal.class, l2)).isEqualByComparingTo("12");
+        assertThat(receivedOf(l2)).isEqualByComparingTo("1");
+        createRaw(receiver, body(wa, p2, null, line(l2, ctnItem, "1", "PCS", null))).andExpect(status().isUnprocessableEntity());
+    }
+
     @Test void aLaterLineFailingLeavesNothingBehind() throws Exception {
         UUID id = create(receiver, body(wa, po, null, line(poLinePlain, plain, "3", "KG", null), line(poLineCtn, ctnItem, "12", "PCS", null)));
         jdbc.update("update item.item_factory set active = false where item_id = ?", ctnItem);

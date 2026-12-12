@@ -43,6 +43,7 @@ class ProcurementSchemaIT extends PostgresIT {
         assertThatThrownBy(() -> poLine(2, "0", "0")).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> poLine(3, "-1", "0")).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> poLine(4, "5", "-1")).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("update proc.purchase_order_line set received_base = -1 where po_id = ?", po)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> poLine(1, "5", "0")).isInstanceOf(DataAccessException.class);
     }
 
