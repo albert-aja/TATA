@@ -135,4 +135,22 @@ class StandaloneArchitectureTest {
             noClasses().that().resideInAnyPackage("com.pms.item..", "com.pms.inventory..", "com.pms.bom..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.routing..")
                     .because("dependencies point from production to masters, never back");
+
+    @ArchTest
+    static final ArchRule workOrdersUseOnlyPublicApis =
+            noClasses().that().resideInAPackage("com.pms.wo..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage("com.pms.org..", "com.pms.iam..", "com.pms.inventory..", "com.pms.procurement..").or(
+                            JavaClass.Predicates.resideInAnyPackage("com.pms.bom..", "com.pms.routing..").and(
+                                    new DescribedPredicate<JavaClass>("not BomQuery/RoutingQuery") {
+                                        @Override public boolean test(JavaClass c) {
+                                            return !java.util.Set.of("BomQuery", "RoutingQuery").contains(c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", ""));
+                                        }
+                                    })))
+                    .because("wo reads BOMs and routings only through BomQuery/RoutingQuery and locations through platform.scope interfaces");
+
+    @ArchTest
+    static final ArchRule nobodyDependsOnWorkOrders =
+            noClasses().that().resideOutsideOfPackage("com.pms.wo..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.wo..")
+                    .because("work orders sit on top of the masters; the dependency never points back");
 }
