@@ -6,8 +6,10 @@ import {
 } from "@mui/material";
 import PageSkeleton from "../../components/PageSkeleton";
 import { useAuthStore } from "../../store/authStore";
+import ExecutionDialog from "./ExecutionDialog";
+import OutputDialog from "./OutputDialog";
 import WorkOrderFormDialog from "./WorkOrderFormDialog";
-import { useWorkOrder, useWorkOrderAction } from "./hooks";
+import { useGenealogy, useMovements, useWorkOrder, useWorkOrderAction } from "./hooks";
 import { woColor, woLabel } from "./statusColor";
 
 const httpStatus = (e: unknown) => (e as { response?: { status?: number } } | null)?.response?.status;
@@ -22,6 +24,11 @@ export default function WorkOrderDetailPage() {
   const act = useWorkOrderAction(id);
   const canManage = useAuthStore((s) => s.hasPermission("WO_MANAGE"));
   const canRelease = useAuthStore((s) => s.hasPermission("WO_RELEASE"));
+  const canExecute = useAuthStore((s) => s.hasPermission("WO_EXECUTE"));
+  const movements = useMovements(id);
+  const genealogy = useGenealogy(id);
+  const [execMode, setExecMode] = useState<"issues" | "returns" | "consumptions" | "scraps" | null>(null);
+  const [outputOpen, setOutputOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reasoned, setReasoned] = useState<Reasoned>(null);
   const [reason, setReason] = useState("");
@@ -39,6 +46,7 @@ export default function WorkOrderDetailPage() {
   }
   const w = wo.data;
   const open = w.status === "DRAFT" || w.status === "RELEASED" || w.status === "ON_HOLD";
+  const executing = w.status === "RELEASED" || w.status === "IN_PROGRESS";
 
   const run = async (action: Parameters<typeof act.mutateAsync>[0]) => {
     setError(null);
@@ -73,7 +81,8 @@ export default function WorkOrderDetailPage() {
         <Stack direction="row" spacing={1}>
           {canRelease && w.status === "DRAFT" && <Button variant="contained" onClick={() => void run({ kind: "release" })}>Release</Button>}
           {canManage && w.status === "DRAFT" && <Button variant="outlined" onClick={() => setEditOpen(true)}>Edit</Button>}
-          {canManage && w.status === "RELEASED" && <Button variant="outlined" onClick={() => setReasoned("hold")}>Put on hold</Button>}
+          {canManage && (w.status === "RELEASED" || w.status === "IN_PROGRESS") && <Button variant="outlined" onClick={() => setReasoned("hold")}>Put on hold</Button>}
+          {canExecute && w.status === "IN_PROGRESS" && <Button variant="contained" onClick={() => void run({ kind: "complete" })}>Complete</Button>}
           {canManage && w.status === "ON_HOLD" && <Button variant="contained" onClick={() => void run({ kind: "resume" })}>Resume</Button>}
           {canManage && open && <Button color="error" onClick={() => setReasoned("cancel")}>Cancel work order</Button>}
         </Stack>
@@ -83,13 +92,24 @@ export default function WorkOrderDetailPage() {
       {w.status === "DRAFT" && <Alert severity="info" sx={{ my: 1 }}>Material requirements and operations are frozen from the approved BOM and routing when the order is released.</Alert>}
       {error && <Alert severity="error" sx={{ my: 2 }}>{error}</Alert>}
 
+      {canExecute && executing && (
+        <Stack direction="row" spacing={1} sx={{ my: 2, flexWrap: "wrap" }}>
+          <Button variant="outlined" onClick={() => setExecMode("issues")}>Issue material</Button>
+          <Button variant="outlined" onClick={() => setExecMode("returns")}>Return material</Button>
+          <Button variant="outlined" onClick={() => setExecMode("consumptions")}>Record consumption</Button>
+          <Button variant="outlined" onClick={() => setExecMode("scraps")}>Record scrap</Button>
+          <Button variant="outlined" onClick={() => setOutputOpen(true)}>Record output</Button>
+        </Stack>
+      )}
+      {w.completedBaseQty > 0 && <Typography color="text.secondary" gutterBottom>Output so far: {num(w.completedBaseQty)} of {num(w.plannedBaseQty)}</Typography>}
+
       {w.requirements.length > 0 && (
         <>
           <Typography variant="subtitle1" sx={{ mt: 2 }} gutterBottom>Material requirements</Typography>
           <TableContainer component={Paper}>
             <Table size="small">
               <TableHead>
-                <TableRow><TableCell>#</TableCell><TableCell>Component</TableCell><TableCell align="right">Required</TableCell><TableCell align="right">Issued</TableCell><TableCell>Issue</TableCell><TableCell>Optional</TableCell></TableRow>
+                <TableRow><TableCell>#</TableCell><TableCell>Component</TableCell><TableCell align="right">Required</TableCell><TableCell align="right">Issued</TableCell><TableCell align="right">Consumed</TableCell><TableCell align="right">Returned</TableCell><TableCell align="right">Scrapped</TableCell><TableCell>Issue</TableCell><TableCell>Optional</TableCell></TableRow>
               </TableHead>
               <TableBody>
                 {w.requirements.map((r) => (
@@ -98,6 +118,9 @@ export default function WorkOrderDetailPage() {
                     <TableCell>{r.componentCode} – {r.componentName}</TableCell>
                     <TableCell align="right">{num(r.requiredQty)} {r.uom}</TableCell>
                     <TableCell align="right">{num(r.issuedQty)}</TableCell>
+                    <TableCell align="right">{num(r.consumedQty)}</TableCell>
+                    <TableCell align="right">{num(r.returnedQty)}</TableCell>
+                    <TableCell align="right">{num(r.scrappedQty)}</TableCell>
                     <TableCell>{r.issueMethod === "BACKFLUSH" ? "Backflush" : "Manual"}</TableCell>
                     <TableCell>{r.optional ? "Yes" : "No"}</TableCell>
                   </TableRow>
@@ -150,6 +173,43 @@ export default function WorkOrderDetailPage() {
         </Table>
       </TableContainer>
 
+      {(movements.data?.length ?? 0) > 0 && (
+        <>
+          <Typography variant="subtitle1" sx={{ mt: 3 }} gutterBottom>Movements</Typography>
+          <TableContainer component={Paper}>
+            <Table size="small">
+              <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Type</TableCell><TableCell>Item</TableCell><TableCell>Lot</TableCell><TableCell align="right">Qty</TableCell><TableCell>Reason</TableCell></TableRow></TableHead>
+              <TableBody>
+                {movements.data!.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell>{m.docNo}</TableCell>
+                    <TableCell>{woLabel(m.kind)}</TableCell>
+                    <TableCell>{m.itemCode}</TableCell>
+                    <TableCell>{m.lotNo ?? "–"}</TableCell>
+                    <TableCell align="right">{num(m.qty)} {m.uom}</TableCell>
+                    <TableCell>{m.reasonCode ?? "–"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </>
+      )}
+
+      {genealogy.data && (genealogy.data.inputs.length > 0 || genealogy.data.outputs.length > 0) && (
+        <Paper sx={{ p: 2, mt: 3 }} aria-label="Genealogy">
+          <Typography variant="subtitle1" gutterBottom>Genealogy</Typography>
+          {genealogy.data.inputs.map((i) => (
+            <Typography key={`${i.componentItemId}-${i.lotId ?? "none"}`} variant="body2">
+              In: {i.componentCode}{i.lotNo ? ` lot ${i.lotNo}` : ""} – issued {num(i.issuedQty)}, consumed {num(i.consumedQty)}, returned {num(i.returnedQty)}, scrapped {num(i.scrappedQty)}
+            </Typography>
+          ))}
+          {genealogy.data.outputs.map((o) => (
+            <Typography key={`${o.itemId}-${o.lotId ?? "none"}`} variant="body2">Out: {o.itemCode}{o.lotNo ? ` lot ${o.lotNo}` : ""} – {num(o.qty)}</Typography>
+          ))}
+        </Paper>
+      )}
+
       <Dialog open={reasoned !== null} onClose={() => setReasoned(null)} fullWidth maxWidth="xs">
         <DialogTitle>{reasoned === "hold" ? "Put work order on hold" : "Cancel work order"}</DialogTitle>
         <DialogContent>
@@ -163,6 +223,8 @@ export default function WorkOrderDetailPage() {
           </Button>
         </DialogActions>
       </Dialog>
+      {canExecute && execMode && <ExecutionDialog open onClose={() => setExecMode(null)} mode={execMode} workOrder={w} genealogy={genealogy.data} />}
+      {canExecute && outputOpen && <OutputDialog open onClose={() => setOutputOpen(false)} workOrder={w} />}
       {canManage && w.status === "DRAFT" && editOpen && <WorkOrderFormDialog open onClose={() => setEditOpen(false)} workOrder={w} />}
     </Box>
   );

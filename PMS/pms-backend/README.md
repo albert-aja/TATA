@@ -10,9 +10,9 @@ BOM (Phase 3a): `/api/v1/boms` — one global BOM per manufactured item, version
 
 Routing (Phase 3b): `/api/v1/routings` — same version/approval model as BOMs, operations with a workstation type and times, plus per-factory workstation assignment on the approved version (`ROUTING_ASSIGN`, factory scope).
 
-Work orders (Phase 3c-1): `/api/v1/work-orders` — create, release (freezes the approved BOM and routing versions into material requirements and operations), hold/resume/cancel, status history; per-factory `WO_VIEW`/`WO_MANAGE`/`WO_RELEASE`. No stock moves yet.
+Work orders (Phase 3c-1): `/api/v1/work-orders` — create, release (freezes the approved BOM and routing versions into material requirements and operations), hold/resume/cancel, status history; per-factory `WO_VIEW`/`WO_MANAGE`/`WO_RELEASE`. Execution (3c-2): issue, return, consumption, scrap, output and complete under `WO_EXECUTE`, with Idempotency-Key, an append-only movement log, genealogy and lot trace; WIP is derived from the movements and stock moves only at issue, return and output.
 
-Not yet: material issue/consumption/output, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
+Not yet: reservations, backflush, `pms-mobile`, any integration with SMS (the dispatcher has no transport and stays off).
 
 ## Run locally
 

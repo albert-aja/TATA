@@ -11,6 +11,7 @@ vi.mock("./api", () => ({
   woApi: {
     get: (id: string) => get(id), release: (id: string) => release(id), hold: (id: string, r: string) => hold(id, r),
     resume: (id: string) => resume(id), cancel: (id: string, r: string) => cancel(id, r), update: vi.fn(),
+    movements: vi.fn().mockResolvedValue([]), genealogy: vi.fn().mockResolvedValue({ workOrderId: "w1", workOrderNo: "x", inputs: [], outputs: [] }), complete: vi.fn(), execute: vi.fn(),
   },
 }));
 vi.mock("../org/api", () => ({ orgApi: { factories: vi.fn().mockResolvedValue([]), warehousesOfFactory: vi.fn().mockResolvedValue([]) } }));
@@ -23,12 +24,12 @@ import WorkOrderDetailPage from "./WorkOrderDetailPage";
 const wo = (status: string, over: object = {}) => ({
   id: "w1", no: "WO/FA/12/2026/0001", factoryId: "fa", itemId: "i1", itemCode: "TABLE-01", itemName: "Dining table", plannedQty: 100, uom: "PCS", plannedBaseQty: 100, status,
   plannedStart: "2026-12-20", plannedEnd: null, priority: 3, outputWarehouseId: null, bomVersionId: status === "DRAFT" ? null : "bv", routingVersionId: null,
-  releasedBy: null, releasedAt: null, statusReason: null, createdBy: "u", createdAt: "2026-12-12T00:00:00Z", version: 1,
+  releasedBy: null, releasedAt: null, statusReason: null, createdBy: "u", createdAt: "2026-12-12T00:00:00Z", version: 1, completedBaseQty: 0, actualStart: null, actualEnd: null,
   operations: status === "DRAFT" ? [] : [
     { seq: 10, name: "Cut", workstationType: "CUTTING", workstationId: "w", workstationCode: "CUT1", status: "PENDING", qcRequired: true, plannedMinutes: 155 },
     { seq: 20, name: "Pack", workstationType: "PACKING", workstationId: null, workstationCode: null, status: "PENDING", qcRequired: false, plannedMinutes: 50 },
   ],
-  requirements: status === "DRAFT" ? [] : [{ lineNo: 1, componentItemId: "c", componentCode: "SCREW", componentName: "Screw", requiredQty: 246.9136, uom: "PCS", issueMethod: "MANUAL", optional: false, issuedQty: 0, consumedQty: 0, returnedQty: 0 }],
+  requirements: status === "DRAFT" ? [] : [{ lineNo: 1, componentItemId: "c", componentCode: "SCREW", componentName: "Screw", requiredQty: 246.9136, uom: "PCS", issueMethod: "MANUAL", optional: false, issuedQty: 0, consumedQty: 0, returnedQty: 0, scrappedQty: 0 }],
   history: [{ fromStatus: null, toStatus: "DRAFT", reason: null, changedBy: "u", changedAt: "2026-12-12T01:02:00Z" }],
   ...over,
 });
