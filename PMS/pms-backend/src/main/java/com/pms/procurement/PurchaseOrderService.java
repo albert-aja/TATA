@@ -1,0 +1,360 @@
+package com.pms.procurement;
+
+import com.pms.item.ItemInfo;
+import com.pms.item.ItemQuery;
+import com.pms.item.UomService;
+import com.pms.platform.audit.AuditService;
+import com.pms.platform.audit.AuditablePrincipal;
+import com.pms.platform.numbering.NumberingService;
+import com.pms.platform.scope.FactoryDirectory;
+import com.pms.platform.scope.ScopeContext;
+import com.pms.platform.scope.ScopeGuard;
+import com.pms.platform.web.BusinessRuleException;
+import com.pms.platform.web.ConflictException;
+import com.pms.platform.web.NotFoundException;
+import jakarta.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+class PurchaseOrderService {
+
+    static final String VIEW = "PROC_VIEW", MANAGE = "PROC_MANAGE", APPROVE = "PROC_APPROVE";
+    private static final int SCALE = 4;
+
+    private final PurchaseOrderRepository orders;
+    private final JdbcTemplate jdbc;
+    private final ItemQuery items;
+    private final UomService uoms;
+    private final SupplierQuery suppliers;
+    private final FactoryDirectory factories;
+    private final NumberingService numbering;
+    private final ScopeGuard scope;
+    private final AuditService audit;
+    private final Clock clock;
+
+    PurchaseOrderService(PurchaseOrderRepository orders, JdbcTemplate jdbc, ItemQuery items, UomService uoms, SupplierQuery suppliers,
+                         FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock) {
+        this.orders = orders;
+        this.jdbc = jdbc;
+        this.items = items;
+        this.uoms = uoms;
+        this.suppliers = suppliers;
+        this.factories = factories;
+        this.numbering = numbering;
+        this.scope = scope;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------ queries
+    @Transactional(readOnly = true)
+    List<PoSummary> list(String status, UUID factoryId, UUID supplierId, int limit) {
+        ScopeContext ctx = scope.current();
+        PurchaseOrderStatus statusFilter = status == null || status.isBlank() ? null : parseStatus(status);
+        Specification<PurchaseOrder> spec = (root, q, cb) -> {
+            if (ctx.factoryIds(VIEW).isEmpty()) return cb.disjunction();
+            List<Predicate> all = new ArrayList<>();
+            all.add(root.get("factoryId").in(ctx.factoryIds(VIEW)));
+            if (statusFilter != null) all.add(cb.equal(root.get("status"), statusFilter));
+            if (factoryId != null) all.add(cb.equal(root.get("factoryId"), factoryId));
+            if (supplierId != null) all.add(cb.equal(root.get("supplierId"), supplierId));
+            return cb.and(all.toArray(Predicate[]::new));
+        };
+        return orders.findAll(spec, PageRequest.of(0, Math.max(1, Math.min(limit, 500)), Sort.by(Sort.Direction.DESC, "createdAt"))).stream()
+                .map(p -> new PoSummary(p.getId(), p.getNo(), p.getFactoryId(), p.getSupplierId(), supplierCode(p.getSupplierId()), p.getStatus().name(),
+                        p.getExpectedDate(), jdbc.queryForObject("select count(*) from proc.purchase_order_line where po_id = ?", Integer.class, p.getId()), p.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    PoResponse get(UUID id) {
+        PurchaseOrder p = load(id);
+        requireVisible(p);
+        return toResponse(p);
+    }
+
+    // ------------------------------------------------------------ commands
+    PoResponse create(PoRequest req) {
+        require(req.factoryId(), MANAGE);
+        validate(req.factoryId(), req);
+        FactoryDirectory.FactoryRef ref = factories.find(req.factoryId()).orElseThrow(() -> new NotFoundException("Factory not found"));
+        PurchaseOrder p = new PurchaseOrder();
+        p.setNo(numbering.next(ref.id(), ref.code(), "PO", ZoneId.of(ref.timezone())));
+        apply(p, req);
+        p = orders.saveAndFlush(p);
+        insertLines(p.getId(), req.lines());
+        audit.record("PO_CREATED", "purchase_order", p.getId(), p.getFactoryId(), null, toResponse(p));
+        return toResponse(p);
+    }
+
+    PoResponse update(UUID id, PoRequest req) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), MANAGE);
+        requireCreator(p);
+        requireStatus(p, PurchaseOrderStatus.DRAFT, "Only a draft can be edited");
+        if (!req.factoryId().equals(p.getFactoryId())) {
+            throw new BusinessRuleException("The factory of a purchase order cannot change");
+        }
+        validate(p.getFactoryId(), req);
+        PoResponse before = toResponse(p);
+        apply(p, req);
+        p = orders.saveAndFlush(p);
+        jdbc.update("delete from proc.purchase_order_line where po_id = ?", id);
+        insertLines(id, req.lines());
+        audit.record("PO_UPDATED", "purchase_order", id, p.getFactoryId(), before, toResponse(p));
+        return toResponse(p);
+    }
+
+    PoResponse submit(UUID id) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), MANAGE);
+        requireCreator(p);
+        requireStatus(p, PurchaseOrderStatus.DRAFT, "Only a draft can be submitted");
+        validateStored(p);
+        p.setStatus(PurchaseOrderStatus.SUBMITTED);
+        p.setSubmittedBy(currentStaff());
+        return transition("PO_SUBMITTED", p);
+    }
+
+    PoResponse approve(UUID id, String note) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), APPROVE);
+        requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be approved");
+        requireDifferentPerson(p);
+        validateStored(p);
+        decide(p, PurchaseOrderStatus.APPROVED, note);
+        return transition("PO_APPROVED", p);
+    }
+
+    PoResponse reject(UUID id, String note) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), APPROVE);
+        requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be rejected");
+        requireDifferentPerson(p);
+        decide(p, PurchaseOrderStatus.REJECTED, note);
+        return transition("PO_REJECTED", p);
+    }
+
+    PoResponse cancel(UUID id) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), MANAGE);
+        requireCreator(p);
+        PurchaseOrderStatus s = p.getStatus();
+        if (s != PurchaseOrderStatus.DRAFT && s != PurchaseOrderStatus.SUBMITTED && s != PurchaseOrderStatus.APPROVED) {
+            throw new ConflictException("Only a draft, submitted or approved purchase order can be cancelled (current status: " + s + ")");
+        }
+        if (anyReceived(id)) {
+            throw new ConflictException("Goods were already received against this purchase order; close it instead");
+        }
+        p.setStatus(PurchaseOrderStatus.CANCELLED);
+        return transition("PO_CANCELLED", p);
+    }
+
+    PoResponse close(UUID id) {
+        PurchaseOrder p = lock(id);
+        require(p.getFactoryId(), MANAGE);
+        requireStatus(p, PurchaseOrderStatus.PARTIAL, "Only a partially received purchase order can be closed");
+        p.setStatus(PurchaseOrderStatus.CLOSED);
+        return transition("PO_CLOSED", p);
+    }
+
+    // ------------------------------------------------------------ hooks for goods receipts (same module)
+    record OpenLine(UUID id, int lineNo, UUID itemId, BigDecimal qty, String uom, BigDecimal receivedQty) { }
+    record LockedPo(UUID id, UUID factoryId, UUID supplierId, PurchaseOrderStatus status, List<OpenLine> lines) { }
+
+    /** Locks the PO header (serializing concurrent receipts) and returns its lines; callers must run in a transaction. */
+    LockedPo lockForReceipt(UUID poId) {
+        PurchaseOrder p = lock(poId);
+        return new LockedPo(p.getId(), p.getFactoryId(), p.getSupplierId(), p.getStatus(), openLines(poId));
+    }
+
+    /** Read without locking, for save-time validation of a receipt. */
+    LockedPo peek(UUID poId) {
+        PurchaseOrder p = load(poId);
+        return new LockedPo(p.getId(), p.getFactoryId(), p.getSupplierId(), p.getStatus(), openLines(poId));
+    }
+
+    /** Adds received quantities (in each PO line's UoM) and moves the PO to PARTIAL or CLOSED. Caller holds the lock. */
+    void applyReceived(UUID poId, Map<UUID, BigDecimal> receivedByLine) {
+        receivedByLine.forEach((lineId, qty) ->
+                jdbc.update("update proc.purchase_order_line set received_qty = received_qty + ? where id = ?", qty, lineId));
+        PurchaseOrder p = lock(poId);
+        boolean complete = jdbc.queryForObject("select bool_and(received_qty >= qty) from proc.purchase_order_line where po_id = ?", Boolean.class, poId);
+        p.setStatus(complete ? PurchaseOrderStatus.CLOSED : PurchaseOrderStatus.PARTIAL);
+        orders.saveAndFlush(p);
+        audit.record(complete ? "PO_CLOSED" : "PO_PARTIALLY_RECEIVED", "purchase_order", poId, p.getFactoryId(), null, Map.of("status", p.getStatus().name()));
+    }
+
+    // ------------------------------------------------------------ rules
+    private void require(UUID factoryId, String permission) {
+        ScopeContext ctx = scope.current();
+        if (!ctx.can(VIEW, factoryId)) {
+            throw new NotFoundException("Factory not found");
+        }
+        if (!ctx.can(permission, factoryId)) {
+            throw new AccessDeniedException("Missing " + permission + " for this factory");
+        }
+    }
+
+    private void requireVisible(PurchaseOrder p) {
+        if (!scope.current().can(VIEW, p.getFactoryId())) {
+            throw new NotFoundException("Purchase order not found");
+        }
+    }
+
+    private void requireCreator(PurchaseOrder p) {
+        if (!currentStaff().equals(p.getCreatedBy())) {
+            throw new AccessDeniedException("Only the person who created the purchase order can do this");
+        }
+    }
+
+    private void requireDifferentPerson(PurchaseOrder p) {
+        if (currentStaff().equals(p.getSubmittedBy())) {
+            throw new AccessDeniedException("The person who submitted a purchase order cannot approve or reject it");
+        }
+    }
+
+    private static void requireStatus(PurchaseOrder p, PurchaseOrderStatus expected, String message) {
+        if (p.getStatus() != expected) {
+            throw new ConflictException(message + " (current status: " + p.getStatus() + ")");
+        }
+    }
+
+    private void decide(PurchaseOrder p, PurchaseOrderStatus status, String note) {
+        p.setStatus(status);
+        p.setApprovedBy(currentStaff());
+        p.setDecidedAt(Instant.now(clock));
+        p.setDecisionNote(note == null || note.isBlank() ? null : note.trim());
+    }
+
+    private PoResponse transition(String action, PurchaseOrder p) {
+        p = orders.saveAndFlush(p);
+        PoResponse res = toResponse(p);
+        audit.record(action, "purchase_order", p.getId(), p.getFactoryId(), null, res);
+        return res;
+    }
+
+    private boolean anyReceived(UUID poId) {
+        return jdbc.queryForObject("select count(*) from proc.purchase_order_line where po_id = ? and received_qty > 0", Integer.class, poId) > 0;
+    }
+
+    /** Supplier must be active, every item active in the factory, quantity positive and the unit convertible to the item's base unit. */
+    private void validate(UUID factoryId, PoRequest req) {
+        checkSupplier(req.supplierId());
+        int no = 1;
+        for (PoLineRequest l : req.lines()) {
+            checkLine(factoryId, no++, l.itemId(), l.qty(), l.uom());
+        }
+    }
+
+    private void validateStored(PurchaseOrder p) {
+        checkSupplier(p.getSupplierId());
+        for (OpenLine l : openLines(p.getId())) {
+            checkLine(p.getFactoryId(), l.lineNo(), l.itemId(), l.qty(), l.uom());
+        }
+    }
+
+    private void checkSupplier(UUID supplierId) {
+        SupplierQuery.SupplierInfo s = suppliers.find(supplierId).orElseThrow(() -> new BusinessRuleException("Supplier not found"));
+        if (!s.active()) {
+            throw new BusinessRuleException("Supplier " + s.code() + " is inactive");
+        }
+    }
+
+    private void checkLine(UUID factoryId, int lineNo, UUID itemId, BigDecimal qty, String uom) {
+        try {
+            if (qty.signum() <= 0) {
+                throw new BusinessRuleException("The quantity must be greater than zero");
+            }
+            ItemInfo item = items.find(itemId).orElseThrow(() -> new BusinessRuleException("Item not found"));
+            if (!items.isActiveInFactory(itemId, factoryId)) {
+                throw new BusinessRuleException("Item " + item.code() + " is not active in this factory");
+            }
+            uoms.convert(itemId, qty, uom.toUpperCase(), item.baseUom(), SCALE);
+        } catch (BusinessRuleException e) {
+            throw new BusinessRuleException("Line " + lineNo + ": " + e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------ persistence helpers
+    private PurchaseOrder load(UUID id) {
+        return orders.findById(id).orElseThrow(() -> new NotFoundException("Purchase order not found"));
+    }
+
+    /** Locked load; out-of-scope orders are 404 before anything else is revealed. */
+    private PurchaseOrder lock(UUID id) {
+        PurchaseOrder p = orders.lockById(id).orElseThrow(() -> new NotFoundException("Purchase order not found"));
+        requireVisible(p);
+        return p;
+    }
+
+    private void apply(PurchaseOrder p, PoRequest req) {
+        p.setFactoryId(req.factoryId());
+        p.setSupplierId(req.supplierId());
+        p.setExpectedDate(req.expectedDate());
+        p.setCurrency(req.currency() == null || req.currency().isBlank() ? null : req.currency().toUpperCase());
+        p.setNote(req.note() == null || req.note().isBlank() ? null : req.note().trim());
+    }
+
+    private void insertLines(UUID poId, List<PoLineRequest> lines) {
+        int no = 1;
+        for (PoLineRequest l : lines) {
+            jdbc.update("insert into proc.purchase_order_line(id, po_id, line_no, item_id, qty, uom) values (?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), poId, no++, l.itemId(), l.qty(), l.uom().toUpperCase());
+        }
+    }
+
+    private List<OpenLine> openLines(UUID poId) {
+        return jdbc.query("select id, line_no, item_id, qty, uom, received_qty from proc.purchase_order_line where po_id = ? order by line_no",
+                (rs, n) -> new OpenLine(rs.getObject("id", UUID.class), rs.getInt("line_no"), rs.getObject("item_id", UUID.class), rs.getBigDecimal("qty"),
+                        rs.getString("uom"), rs.getBigDecimal("received_qty")), poId);
+    }
+
+    private String supplierCode(UUID supplierId) {
+        return suppliers.find(supplierId).map(SupplierQuery.SupplierInfo::code).orElse("?");
+    }
+
+    private PoResponse toResponse(PurchaseOrder p) {
+        List<PoLineResponse> lines = jdbc.query("""
+                select l.id, l.line_no, l.item_id, i.code, i.name, l.qty, l.uom, l.received_qty
+                  from proc.purchase_order_line l join item.item i on i.id = l.item_id where l.po_id = ? order by l.line_no""",
+                (rs, n) -> new PoLineResponse(rs.getObject("id", UUID.class), rs.getInt("line_no"), rs.getObject("item_id", UUID.class), rs.getString("code"),
+                        rs.getString("name"), rs.getBigDecimal("qty"), rs.getString("uom"), rs.getBigDecimal("received_qty")), p.getId());
+        return new PoResponse(p.getId(), p.getNo(), p.getFactoryId(), p.getSupplierId(), supplierCode(p.getSupplierId()), p.getStatus().name(), p.getCurrency(),
+                p.getExpectedDate(), p.getNote(), p.getCreatedBy(), p.getSubmittedBy(), p.getApprovedBy(), p.getDecidedAt(), p.getDecisionNote(),
+                p.getVersion() == null ? 0 : p.getVersion(), lines);
+    }
+
+    private static PurchaseOrderStatus parseStatus(String s) {
+        try {
+            return PurchaseOrderStatus.valueOf(s.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("Unknown status: " + s);
+        }
+    }
+
+    private static UUID currentStaff() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AuditablePrincipal a) {
+            return a.auditId();
+        }
+        throw new AccessDeniedException("Not authenticated");
+    }
+}
