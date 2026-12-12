@@ -1,6 +1,6 @@
 # PMS — Production Management System
 
-Standalone production management system (own backend, own database). **Phase 1 is complete**: `pms-backend` (identity, scope, org/staff APIs, numbering, dormant outbox/inbox) and `pms-web` (login, shell, admin pages). **Phase 2a (item master) is complete**; Phases 2b–2d (inventory core, procurement/receiving/transfers/counts, Flutter mobile) and later phases are not started — see `docs/architecture/` for the approved architecture and roadmap.
+Standalone production management system (own backend, own database). **Phase 1 is complete**: `pms-backend` (identity, scope, org/staff APIs, numbering, dormant outbox/inbox) and `pms-web` (login, shell, admin pages). **Phases 1, 2a (item master) and 2b (inventory core) are complete**; Phases 2c (pallets, procurement, receiving, putaway, transfers, counts) and 2d (Flutter mobile) and later phases are not started — see `docs/architecture/` for the approved architecture and roadmap.
 
 Run everything: `docker compose up -d --build` (set the Supabase values in `.env`, copied from `.env.example`) — or only the database with `docker compose up -d pms-postgres` and run the apps from their folders. Layout:
 

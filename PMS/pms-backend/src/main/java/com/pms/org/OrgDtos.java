@@ -31,3 +31,14 @@ record WarehouseResponse(UUID id, UUID factoryId, String code, String name, Stri
         return new WarehouseResponse(w.getId(), w.getFactoryId(), w.getCode(), w.getName(), w.getType(), w.isActive());
     }
 }
+
+record BinRequest(@NotBlank @Size(max = 40) String code, @Size(max = 20) String zone, @Size(max = 20) String aisle, @Size(max = 20) String rack,
+                  @Size(max = 20) String level, @Size(max = 20) String position, @Size(max = 30) String binType, @Size(max = 200) String capacityNote) { }
+
+record BinResponse(UUID id, UUID warehouseId, String code, String zone, String aisle, String rack, String level, String position,
+                   String binType, String capacityNote, boolean active) {
+    static BinResponse of(Bin b) {
+        return new BinResponse(b.getId(), b.getWarehouseId(), b.getCode(), b.getZone(), b.getAisle(), b.getRack(), b.getLevel(), b.getPosition(),
+                b.getBinType(), b.getCapacityNote(), b.isActive());
+    }
+}

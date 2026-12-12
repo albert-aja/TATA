@@ -26,6 +26,11 @@ describe("navigation", () => {
     expect(paths(["ORG_VIEW"])).not.toContain("/items");
   });
 
+  it("shows the warehouse pages with INV_VIEW (scoped permission, not organization-wide)", () => {
+    expect(paths(["INV_VIEW"], [])).toEqual(["/", "/warehouse/stock", "/warehouse/ledger", "/warehouse/adjustments"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/warehouse/stock");
+  });
+
   it("never returns items that are not implemented yet, nor empty groups", () => {
     const all = visibleNav(() => true, () => true);
     expect(all.flatMap((g) => g.items).every((i) => i.enabled)).toBe(true);

@@ -47,6 +47,12 @@ class OrgController {
     @GetMapping("/warehouses") @PreAuthorize("hasAuthority('ORG_VIEW')")
     List<WarehouseResponse> warehouses() { return service.listWarehouses(); }
 
+    @GetMapping("/warehouses/{id}/bins") @PreAuthorize("hasAuthority('ORG_VIEW')")
+    List<BinResponse> bins(@PathVariable UUID id) { return service.listBins(id); }
+
+    @PostMapping("/warehouses/{id}/bins") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('ORG_VIEW')")
+    BinResponse createBin(@PathVariable UUID id, @Valid @RequestBody BinRequest req) { return service.createBin(id, req); }
+
     @GetMapping("/warehouses/{id}") @PreAuthorize("hasAuthority('ORG_VIEW')")
     WarehouseResponse warehouse(@PathVariable UUID id) { return service.getWarehouse(id); }
 }

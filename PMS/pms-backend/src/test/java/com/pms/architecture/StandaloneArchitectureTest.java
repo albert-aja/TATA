@@ -3,6 +3,8 @@ package com.pms.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -56,4 +58,27 @@ class StandaloneArchitectureTest {
                     .and().areAssignableTo(org.springframework.data.repository.Repository.class)
                     .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service")
                     .because("scoped item data must be read through services that apply the scope and permission checks");
+
+    @ArchTest
+    static final ArchRule inventoryDoesNotTouchOrgOrIam =
+            noClasses().that().resideInAPackage("com.pms.inventory..")
+                    .should().dependOnClassesThat().resideInAnyPackage("com.pms.org..", "com.pms.iam..")
+                    .because("inventory reaches locations through platform.scope interfaces only");
+
+    @ArchTest
+    static final ArchRule inventoryUsesOnlyThePublicItemApi =
+            noClasses().that().resideInAPackage("com.pms.inventory..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAPackage("com.pms.item..").and(
+                            new DescribedPredicate<JavaClass>("not part of the item module's public API") {
+                                @Override public boolean test(JavaClass c) {
+                                    return !java.util.Set.of("ItemQuery", "ItemInfo", "ItemUsageChecker", "UomService").contains(c.getSimpleName());
+                                }
+                            }))
+                    .because("inventory may only use ItemQuery, ItemInfo, ItemUsageChecker and UomService from the item module");
+
+    @ArchTest
+    static final ArchRule inventoryRepositoriesAreOnlyUsedByInventoryServices =
+            classes().that().resideInAPackage("com.pms.inventory..")
+                    .and().areAssignableTo(org.springframework.data.repository.Repository.class)
+                    .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service");
 }

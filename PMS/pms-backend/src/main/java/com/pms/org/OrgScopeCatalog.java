@@ -1,5 +1,6 @@
 package com.pms.org;
 
+import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
 import java.util.HashSet;
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** The org module answers location questions for the platform scope resolver. */
 @Component
-class OrgScopeCatalog implements ScopeCatalog, LocationDirectory {
+class OrgScopeCatalog implements ScopeCatalog, LocationDirectory, FactoryDirectory {
 
     private final JdbcTemplate jdbc;
 
@@ -48,6 +49,18 @@ class OrgScopeCatalog implements ScopeCatalog, LocationDirectory {
             return Optional.empty();
         }
         return jdbc.queryForList("select name from " + table + " where id = ?", String.class, scopeId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<UUID> warehouseOfBin(UUID binId) {
+        return jdbc.queryForList("select warehouse_id from org.bin where id = ?", UUID.class, binId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<FactoryRef> find(UUID factoryId) {
+        return jdbc.query("select id, code, timezone from org.factory where id = ?",
+                (rs, i) -> new FactoryRef(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("timezone")), factoryId)
+                .stream().findFirst();
     }
 
     @Override

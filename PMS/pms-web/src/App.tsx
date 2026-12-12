@@ -9,6 +9,10 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const HomePage = lazy(() => import("./features/home/HomePage"));
 const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
 const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
+const AdjustmentListPage = lazy(() => import("./features/inventory/AdjustmentListPage"));
+const AdjustmentDetailPage = lazy(() => import("./features/inventory/AdjustmentDetailPage"));
+const LedgerPage = lazy(() => import("./features/inventory/LedgerPage"));
+const StockPage = lazy(() => import("./features/inventory/StockPage"));
 const ItemListPage = lazy(() => import("./features/items/ItemListPage"));
 const SetupPage = lazy(() => import("./features/items/SetupPage"));
 const ItemDetailPage = lazy(() => import("./features/items/ItemDetailPage"));
@@ -25,6 +29,10 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="admin/factories" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryListPage /></ProtectedRoute>} />
           <Route path="admin/factories/:id" element={<ProtectedRoute requiredPermission="ORG_VIEW"><FactoryDetailPage /></ProtectedRoute>} />
+          <Route path="warehouse/stock" element={<ProtectedRoute requiredPermission="INV_VIEW"><StockPage /></ProtectedRoute>} />
+          <Route path="warehouse/ledger" element={<ProtectedRoute requiredPermission="INV_VIEW"><LedgerPage /></ProtectedRoute>} />
+          <Route path="warehouse/adjustments" element={<ProtectedRoute requiredPermission="INV_VIEW"><AdjustmentListPage /></ProtectedRoute>} />
+          <Route path="warehouse/adjustments/:id" element={<ProtectedRoute requiredPermission="INV_VIEW"><AdjustmentDetailPage /></ProtectedRoute>} />
           <Route path="items" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemListPage /></ProtectedRoute>} />
           <Route path="items/setup" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><SetupPage /></ProtectedRoute>} />
           <Route path="items/:id" element={<ProtectedRoute requiredPermission="ITEM_VIEW"><ItemDetailPage /></ProtectedRoute>} />
