@@ -32,6 +32,7 @@ class FakeApi implements PmsApi {
     this.workstationRows = const [],
     this.downtimeCategoriesRows = const [],
     this.downtimeEventsRows = const [],
+    this.stationViewResult,
     this.failFirstWriteWith,
   });
 
@@ -48,6 +49,7 @@ class FakeApi implements PmsApi {
   List<WorkstationRow> workstationRows;
   List<DowntimeCategory> downtimeCategoriesRows;
   List<DowntimeEvent> downtimeEventsRows;
+  StationView? stationViewResult;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
@@ -204,6 +206,12 @@ class FakeApi implements PmsApi {
   }
 
   @override
+  Future<StationView> stationView(String workstationId) async {
+    calls++;
+    return stationViewResult!;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -263,6 +271,7 @@ const woViewer = Me(fullName: 'Vina', permissions: {'WO_VIEW'});
 const woOperator = Me(fullName: 'Oka', permissions: {'WO_VIEW', 'WO_EXECUTE'});
 const downtimeViewer = Me(fullName: 'Dina', permissions: {'DOWNTIME_VIEW'});
 const downtimeOperator = Me(fullName: 'Doni', permissions: {'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
+const stationOperator = Me(fullName: 'Sari', permissions: {'WO_VIEW', 'WO_EXECUTE', 'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
 
 const sampleWorkstation = WorkstationRow(id: 'ws1', factoryId: 'fa', code: 'LINE-1', name: 'Assembly 1', type: 'LINE');
 const sampleDowntimeCategory = DowntimeCategory(id: 'dc1', code: 'MECH', name: 'Mechanical', planned: false);

@@ -198,4 +198,9 @@ class PmsApi {
           options: Options(headers: {'Idempotency-Key': commandId}),
         );
       });
+
+  Future<StationView> stationView(String workstationId) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/workstations/$workstationId/station');
+        return StationView.fromJson(r.data!);
+      });
 }

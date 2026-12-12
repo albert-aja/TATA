@@ -10,6 +10,7 @@ import '../features/adjustment/queue_screen.dart';
 import '../features/downtime/downtime_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/login/login_screen.dart';
+import '../features/station/station_screen.dart';
 import '../features/stock_lookup/stock_lookup_screen.dart';
 import '../features/trace/trace_screen.dart';
 import '../features/work_orders/wo_consume_scrap_screen.dart';
@@ -41,6 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/queue', builder: (_, _) => const QueueScreen()),
       GoRoute(path: '/downtime', builder: (_, _) => const DowntimeScreen()),
+      GoRoute(
+        path: '/station',
+        builder: (_, state) => StationScreen(initialWorkstationId: state.uri.queryParameters['workstationId']),
+      ),
       GoRoute(path: '/work-orders', builder: (_, _) => const WorkOrderLookupScreen()),
       GoRoute(
         path: '/work-orders/:id',

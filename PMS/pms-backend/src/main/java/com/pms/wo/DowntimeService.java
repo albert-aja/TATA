@@ -250,12 +250,12 @@ class DowntimeService {
 
     private String validateWorkOrderInFactory(UUID woId, UUID factoryId) {
         try {
-            var row = jdbc.queryForMap("select doc_no, factory_id from wo.work_order where id = ?", woId);
+            var row = jdbc.queryForMap("select no, factory_id from wo.work_order where id = ?", woId);
             UUID woFactory = (UUID) row.get("factory_id");
             if (!factoryId.equals(woFactory)) {
                 throw new BusinessRuleException("DOWNTIME_WO_FACTORY_MISMATCH", "Work order does not belong to the workstation's factory");
             }
-            return (String) row.get("doc_no");
+            return (String) row.get("no");
         } catch (EmptyResultDataAccessException e) {
             throw new NotFoundException("Work order not found");
         }

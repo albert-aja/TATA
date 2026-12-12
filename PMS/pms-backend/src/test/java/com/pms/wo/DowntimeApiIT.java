@@ -54,17 +54,15 @@ class DowntimeApiIT extends PostgresIT {
         jdbc.update("insert into org.workstation(id, factory_id, code, name, type) values (?, ?, ?, 'Press A', 'PRESS')", wsA, fa, "PA-" + tag);
         jdbc.update("insert into org.workstation(id, factory_id, code, name, type) values (?, ?, ?, 'Press B', 'PRESS')", wsB, fb, "PB-" + tag);
 
-        UUID uomId = UUID.randomUUID(), itemId = UUID.randomUUID();
-        jdbc.update("insert into item.uom(id, code, name) values (?, ?, 'Piece') on conflict (code) do update set name = 'Piece'", uomId, "PCS");
-        UUID pcsId = jdbc.queryForObject("select id from item.uom where code = 'PCS'", UUID.class);
-        jdbc.update("insert into item.item(id, code, name, kind, base_uom_id) values (?, ?, 'Widget', 'FINISHED_GOOD', ?)", itemId, "FG-" + tag, pcsId);
+        UUID itemId = UUID.randomUUID();
+        jdbc.update("insert into item.item(id, code, name, kind, base_uom) values (?, ?, 'Widget', 'FINISHED_GOOD', 'PCS')", itemId, "FG-" + tag);
 
         woA = UUID.randomUUID();
         woB = UUID.randomUUID();
-        jdbc.update("insert into wo.work_order(id, doc_no, factory_id, item_id, uom, planned_qty, status) values (?, ?, ?, ?, 'PCS', 10, 'IN_PROGRESS')",
-                woA, "WO-A-" + tag, fa, itemId);
-        jdbc.update("insert into wo.work_order(id, doc_no, factory_id, item_id, uom, planned_qty, status) values (?, ?, ?, ?, 'PCS', 10, 'IN_PROGRESS')",
-                woB, "WO-B-" + tag, fb, itemId);
+        jdbc.update("insert into wo.work_order(id, no, factory_id, item_id, item_code, item_name, planned_qty, uom, planned_base_qty, status) values (?, ?, ?, ?, ?, 'Widget', 10, 'PCS', 10, 'IN_PROGRESS')",
+                woA, "WO-A-" + tag, fa, itemId, "FG-" + tag);
+        jdbc.update("insert into wo.work_order(id, no, factory_id, item_id, item_code, item_name, planned_qty, uom, planned_base_qty, status) values (?, ?, ?, ?, ?, 'Widget', 10, 'PCS', 10, 'IN_PROGRESS')",
+                woB, "WO-B-" + tag, fb, itemId, "FG-" + tag);
 
         mgrA = TestUsers.create(jdbc, "FACTORY_MANAGER", "FACTORY", fa);
         mgrB = TestUsers.create(jdbc, "FACTORY_MANAGER", "FACTORY", fb);

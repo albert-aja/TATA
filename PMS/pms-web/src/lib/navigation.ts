@@ -22,6 +22,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Work Orders",
     items: [
       { path: "/work-orders", label: "Work orders", permission: "WO_VIEW", enabled: true },
+      { path: "/station", label: "Station mode", permission: "WO_VIEW", enabled: true },
       { path: "/shifts", label: "Shifts & schedules", permission: "SHIFT_VIEW", enabled: true },
       { path: "/downtime", label: "Downtime log", permission: "DOWNTIME_VIEW", enabled: true },
     ],

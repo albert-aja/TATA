@@ -35,6 +35,7 @@ const WorkOrderListPage = lazy(() => import("./features/wo/WorkOrderListPage"));
 const WorkOrderDetailPage = lazy(() => import("./features/wo/WorkOrderDetailPage"));
 const ShiftsPage = lazy(() => import("./features/shifts/ShiftsPage"));
 const DowntimePage = lazy(() => import("./features/downtime/DowntimePage"));
+const StationPage = lazy(() => import("./features/station/StationPage"));
 const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
 const RolesPage = lazy(() => import("./features/roles/RolesPage"));
 
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
           <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
         </Route>
+        <Route path="/station" element={<ProtectedRoute requiredPermission="WO_VIEW"><StationPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

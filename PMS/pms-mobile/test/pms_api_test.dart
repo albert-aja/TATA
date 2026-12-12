@@ -196,4 +196,17 @@ void main() {
     expect(a.last!.path, '/api/v1/downtime-events/dt1/stop');
     expect(a.last!.headers['Idempotency-Key'], 'k-dt-stop');
   });
+
+  test('stationView calls /api/v1/workstations/{id}/station', () async {
+    final a = FakeAdapter((o) => json(200, {
+          'workstation': {'id': 'ws1', 'factoryId': 'fa', 'code': 'LINE-1', 'name': 'Line 1', 'active': true},
+          'currentShift': {'id': 's1', 'code': 'DAY', 'name': 'Day', 'startTime': '06:00:00', 'endTime': '14:00:00'},
+          'workOrders': [],
+          'downtimeCategories': [],
+        }));
+    final view = await apiWith(a).stationView('ws1');
+    expect(a.last!.path, '/api/v1/workstations/ws1/station');
+    expect(view.workstation.code, 'LINE-1');
+    expect(view.currentShift?.code, 'DAY');
+  });
 }

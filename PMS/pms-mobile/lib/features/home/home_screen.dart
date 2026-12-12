@@ -58,6 +58,14 @@ class HomeScreen extends ConsumerWidget {
                 onTap: () => context.push('/downtime'),
               ),
             ),
+          if ((me?.can('WO_VIEW') ?? false) || (me?.can('DOWNTIME_VIEW') ?? false))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.tablet_android),
+                title: const Text('Station mode'),
+                onTap: () => context.push('/station'),
+              ),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.sync),

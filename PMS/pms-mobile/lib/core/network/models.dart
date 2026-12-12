@@ -570,3 +570,103 @@ class DowntimeEvent {
         durationSeconds: (j['durationSeconds'] as num?)?.toInt(),
       );
 }
+
+class StationShift {
+  const StationShift({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.startTime,
+    required this.endTime,
+  });
+  final String id;
+  final String code;
+  final String name;
+  final String startTime;
+  final String endTime;
+
+  factory StationShift.fromJson(Map<String, dynamic> j) => StationShift(
+        id: j['id'] as String,
+        code: j['code'] as String,
+        name: j['name'] as String,
+        startTime: j['startTime'] as String,
+        endTime: j['endTime'] as String,
+      );
+}
+
+class StationWorkOrder {
+  const StationWorkOrder({
+    required this.id,
+    required this.no,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.plannedQty,
+    required this.completedBaseQty,
+    required this.scrapQty,
+    required this.uom,
+    required this.status,
+    required this.priority,
+    this.outputWarehouseId,
+    required this.operationSeq,
+    required this.operationName,
+  });
+  final String id;
+  final String no;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final num plannedQty;
+  final num completedBaseQty;
+  final num scrapQty;
+  final String uom;
+  final String status;
+  final int priority;
+  final String? outputWarehouseId;
+  final int operationSeq;
+  final String operationName;
+
+  factory StationWorkOrder.fromJson(Map<String, dynamic> j) => StationWorkOrder(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        itemName: j['itemName'] as String,
+        plannedQty: j['plannedQty'] as num,
+        completedBaseQty: (j['completedBaseQty'] as num?) ?? 0,
+        scrapQty: (j['scrapQty'] as num?) ?? 0,
+        uom: j['uom'] as String,
+        status: j['status'] as String,
+        priority: (j['priority'] as num?)?.toInt() ?? 5,
+        outputWarehouseId: j['outputWarehouseId'] as String?,
+        operationSeq: (j['operationSeq'] as num?)?.toInt() ?? 10,
+        operationName: (j['operationName'] as String?) ?? '',
+      );
+}
+
+class StationView {
+  const StationView({
+    required this.workstation,
+    this.currentShift,
+    this.workOrders = const [],
+    this.openDowntime,
+    this.downtimeCategories = const [],
+  });
+  final WorkstationRow workstation;
+  final StationShift? currentShift;
+  final List<StationWorkOrder> workOrders;
+  final DowntimeEvent? openDowntime;
+  final List<DowntimeCategory> downtimeCategories;
+
+  factory StationView.fromJson(Map<String, dynamic> j) => StationView(
+        workstation: WorkstationRow.fromJson(j['workstation'] as Map<String, dynamic>),
+        currentShift: j['currentShift'] == null ? null : StationShift.fromJson(j['currentShift'] as Map<String, dynamic>),
+        workOrders: ((j['workOrders'] as List?) ?? const [])
+            .map((e) => StationWorkOrder.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        openDowntime: j['openDowntime'] == null ? null : DowntimeEvent.fromJson(j['openDowntime'] as Map<String, dynamic>),
+        downtimeCategories: ((j['downtimeCategories'] as List?) ?? const [])
+            .map((e) => DowntimeCategory.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
