@@ -60,9 +60,18 @@ class OrgScopeCatalog implements ScopeCatalog, LocationDirectory, FactoryDirecto
 
     @Override
     public Optional<FactoryRef> find(UUID factoryId) {
-        return jdbc.query("select id, code, timezone from org.factory where id = ?",
-                (rs, i) -> new FactoryRef(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("timezone")), factoryId)
-                .stream().findFirst();
+        return jdbc.query("""
+                select f.id, f.code, f.timezone, f.legal_entity_id, le.code as legal_entity_code
+                  from org.factory f
+                  join org.legal_entity le on le.id = f.legal_entity_id
+                 where f.id = ?""",
+                (rs, i) -> new FactoryRef(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("timezone"),
+                        rs.getObject("legal_entity_id", UUID.class),
+                        rs.getString("legal_entity_code")),
+                factoryId).stream().findFirst();
     }
 
     @Override

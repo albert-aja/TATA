@@ -84,6 +84,10 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         'wo.defect' => 'Record defect · ${c.payload['woNo'] ?? ''}',
         'downtime.start' => 'Start downtime · ${c.payload['workstationCode'] ?? ''}',
         'downtime.stop' => 'Stop downtime · ${c.payload['workstationCode'] ?? ''}',
+        'qc.results' => 'Save QC results · ${c.payload['inspectionNo'] ?? ''}',
+        'qc.defect' => 'Log QC defect · ${c.payload['inspectionNo'] ?? ''}',
+        'qc.attachment' => 'Upload QC photo · ${c.payload['fileName'] ?? c.payload['inspectionNo'] ?? ''}',
+        'qc.complete' => 'Complete QC · ${c.payload['inspectionNo'] ?? ''}',
         _ => c.type,
       };
 }

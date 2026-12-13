@@ -1,6 +1,7 @@
 import { apiClient } from "../../lib/apiClient";
 import type {
-  PoInput, PoListParams, PoReceiving, PoSummary, PurchaseOrder, Receipt, ReceiptInput, ReceiptListParams, ReceiptSummary, Supplier, SupplierInput, SupplierUpdate,
+  PoInput, PoListParams, PoReceiving, PoSummary, PurchaseOrder, Receipt, ReceiptInput, ReceiptListParams, ReceiptSummary,
+  Supplier, SupplierInput, SupplierReturn, SupplierReturnInput, SupplierReturnSummary, SupplierUpdate,
 } from "./types";
 
 export const procurementApi = {
@@ -28,4 +29,20 @@ export const procurementApi = {
   postReceipt: (id: string, idempotencyKey: string = crypto.randomUUID()) =>
     apiClient.post<Receipt>(`/api/v1/goods-receipts/${id}/post`, undefined, { headers: { "Idempotency-Key": idempotencyKey } }).then((r) => r.data),
   cancelReceipt: (id: string) => apiClient.post<Receipt>(`/api/v1/goods-receipts/${id}/cancel`).then((r) => r.data),
+
+  supplierReturns: (params: { factoryId?: string; warehouseId?: string; supplierId?: string; status?: string } = {}) =>
+    apiClient.get<SupplierReturnSummary[]>("/api/v1/supplier-returns", { params }).then((r) => r.data),
+  supplierReturn: (id: string) => apiClient.get<SupplierReturn>(`/api/v1/supplier-returns/${id}`).then((r) => r.data),
+  createSupplierReturn: (input: SupplierReturnInput, key: string = crypto.randomUUID()) =>
+    apiClient.post<SupplierReturn>("/api/v1/supplier-returns", input, { headers: { "Idempotency-Key": key } }).then((r) => r.data),
+  submitSupplierReturn: (id: string) => apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/submit`).then((r) => r.data),
+  approveSupplierReturn: (id: string, note?: string) =>
+    apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/approve`, { note }).then((r) => r.data),
+  rejectSupplierReturn: (id: string, reason: string) =>
+    apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/reject`, { reason }).then((r) => r.data),
+  cancelSupplierReturn: (id: string, reason: string) =>
+    apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/cancel`, { reason }).then((r) => r.data),
+  dispatchSupplierReturn: (id: string, key: string = crypto.randomUUID()) =>
+    apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/dispatch`, undefined, { headers: { "Idempotency-Key": key } }).then((r) => r.data),
+  closeSupplierReturn: (id: string) => apiClient.post<SupplierReturn>(`/api/v1/supplier-returns/${id}/close`).then((r) => r.data),
 };

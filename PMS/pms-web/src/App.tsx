@@ -37,6 +37,22 @@ const ShiftsPage = lazy(() => import("./features/shifts/ShiftsPage"));
 const DowntimePage = lazy(() => import("./features/downtime/DowntimePage"));
 const StationPage = lazy(() => import("./features/station/StationPage"));
 const NotificationsPage = lazy(() => import("./features/notifications/NotificationsPage"));
+const InspectionListPage = lazy(() => import("./features/qc/InspectionListPage"));
+const InspectionDetailPage = lazy(() => import("./features/qc/InspectionDetailPage"));
+const InspectionPlanListPage = lazy(() => import("./features/qc/InspectionPlanListPage"));
+const NcrListPage = lazy(() => import("./features/qc/NcrListPage"));
+const NcrDetailPage = lazy(() => import("./features/qc/NcrDetailPage"));
+const RecallListPage = lazy(() => import("./features/qc/RecallListPage"));
+const RecallDetailPage = lazy(() => import("./features/qc/RecallDetailPage"));
+const CostRatesPage = lazy(() => import("./features/cost/CostRatesPage"));
+const OverheadPoolsPage = lazy(() => import("./features/cost/OverheadPoolsPage"));
+const StandardCostListPage = lazy(() => import("./features/cost/StandardCostListPage"));
+const StandardCostDetailPage = lazy(() => import("./features/cost/StandardCostDetailPage"));
+const ProductionCostListPage = lazy(() => import("./features/cost/ProductionCostListPage"));
+const ProductionCostDetailPage = lazy(() => import("./features/cost/ProductionCostDetailPage"));
+const VarianceAnalyticsPage = lazy(() => import("./features/cost/VarianceAnalyticsPage"));
+const SupplierReturnListPage = lazy(() => import("./features/procurement/SupplierReturnListPage"));
+const SupplierReturnDetailPage = lazy(() => import("./features/procurement/SupplierReturnDetailPage"));
 const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
 const RolesPage = lazy(() => import("./features/roles/RolesPage"));
 
@@ -61,6 +77,8 @@ export default function App() {
           <Route path="procurement/receipts/new" element={<ProtectedRoute requiredPermission="INV_RECEIVE"><ReceiptFormPage /></ProtectedRoute>} />
           <Route path="procurement/receipts/:id/edit" element={<ProtectedRoute requiredPermission="INV_RECEIVE"><ReceiptFormPage /></ProtectedRoute>} />
           <Route path="procurement/receipts/:id" element={<ProtectedRoute requiredPermission="PROC_VIEW"><ReceiptDetailPage /></ProtectedRoute>} />
+          <Route path="procurement/supplier-returns" element={<ProtectedRoute requiredPermission="PROC_VIEW"><SupplierReturnListPage /></ProtectedRoute>} />
+          <Route path="procurement/supplier-returns/:id" element={<ProtectedRoute requiredPermission="PROC_VIEW"><SupplierReturnDetailPage /></ProtectedRoute>} />
           <Route path="warehouse/pallets" element={<ProtectedRoute requiredPermission="INV_VIEW"><PalletListPage /></ProtectedRoute>} />
           <Route path="warehouse/pallets/:id" element={<ProtectedRoute requiredPermission="INV_VIEW"><PalletDetailPage /></ProtectedRoute>} />
           <Route path="warehouse/putaway" element={<ProtectedRoute requiredPermission="INV_VIEW"><PutawayListPage /></ProtectedRoute>} />
@@ -78,6 +96,20 @@ export default function App() {
           <Route path="shifts" element={<ProtectedRoute requiredPermission="SHIFT_VIEW"><ShiftsPage /></ProtectedRoute>} />
           <Route path="downtime" element={<ProtectedRoute requiredPermission="DOWNTIME_VIEW"><DowntimePage /></ProtectedRoute>} />
           <Route path="notifications" element={<ProtectedRoute requiredPermission="NOTIF_VIEW"><NotificationsPage /></ProtectedRoute>} />
+          <Route path="quality/inspections" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionListPage /></ProtectedRoute>} />
+          <Route path="quality/inspections/:id" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionDetailPage /></ProtectedRoute>} />
+          <Route path="quality/plans" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionPlanListPage /></ProtectedRoute>} />
+          <Route path="quality/ncr" element={<ProtectedRoute requiredPermission="QC_VIEW"><NcrListPage /></ProtectedRoute>} />
+          <Route path="quality/ncr/:id" element={<ProtectedRoute requiredPermission="QC_VIEW"><NcrDetailPage /></ProtectedRoute>} />
+          <Route path="quality/recalls" element={<ProtectedRoute requiredPermission="QC_VIEW"><RecallListPage /></ProtectedRoute>} />
+          <Route path="quality/recalls/:id" element={<ProtectedRoute requiredPermission="QC_VIEW"><RecallDetailPage /></ProtectedRoute>} />
+          <Route path="costing/standards" element={<ProtectedRoute requiredPermission="COST_VIEW"><StandardCostListPage /></ProtectedRoute>} />
+          <Route path="costing/standards/:id" element={<ProtectedRoute requiredPermission="COST_VIEW"><StandardCostDetailPage /></ProtectedRoute>} />
+          <Route path="costing/rates" element={<ProtectedRoute requiredPermission="COST_VIEW"><CostRatesPage /></ProtectedRoute>} />
+          <Route path="costing/overhead" element={<ProtectedRoute requiredPermission="COST_VIEW"><OverheadPoolsPage /></ProtectedRoute>} />
+          <Route path="costing/production" element={<ProtectedRoute requiredPermission="COST_VIEW"><ProductionCostListPage /></ProtectedRoute>} />
+          <Route path="costing/production/:id" element={<ProtectedRoute requiredPermission="COST_VIEW"><ProductionCostDetailPage /></ProtectedRoute>} />
+          <Route path="costing/variance" element={<ProtectedRoute requiredPermission="COST_ANALYZE"><VarianceAnalyticsPage /></ProtectedRoute>} />
           <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
           <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
         </Route>

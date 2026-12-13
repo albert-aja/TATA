@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Read-only trace lookups over inv.* (lots, serials, pallets) for production genealogy without crossing schema ownership. */
+/** Read-only trace lookups over inv.* (lots, serials, pallets, balances) without crossing schema ownership. */
 public interface InventoryTraceQuery {
 
     record LotRef(UUID id, UUID itemId, String lotNo, Instant expiresAt, String origin, String status) { }
@@ -23,13 +23,24 @@ public interface InventoryTraceQuery {
 
     record PalletDetail(PalletSummary summary, List<PalletLine> contents) { }
 
+    record LotStockLocation(UUID factoryId, UUID warehouseId, UUID binId, UUID itemId, UUID lotId, String lotNo,
+                            String inventoryClass, BigDecimal qtyOnHand) { }
+
     List<LotRef> findLotsByNo(String lotNo);
+
+    Optional<LotRef> findLotById(UUID lotId);
 
     List<SerialRef> findSerialsByNo(String serialNo);
 
+    Optional<SerialRef> findSerialById(UUID serialId);
+
     Optional<PalletDetail> findPalletByCode(String code, Set<UUID> visibleFactories);
+
+    Optional<PalletDetail> findPalletById(UUID palletId, Set<UUID> visibleFactories);
 
     Map<UUID, List<PalletSummary>> palletsForLots(Collection<UUID> lotIds, Set<UUID> visibleFactories);
 
     List<PalletSummary> palletsForSerial(String serialNo, Set<UUID> visibleFactories);
+
+    List<LotStockLocation> findLotStockLocations(Collection<UUID> lotIds, Set<UUID> visibleFactories);
 }

@@ -5,12 +5,15 @@ import com.pms.inventory.InventoryPostingService;
 import com.pms.inventory.LotSpec;
 import com.pms.inventory.MovementKind;
 import com.pms.inventory.PostingCommand;
+import com.pms.inventory.PostingResult;
+import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.idempotency.Idempotency;
 import com.pms.platform.numbering.NumberingService;
+import com.pms.platform.qc.IncomingQcGate;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
@@ -32,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -63,10 +67,12 @@ class GoodsReceiptService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final ObjectProvider<IncomingQcGate> incomingQcGate;
 
     GoodsReceiptService(GoodsReceiptRepository receipts, PurchaseOrderService orders, SupplierQuery suppliers, JdbcTemplate jdbc, ItemQuery items, UomService uoms,
                         ScopeCatalog catalog, LocationDirectory locations, FactoryDirectory factories, NumberingService numbering,
-                        InventoryPostingService posting, ScopeGuard scope, AuditService audit, Clock clock) {
+                        InventoryPostingService posting, ScopeGuard scope, AuditService audit, Clock clock,
+                        ObjectProvider<IncomingQcGate> incomingQcGate) {
         this.receipts = receipts;
         this.orders = orders;
         this.suppliers = suppliers;
@@ -81,6 +87,7 @@ class GoodsReceiptService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.incomingQcGate = incomingQcGate;
     }
 
     // ------------------------------------------------------------ queries
@@ -203,11 +210,19 @@ class GoodsReceiptService {
         checkSupplier(g.getSupplierId());
         Map<UUID, BigDecimal> receivedByPoLine = validate(g.getFactoryId(), g.getWarehouseId(), po, lines, true);
 
+        IncomingQcGate qcGate = incomingQcGate.getIfAvailable();
         List<Line> ordered = new ArrayList<>(lines);
         ordered.sort(postingOrder()); // global lock order over balance keys, as in adjustments
         for (Line l : ordered) {
             try {
-                posting.post(command(g.getFactoryId(), g.getWarehouseId(), id, l));
+                ItemInfo item = items.find(l.itemId()).orElseThrow(() -> new BusinessRuleException("Item not found"));
+                boolean needsQc = item.lotTracked() && qcGate != null && qcGate.requiresIncomingQc(item.id(), item.categoryId());
+                PostingResult pr = posting.post(command(g.getFactoryId(), g.getWarehouseId(), id, l, needsQc ? "QUARANTINE" : "AVAILABLE"));
+                String qcStatus = needsQc ? "PENDING" : "NOT_REQUIRED";
+                jdbc.update("update proc.goods_receipt_line set lot_id = ?, qc_status = ? where id = ?", pr.lotId(), qcStatus, l.id());
+                if (needsQc && pr.lotId() != null) {
+                    qcGate.openIncomingInspection(g.getFactoryId(), l.id(), l.itemId(), pr.lotId(), l.lotNo(), l.qty(), l.uom());
+                }
             } catch (BusinessRuleException e) {
                 throw new BusinessRuleException("Line " + l.lineNo() + ": " + e.getMessage());
             }
@@ -305,7 +320,7 @@ class GoodsReceiptService {
                     }
                     received.merge(pl.id(), uoms.convert(l.itemId(), l.qty(), l.uom(), items.find(l.itemId()).orElseThrow().baseUom(), SCALE), BigDecimal::add);
                 }
-                posting.validate(command(factoryId, warehouseId, UUID.randomUUID(), l));
+                posting.validate(command(factoryId, warehouseId, UUID.randomUUID(), l, "AVAILABLE"));
             } catch (BusinessRuleException e) {
                 throw new BusinessRuleException("Line " + l.lineNo() + ": " + e.getMessage());
             }
@@ -375,8 +390,8 @@ class GoodsReceiptService {
     }
 
     // ------------------------------------------------------------ lines
-    private record Line(int lineNo, UUID poLineId, UUID itemId, UUID binId, BigDecimal qty, String uom, String lotNo, Instant manufacturedAt,
-                        Instant expiresAt, InventoryClass inventoryClass, List<String> serials) { }
+    private record Line(UUID id, int lineNo, UUID poLineId, UUID itemId, UUID binId, BigDecimal qty, String uom, String lotNo, Instant manufacturedAt,
+                        Instant expiresAt, InventoryClass inventoryClass, List<String> serials, UUID lotId, String qcStatus) { }
 
     private static List<Line> parse(List<ReceiptLineRequest> reqs) {
         List<Line> out = new ArrayList<>();
@@ -392,15 +407,15 @@ class GoodsReceiptService {
                 throw new BusinessRuleException("Line " + no + ": goods are received as RAW or PACKAGING");
             }
             List<String> serials = r.serials() == null ? List.of() : r.serials().stream().map(s -> s == null ? "" : s.trim()).toList();
-            out.add(new Line(no++, r.poLineId(), r.itemId(), r.binId(), r.qty(), r.uom().toUpperCase(), SupplierService.blankToNull(r.lotNo()),
-                    r.manufacturedAt(), r.expiresAt(), cls, serials));
+            out.add(new Line(null, no++, r.poLineId(), r.itemId(), r.binId(), r.qty(), r.uom().toUpperCase(), SupplierService.blankToNull(r.lotNo()),
+                    r.manufacturedAt(), r.expiresAt(), cls, serials, null, "NOT_REQUIRED"));
         }
         return out;
     }
 
-    private PostingCommand command(UUID factoryId, UUID warehouseId, UUID docId, Line l) {
+    private PostingCommand command(UUID factoryId, UUID warehouseId, UUID docId, Line l, String initialLotStatus) {
         return new PostingCommand(factoryId, warehouseId, l.binId(), l.itemId(), l.inventoryClass(), MovementKind.RECEIPT, l.qty(), l.uom(),
-                l.lotNo() == null ? null : new LotSpec(l.lotNo(), null, l.manufacturedAt(), l.expiresAt()),
+                l.lotNo() == null ? null : new LotSpec(l.lotNo(), null, l.manufacturedAt(), l.expiresAt(), initialLotStatus),
                 l.serials().isEmpty() ? null : l.serials(), "GOODS_RECEIPT", docId, String.valueOf(l.lineNo()), null, docId);
     }
 
@@ -424,13 +439,14 @@ class GoodsReceiptService {
 
     private List<Line> storedLines(UUID receiptId) {
         return jdbc.query("""
-                select line_no, po_line_id, item_id, bin_id, lot_no, manufactured_at, expires_at, qty, uom, inventory_class, serials
+                select id, line_no, po_line_id, item_id, bin_id, lot_no, manufactured_at, expires_at, qty, uom, inventory_class, serials, lot_id, qc_status
                   from proc.goods_receipt_line where receipt_id = ? order by line_no""", (rs, n) -> {
             java.sql.Array arr = rs.getArray("serials");
             Timestamp made = rs.getTimestamp("manufactured_at"), exp = rs.getTimestamp("expires_at");
-            return new Line(rs.getInt("line_no"), rs.getObject("po_line_id", UUID.class), rs.getObject("item_id", UUID.class), rs.getObject("bin_id", UUID.class),
+            return new Line(rs.getObject("id", UUID.class), rs.getInt("line_no"), rs.getObject("po_line_id", UUID.class), rs.getObject("item_id", UUID.class), rs.getObject("bin_id", UUID.class),
                     rs.getBigDecimal("qty"), rs.getString("uom"), rs.getString("lot_no"), made == null ? null : made.toInstant(), exp == null ? null : exp.toInstant(),
-                    InventoryClass.valueOf(rs.getString("inventory_class")), arr == null ? List.of() : Arrays.asList((String[]) arr.getArray()));
+                    InventoryClass.valueOf(rs.getString("inventory_class")), arr == null ? List.of() : Arrays.asList((String[]) arr.getArray()),
+                    rs.getObject("lot_id", UUID.class), rs.getString("qc_status"));
         }, receiptId);
     }
 
@@ -453,8 +469,8 @@ class GoodsReceiptService {
         List<ReceiptLineResponse> lines = new ArrayList<>();
         for (Line l : storedLines(g.getId())) {
             String code = items.find(l.itemId()).map(i -> i.code()).orElse("?");
-            lines.add(new ReceiptLineResponse(l.lineNo(), l.poLineId(), l.itemId(), code, l.binId(), l.lotNo(), l.manufacturedAt(), l.expiresAt(), l.qty(), l.uom(),
-                    l.inventoryClass().name(), l.serials()));
+            lines.add(new ReceiptLineResponse(l.id(), l.lineNo(), l.poLineId(), l.itemId(), code, l.binId(), l.lotNo(), l.manufacturedAt(), l.expiresAt(), l.qty(), l.uom(),
+                    l.inventoryClass().name(), l.serials(), l.lotId(), l.qcStatus()));
         }
         String poNo = g.getPoId() == null ? null : jdbc.queryForObject("select no from proc.purchase_order where id = ?", String.class, g.getPoId());
         return new ReceiptResponse(g.getId(), g.getNo(), g.getFactoryId(), g.getWarehouseId(), g.getPoId(), poNo, g.getSupplierId(), supplierCode(g.getSupplierId()),

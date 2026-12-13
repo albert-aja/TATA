@@ -4,6 +4,7 @@ import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.events.LotExpiredEvent;
 import com.pms.platform.events.LotExpiringEvent;
 import com.pms.platform.events.LowStockDetectedEvent;
+import com.pms.platform.events.QcInspectionCompletedEvent;
 import com.pms.platform.events.WorkOrderHeldEvent;
 import com.pms.platform.scope.RecipientDirectory;
 import java.util.Set;
@@ -74,5 +75,21 @@ class NotificationEventListener {
                 ev.docType() + " " + ev.docRef() + " is submitted and waiting for your approval.",
                 ev.docType(), ev.entityId(),
                 "APPROVAL_WAITING:" + ev.docType() + ":" + ev.entityId());
+    }
+
+    @EventListener
+    void onQcInspectionCompleted(QcInspectionCompletedEvent ev) {
+        if (!"FAILED".equals(ev.status())) {
+            return;
+        }
+        Set<UUID> targets = recipients.recipientsForFactoryPermission("QC_VIEW", ev.factoryId(), ev.actorId());
+        String lotPart = ev.lotNo() != null && !ev.lotNo().isBlank() ? " (lot " + ev.lotNo() + ")" : "";
+        String notePart = ev.decisionNote() != null && !ev.decisionNote().isBlank() ? ": " + ev.decisionNote() : "";
+        service.send(targets, ev.factoryId(), "QC_FAILED",
+                "QC inspection failed: " + ev.inspectionNo(),
+                ev.inspectionType() + " QC inspection " + ev.inspectionNo() + " for " + ev.itemCode() + lotPart
+                        + " failed" + notePart + ".",
+                "QC_INSPECTION", ev.inspectionId(),
+                "QC_FAILED:" + ev.inspectionId());
     }
 }

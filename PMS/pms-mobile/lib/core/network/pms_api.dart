@@ -226,4 +226,105 @@ class PmsApi {
   Future<void> markAllNotificationsRead() => _run(() async {
         await _dio.post<void>('/api/v1/notifications/read-all');
       });
+
+  Future<List<QcDefectCode>> qcDefectCodes({bool active = true}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/qc/defect-codes',
+          queryParameters: {'active': active},
+        );
+        return (r.data ?? []).map((e) => QcDefectCode.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<List<QcInspectionSummary>> qcInspections({
+    String? status,
+    String? type,
+    String? lotId,
+  }) =>
+      _run(() async {
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/qc/inspections',
+          queryParameters: {
+            'status': ?status,
+            'type': ?type,
+            'lotId': ?lotId,
+          },
+        );
+        return (r.data ?? []).map((e) => QcInspectionSummary.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<QcInspectionDetail> qcInspection(String id) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/qc/inspections/$id');
+        return QcInspectionDetail.fromJson(r.data!);
+      });
+
+  Future<QcInspectionDetail> upsertQcResults(
+    String id,
+    List<Map<String, dynamic>> results, {
+    String? commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.put<Map<String, dynamic>>(
+          '/api/v1/qc/inspections/$id/results',
+          data: {'results': results},
+          options: commandId == null ? null : Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return QcInspectionDetail.fromJson(r.data!);
+      });
+
+  Future<QcDefectRow> addQcDefect(
+    String id,
+    Map<String, dynamic> body, {
+    required String commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/qc/inspections/$id/defects',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return QcDefectRow.fromJson(r.data!);
+      });
+
+  Future<QcInspectionDetail> completeQcInspection(
+    String id,
+    Map<String, dynamic> body, {
+    required String commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/qc/inspections/$id/complete',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return QcInspectionDetail.fromJson(r.data!);
+      });
+
+  Future<QcAttachmentRow> uploadQcAttachment(
+    String id, {
+    required List<int> bytes,
+    required String fileName,
+    required String contentType,
+    String? ownerType,
+    String? ownerId,
+    String? commandId,
+  }) =>
+      _run(() async {
+        final form = FormData.fromMap({
+          'file': MultipartFile.fromBytes(
+            bytes,
+            filename: fileName,
+            contentType: DioMediaType.parse(contentType),
+          ),
+        });
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/qc/inspections/$id/attachments',
+          data: form,
+          queryParameters: {
+            'ownerType': ?ownerType,
+            'ownerId': ?ownerId,
+          },
+          options: commandId == null ? null : Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return QcAttachmentRow.fromJson(r.data!);
+      });
 }

@@ -42,6 +42,20 @@ class InventoryTraceQueryService implements InventoryTraceQuery {
     }
 
     @Override
+    public Optional<LotRef> findLotById(UUID lotId) {
+        if (lotId == null) {
+            return Optional.empty();
+        }
+        return jdbc.query("""
+                select id, item_id, lot_no, expires_at, origin, status
+                  from inv.lot where id = :lotId""",
+                new MapSqlParameterSource("lotId", lotId),
+                (rs, n) -> new LotRef(rs.getObject("id", UUID.class), rs.getObject("item_id", UUID.class),
+                        rs.getString("lot_no"), instant(rs.getTimestamp("expires_at")),
+                        rs.getString("origin"), rs.getString("status"))).stream().findFirst();
+    }
+
+    @Override
     public List<SerialRef> findSerialsByNo(String serialNo) {
         if (serialNo == null || serialNo.isBlank()) {
             return List.of();
@@ -62,6 +76,25 @@ class InventoryTraceQueryService implements InventoryTraceQuery {
     }
 
     @Override
+    public Optional<SerialRef> findSerialById(UUID serialId) {
+        if (serialId == null) {
+            return Optional.empty();
+        }
+        return jdbc.query("""
+                select u.id, u.item_id, i.code item_code, u.serial_no, u.lot_id, l.lot_no, u.status,
+                       u.factory_id, u.warehouse_id, u.bin_id
+                  from inv.serial_unit u
+                  join item.item i on i.id = u.item_id
+                  left join inv.lot l on l.id = u.lot_id
+                 where u.id = :serialId""",
+                new MapSqlParameterSource("serialId", serialId),
+                (rs, n) -> new SerialRef(rs.getObject("id", UUID.class), rs.getObject("item_id", UUID.class),
+                        rs.getString("item_code"), rs.getString("serial_no"), rs.getObject("lot_id", UUID.class),
+                        rs.getString("lot_no"), rs.getString("status"), rs.getObject("factory_id", UUID.class),
+                        rs.getObject("warehouse_id", UUID.class), rs.getObject("bin_id", UUID.class))).stream().findFirst();
+    }
+
+    @Override
     public Optional<PalletDetail> findPalletByCode(String code, Set<UUID> visibleFactories) {
         if (code == null || code.isBlank() || visibleFactories == null || visibleFactories.isEmpty()) {
             return Optional.empty();
@@ -73,6 +106,25 @@ class InventoryTraceQueryService implements InventoryTraceQuery {
                 (rs, n) -> new PalletSummary(rs.getObject("id", UUID.class), rs.getString("code"),
                         rs.getObject("factory_id", UUID.class), rs.getObject("warehouse_id", UUID.class),
                         rs.getObject("bin_id", UUID.class), rs.getString("status")));
+        return loadPalletDetail(pallets);
+    }
+
+    @Override
+    public Optional<PalletDetail> findPalletById(UUID palletId, Set<UUID> visibleFactories) {
+        if (palletId == null || visibleFactories == null || visibleFactories.isEmpty()) {
+            return Optional.empty();
+        }
+        List<PalletSummary> pallets = jdbc.query("""
+                select id, code, factory_id, warehouse_id, bin_id, status
+                  from inv.pallet where id = :palletId and factory_id in (:factories)""",
+                new MapSqlParameterSource("palletId", palletId).addValue("factories", visibleFactories),
+                (rs, n) -> new PalletSummary(rs.getObject("id", UUID.class), rs.getString("code"),
+                        rs.getObject("factory_id", UUID.class), rs.getObject("warehouse_id", UUID.class),
+                        rs.getObject("bin_id", UUID.class), rs.getString("status")));
+        return loadPalletDetail(pallets);
+    }
+
+    private Optional<PalletDetail> loadPalletDetail(List<PalletSummary> pallets) {
         if (pallets.isEmpty()) {
             return Optional.empty();
         }
@@ -130,6 +182,31 @@ class InventoryTraceQueryService implements InventoryTraceQuery {
                 (rs, n) -> new PalletSummary(rs.getObject("id", UUID.class), rs.getString("code"),
                         rs.getObject("factory_id", UUID.class), rs.getObject("warehouse_id", UUID.class),
                         rs.getObject("bin_id", UUID.class), rs.getString("status")));
+    }
+
+    @Override
+    public List<LotStockLocation> findLotStockLocations(Collection<UUID> lotIds, Set<UUID> visibleFactories) {
+        if (lotIds == null || lotIds.isEmpty() || visibleFactories == null || visibleFactories.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query("""
+                select b.factory_id, b.warehouse_id, b.bin_id, b.item_id, b.lot_id, l.lot_no, b.inventory_class, b.qty_on_hand
+                  from inv.stock_balance b
+                  join inv.lot l on l.id = b.lot_id
+                 where b.lot_id in (:lotIds)
+                   and b.factory_id in (:factories)
+                   and b.qty_on_hand > 0
+                 order by b.factory_id, b.warehouse_id, l.lot_no""",
+                new MapSqlParameterSource("lotIds", lotIds).addValue("factories", visibleFactories),
+                (rs, n) -> new LotStockLocation(
+                        rs.getObject("factory_id", UUID.class),
+                        rs.getObject("warehouse_id", UUID.class),
+                        rs.getObject("bin_id", UUID.class),
+                        rs.getObject("item_id", UUID.class),
+                        rs.getObject("lot_id", UUID.class),
+                        rs.getString("lot_no"),
+                        rs.getString("inventory_class"),
+                        rs.getBigDecimal("qty_on_hand")));
     }
 
     private static Instant instant(Timestamp t) {

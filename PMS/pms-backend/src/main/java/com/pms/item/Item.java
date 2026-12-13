@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import java.math.BigDecimal;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -33,7 +32,7 @@ class Item extends BaseEntity {
     @Column(name = "is_purchased", nullable = false) private boolean purchased;
     @Column(name = "is_manufactured", nullable = false) private boolean manufactured;
     @Column(name = "is_sold_externally", nullable = false) private boolean soldExternally;
-    @Column(precision = 18, scale = 4) private BigDecimal standardCost;
+    @Enumerated(EnumType.STRING) @Column(name = "cost_granularity", nullable = false, length = 10) private CostGranularity costGranularity = CostGranularity.LOT;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 10) private ItemStatus status = ItemStatus.ACTIVE;
     @JdbcTypeCode(SqlTypes.JSON) @Column(columnDefinition = "jsonb", nullable = false) private String attributes = "{}";
 }

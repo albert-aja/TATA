@@ -11,6 +11,8 @@ import '../features/downtime/downtime_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/login/login_screen.dart';
 import '../features/notifications/notifications_screen.dart';
+import '../features/qc/qc_inspection_detail_screen.dart';
+import '../features/qc/qc_inspection_list_screen.dart';
 import '../features/station/station_screen.dart';
 import '../features/stock_lookup/stock_lookup_screen.dart';
 import '../features/trace/trace_screen.dart';
@@ -77,6 +79,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           initialSerialNo: state.uri.queryParameters['serialNo'],
           initialPalletCode: state.uri.queryParameters['palletCode'],
         ),
+      ),
+      GoRoute(path: '/qc/inspections', builder: (_, _) => const QcInspectionListScreen()),
+      GoRoute(
+        path: '/qc/inspections/:id',
+        builder: (_, state) => QcInspectionDetailScreen(inspectionId: state.pathParameters['id']!),
       ),
     ],
   );

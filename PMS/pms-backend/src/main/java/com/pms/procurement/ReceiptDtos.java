@@ -17,8 +17,8 @@ record ReceiptLineRequest(UUID poLineId, @NotNull UUID itemId, UUID binId, @NotN
 record ReceiptRequest(@NotNull UUID warehouseId, UUID poId, UUID supplierId, @Size(max = 60) String deliveryNoteNo,
                       @NotEmpty @Valid List<ReceiptLineRequest> lines) { }
 
-record ReceiptLineResponse(int lineNo, UUID poLineId, UUID itemId, String itemCode, UUID binId, String lotNo, Instant manufacturedAt, Instant expiresAt,
-                           BigDecimal qty, String uom, String inventoryClass, List<String> serials) { }
+record ReceiptLineResponse(UUID id, int lineNo, UUID poLineId, UUID itemId, String itemCode, UUID binId, String lotNo, Instant manufacturedAt, Instant expiresAt,
+                           BigDecimal qty, String uom, String inventoryClass, List<String> serials, UUID lotId, String qcStatus) { }
 
 record ReceiptResponse(UUID id, String no, UUID factoryId, UUID warehouseId, UUID poId, String poNo, UUID supplierId, String supplierCode, String status,
                        String deliveryNoteNo, UUID createdBy, UUID postedBy, Instant postedAt, long version, List<ReceiptLineResponse> lines,

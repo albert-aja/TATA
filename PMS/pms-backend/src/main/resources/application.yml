@@ -32,6 +32,8 @@ pms:
   bootstrap:
     admin-issuer: ${PMS_BOOTSTRAP_ADMIN_ISSUER:}
     admin-subject: ${PMS_BOOTSTRAP_ADMIN_SUBJECT:}
+  storage:
+    local-dir: ${PMS_STORAGE_LOCAL_DIR:${java.io.tmpdir}/pms-attachments}
 
 springdoc:
   api-docs:

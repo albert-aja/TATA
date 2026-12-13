@@ -161,7 +161,7 @@ class StandaloneArchitectureTest {
             noClasses().that().resideInAPackage("com.pms.notification..")
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "com.pms.org..", "com.pms.iam..", "com.pms.item..", "com.pms.inventory..",
-                            "com.pms.procurement..", "com.pms.bom..", "com.pms.routing..", "com.pms.wo..")
+                            "com.pms.procurement..", "com.pms.bom..", "com.pms.routing..", "com.pms.wo..", "com.pms.qc..")
                     .because("notification consumes platform domain events and resolves recipients via platform.scope interfaces only");
 
     @ArchTest
@@ -169,4 +169,55 @@ class StandaloneArchitectureTest {
             noClasses().that().resideOutsideOfPackage("com.pms.notification..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.notification..")
                     .because("producers emit platform.events instead of coupling to notification");
+
+    @ArchTest
+    static final ArchRule qcUsesOnlyPublicApis =
+            noClasses().that().resideInAPackage("com.pms.qc..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(
+                                    "com.pms.org..", "com.pms.iam..", "com.pms.procurement..",
+                                    "com.pms.bom..", "com.pms.routing..", "com.pms.wo..", "com.pms.notification..")
+                            .or(JavaClass.Predicates.resideInAnyPackage("com.pms.item..", "com.pms.inventory..").and(
+                                    new DescribedPredicate<JavaClass>("not part of the public API of item or inventory") {
+                                        @Override public boolean test(JavaClass c) {
+                                            String top = c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", "");
+                                            return !java.util.Set.of("ItemQuery", "ItemInfo", "UomService",
+                                                    "LotQuery", "LotStatusService", "InventoryTraceQuery").contains(top);
+                                        }
+                                    })))
+                    .because("qc reaches items via ItemQuery/UomService, lots via LotQuery/LotStatusService, and locations via platform.scope");
+
+    @ArchTest
+    static final ArchRule nobodyDependsOnQc =
+            noClasses().that().resideOutsideOfPackage("com.pms.qc..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.qc..")
+                    .because("other modules talk to quality via platform.qc.IncomingQcGate and platform.events");
+
+    @ArchTest
+    static final ArchRule costUsesOnlyPublicApis =
+            noClasses().that().resideInAPackage("com.pms.cost..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(
+                                    "com.pms.org..", "com.pms.iam..", "com.pms.inventory..",
+                                    "com.pms.procurement..", "com.pms.wo..", "com.pms.qc..", "com.pms.notification..")
+                            .or(JavaClass.Predicates.resideInAnyPackage("com.pms.item..", "com.pms.bom..", "com.pms.routing..").and(
+                                    new DescribedPredicate<JavaClass>("not part of the public API of item, bom, or routing") {
+                                        @Override public boolean test(JavaClass c) {
+                                            String top = c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", "");
+                                            return !java.util.Set.of("ItemQuery", "ItemInfo", "UomService", "BomQuery", "RoutingQuery")
+                                                    .contains(top);
+                                        }
+                                    })))
+                    .because("cost reaches masters via ItemQuery/UomService/BomQuery/RoutingQuery and locations via platform.scope");
+
+    @ArchTest
+    static final ArchRule costRepositoriesAreOnlyUsedByCostServices =
+            classes().that().resideInAPackage("com.pms.cost..")
+                    .and().areAssignableTo(org.springframework.data.repository.Repository.class)
+                    .should().onlyHaveDependentClassesThat().haveSimpleNameEndingWith("Service")
+                    .because("scoped cost data must be read through services that enforce factory scope and lifecycle rules");
+
+    @ArchTest
+    static final ArchRule nobodyDependsOnCost =
+            noClasses().that().resideOutsideOfPackage("com.pms.cost..")
+                    .should().dependOnClassesThat().resideInAPackage("com.pms.cost..")
+                    .because("cost sits downstream of masters and routings; masters never depend on cost");
 }

@@ -72,6 +72,14 @@ class HomeScreen extends ConsumerWidget {
                 onTap: () => context.push('/station'),
               ),
             ),
+          if (me?.can('QC_VIEW') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Quality inspections'),
+                onTap: () => context.push('/qc/inspections'),
+              ),
+            ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.sync),

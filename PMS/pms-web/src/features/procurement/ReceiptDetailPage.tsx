@@ -5,6 +5,7 @@ import PageSkeleton from "../../components/PageSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { useReceipt, useReceiptAction, type ReceiptAction } from "./hooks";
 import { apiMessage, httpStatus, qtyText, receiptStatusColor, titleCase } from "./statusColor";
+import { qcReceiptColor } from "../qc/statusColor";
 
 export default function ReceiptDetailPage() {
   const { id = "" } = useParams();
@@ -66,7 +67,7 @@ export default function ReceiptDetailPage() {
 
       <TableContainer component={Paper} sx={{ mt: 2 }}>
         <Table size="small">
-          <TableHead><TableRow><TableCell>#</TableCell><TableCell>Item</TableCell><TableCell>Lot</TableCell><TableCell>Expires</TableCell><TableCell>Serials</TableCell><TableCell>Class</TableCell><TableCell align="right">Quantity</TableCell></TableRow></TableHead>
+          <TableHead><TableRow><TableCell>#</TableCell><TableCell>Item</TableCell><TableCell>Lot</TableCell><TableCell>Expires</TableCell><TableCell>Serials</TableCell><TableCell>Class</TableCell><TableCell>QC</TableCell><TableCell align="right">Quantity</TableCell></TableRow></TableHead>
           <TableBody>
             {r.lines.map((l) => (
               <TableRow key={l.lineNo}>
@@ -76,6 +77,11 @@ export default function ReceiptDetailPage() {
                 <TableCell>{l.expiresAt ? l.expiresAt.slice(0, 10) : "–"}</TableCell>
                 <TableCell>{l.serials.length ? l.serials.join(", ") : "–"}</TableCell>
                 <TableCell>{titleCase(l.inventoryClass)}</TableCell>
+                <TableCell>
+                  {l.qcStatus && l.qcStatus !== "NOT_REQUIRED"
+                    ? <Chip size="small" color={qcReceiptColor(l.qcStatus)} label={titleCase(l.qcStatus)} />
+                    : "–"}
+                </TableCell>
                 <TableCell align="right">{qtyText(l.qty)} {l.uom}</TableCell>
               </TableRow>
             ))}

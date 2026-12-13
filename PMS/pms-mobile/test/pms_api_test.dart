@@ -231,4 +231,108 @@ void main() {
     await api.markAllNotificationsRead();
     expect(a.last!.path, '/api/v1/notifications/read-all');
   });
+
+  test('QC inspections, results, defects, attachments, and completion send Idempotency-Key', () async {
+    final a = FakeAdapter((o) {
+      if (o.path == '/api/v1/qc/defect-codes') {
+        return json(200, [
+          {'id': 'dc1', 'code': 'DENT', 'name': 'Surface Dent', 'defaultSeverity': 'MAJOR', 'active': true},
+        ]);
+      }
+      if (o.path == '/api/v1/qc/inspections') {
+        return json(200, [
+          {
+            'id': 'qci1',
+            'no': 'QCI-202612-0001',
+            'factoryId': 'fa',
+            'inspectionType': 'INCOMING',
+            'subjectType': 'GOODS_RECEIPT_LINE',
+            'subjectId': 'grl1',
+            'itemCode': 'RM-01',
+            'itemName': 'Sheet',
+            'lotNo': 'LOT-1',
+            'status': 'PENDING',
+            'startedAt': '2026-12-13T08:00:00Z',
+          },
+        ]);
+      }
+      if (o.path == '/api/v1/qc/inspections/qci1/defects') {
+        return json(201, {
+          'id': 'def1',
+          'defectCodeId': 'dc1',
+          'defectCode': 'DENT',
+          'defectName': 'Surface Dent',
+          'qty': 2,
+          'severity': 'MAJOR',
+          'recordedAt': '2026-12-13T08:05:00Z',
+        });
+      }
+      if (o.path == '/api/v1/qc/inspections/qci1/attachments') {
+        return json(201, {
+          'id': 'att1',
+          'ownerType': 'INSPECTION',
+          'ownerId': 'qci1',
+          'fileName': 'scratch.jpg',
+          'contentType': 'image/jpeg',
+          'sizeBytes': 4,
+          'sha256': 'abcd',
+          'capturedAt': '2026-12-13T08:06:00Z',
+        });
+      }
+      return json(200, {
+        'id': 'qci1',
+        'no': 'QCI-202612-0001',
+        'factoryId': 'fa',
+        'inspectionType': 'INCOMING',
+        'subjectType': 'GOODS_RECEIPT_LINE',
+        'subjectId': 'grl1',
+        'sampleQty': 5,
+        'status': o.path.endsWith('/complete') ? 'PASSED' : 'IN_PROGRESS',
+        'startedAt': '2026-12-13T08:00:00Z',
+        'checklist': [],
+        'defects': [],
+        'attachments': [],
+      });
+    });
+    final api = apiWith(a);
+
+    final codes = await api.qcDefectCodes();
+    expect(codes.single.code, 'DENT');
+    expect(a.last!.path, '/api/v1/qc/defect-codes');
+    expect(a.last!.queryParameters, {'active': true});
+
+    final list = await api.qcInspections(status: 'PENDING', type: 'INCOMING');
+    expect(list.single.no, 'QCI-202612-0001');
+    expect(a.last!.queryParameters, {'status': 'PENDING', 'type': 'INCOMING'});
+
+    final detail = await api.qcInspection('qci1');
+    expect(detail.sampleQty, 5);
+
+    await api.upsertQcResults('qci1', [
+      {'checklistItemId': 'ci1', 'valueNumeric': 1.25},
+    ], commandId: 'k-qc-res');
+    expect(a.last!.path, '/api/v1/qc/inspections/qci1/results');
+    expect(a.last!.headers['Idempotency-Key'], 'k-qc-res');
+
+    final defect = await api.addQcDefect('qci1', {'defectCodeId': 'dc1', 'qty': 2}, commandId: 'k-qc-def');
+    expect(defect.defectCode, 'DENT');
+    expect(a.last!.path, '/api/v1/qc/inspections/qci1/defects');
+    expect(a.last!.headers['Idempotency-Key'], 'k-qc-def');
+
+    final att = await api.uploadQcAttachment(
+      'qci1',
+      bytes: [1, 2, 3, 4],
+      fileName: 'scratch.jpg',
+      contentType: 'image/jpeg',
+      commandId: 'k-qc-att',
+    );
+    expect(att.fileName, 'scratch.jpg');
+    expect(a.last!.path, '/api/v1/qc/inspections/qci1/attachments');
+    expect(a.last!.headers['Idempotency-Key'], 'k-qc-att');
+
+    final completed = await api.completeQcInspection('qci1', {'outcome': 'PASS'}, commandId: 'k-qc-done');
+    expect(completed.status, 'PASSED');
+    expect(a.last!.path, '/api/v1/qc/inspections/qci1/complete');
+    expect(a.last!.headers['Idempotency-Key'], 'k-qc-done');
+  });
 }

@@ -75,13 +75,14 @@ class ItemService {
         if (!uoms.existsById(baseUom)) {
             throw new NotFoundException("Unit not found: " + baseUom);
         }
-        validateShared(req.categoryId(), req.isLotTracked(), req.shelfLifeDays(), req.gtin());
+        CostGranularity granularity = parseGranularity(req.costGranularity(), CostGranularity.LOT);
+        validateShared(req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.shelfLifeDays(), req.gtin(), granularity);
         Item item = new Item();
         item.setCode(code);
         item.setKind(kind);
         item.setBaseUom(baseUom);
         apply(item, req.name(), req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.lotPolicy(), req.serialPolicy(),
-                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes(), false);
+                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), granularity, req.attributes(), false);
         item = items.saveAndFlush(item);
         audit.record("ITEM_CREATED", "item", item.getId(), null, null, toResponse(item));
         return toResponse(item);
@@ -93,14 +94,15 @@ class ItemService {
         if (!req.version().equals(item.getVersion())) {
             throw new ConflictException("The item was changed by someone else; reload and try again");
         }
-        validateShared(req.categoryId(), req.isLotTracked(), req.shelfLifeDays(), req.gtin());
+        CostGranularity granularity = parseGranularity(req.costGranularity(), CostGranularity.LOT);
+        validateShared(req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.shelfLifeDays(), req.gtin(), granularity);
         boolean trackingChanged = req.isLotTracked() != item.isLotTracked() || req.isSerialTracked() != item.isSerialTracked();
         if (trackingChanged && usageCheckers.orderedStream().anyMatch(c -> c.isUsed(id))) {
             throw new BusinessRuleException("Tracking cannot change after stock movements exist for this item");
         }
         ItemResponse before = toResponse(item);
         apply(item, req.name(), req.categoryId(), req.isLotTracked(), req.isSerialTracked(), req.lotPolicy(), req.serialPolicy(),
-                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), req.standardCost(), req.attributes(), true);
+                req.shelfLifeDays(), req.gtin(), req.isPurchased(), req.isManufactured(), req.isSoldExternally(), granularity, req.attributes(), true);
         item = items.saveAndFlush(item);
         audit.record("ITEM_UPDATED", "item", item.getId(), null, before, toResponse(item));
         return toResponse(item);
@@ -119,12 +121,16 @@ class ItemService {
     }
 
     // ------------------------------------------------------------ helpers
-    private void validateShared(UUID categoryId, boolean lotTracked, Integer shelfLifeDays, String gtin) {
+    private void validateShared(UUID categoryId, boolean lotTracked, boolean serialTracked, Integer shelfLifeDays,
+                                String gtin, CostGranularity granularity) {
         if (categoryId != null && !categories.existsById(categoryId)) {
             throw new NotFoundException("Category not found");
         }
         if (shelfLifeDays != null && !lotTracked) {
             throw new BusinessRuleException("Shelf life needs lot tracking (expiry is kept per lot)");
+        }
+        if (granularity == CostGranularity.UNIT && !serialTracked) {
+            throw new BusinessRuleException("Unit-level cost granularity requires serial tracking");
         }
         if (gtin != null && !gtin.isBlank() && !Gtin.isValid(gtin)) {
             throw new BusinessRuleException("Invalid GTIN (length or check digit)");
@@ -133,7 +139,7 @@ class ItemService {
 
     private void apply(Item item, String name, UUID categoryId, boolean lot, boolean serial, Map<String, Object> lotPolicy,
                        Map<String, Object> serialPolicy, Integer shelfLife, String gtin, boolean purchased, boolean manufactured,
-                       boolean sold, java.math.BigDecimal standardCost, Map<String, Object> attributes, boolean updating) {
+                       boolean sold, CostGranularity granularity, Map<String, Object> attributes, boolean updating) {
         item.setName(name);
         item.setCategoryId(categoryId);
         item.setLotTracked(lot);
@@ -146,7 +152,7 @@ class ItemService {
         item.setPurchased(purchased);
         item.setManufactured(manufactured);
         item.setSoldExternally(sold);
-        item.setStandardCost(standardCost);
+        item.setCostGranularity(granularity);
         if (!updating || attributes != null) item.setAttributes(json.writeValueAsString(attributes == null ? Map.of() : attributes));
     }
 
@@ -162,7 +168,18 @@ class ItemService {
     private ItemResponse toResponse(Item i) {
         return new ItemResponse(i.getId(), i.getCode(), i.getName(), i.getKind(), i.getCategoryId(), i.getBaseUom(), i.isLotTracked(),
                 i.isSerialTracked(), read(i.getLotPolicy()), read(i.getSerialPolicy()), i.getShelfLifeDays(), i.getGtin(), i.isPurchased(),
-                i.isManufactured(), i.isSoldExternally(), i.getStandardCost(), i.getStatus(), read(i.getAttributes()), i.getVersion());
+                i.isManufactured(), i.isSoldExternally(), i.getCostGranularity(), i.getStatus(), read(i.getAttributes()), i.getVersion());
+    }
+
+    private static CostGranularity parseGranularity(String raw, CostGranularity fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback == null ? CostGranularity.LOT : fallback;
+        }
+        try {
+            return CostGranularity.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("Unknown cost granularity: " + raw);
+        }
     }
 
     private static ItemKind parseKind(String s) {

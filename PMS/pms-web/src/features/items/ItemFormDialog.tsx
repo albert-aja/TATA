@@ -7,7 +7,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { isValidGtin } from "../../lib/gtin";
 import { useCategories, useCreateItem, useUoms, useUpdateItem } from "./hooks";
-import { ITEM_KINDS, KIND_LABELS, type Item, type ItemKind } from "./types";
+import { COST_GRANULARITIES, ITEM_KINDS, KIND_LABELS, type CostGranularity, type Item, type ItemKind } from "./types";
 
 const schema = z.object({
   code: z.string().min(1, "Code is required").max(40, "Code must be at most 40 characters")
@@ -23,7 +23,10 @@ const schema = z.object({
   isPurchased: z.boolean(),
   isManufactured: z.boolean(),
   isSoldExternally: z.boolean(),
-  standardCost: z.string().refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0), "Enter an amount of 0 or more"),
+  costGranularity: z.enum(COST_GRANULARITIES),
+}).refine((v) => v.costGranularity !== "UNIT" || v.isSerialTracked, {
+  path: ["costGranularity"],
+  message: "Unit-level cost granularity requires serial tracking",
 });
 type Values = z.infer<typeof schema>;
 
@@ -44,10 +47,11 @@ export default function ItemFormDialog({ open, onClose, item }: { open: boolean;
       categoryId: item?.categoryId ?? "", isLotTracked: item?.isLotTracked ?? false, isSerialTracked: item?.isSerialTracked ?? false,
       shelfLifeDays: item?.shelfLifeDays ? String(item.shelfLifeDays) : "", gtin: item?.gtin ?? "",
       isPurchased: item?.isPurchased ?? false, isManufactured: item?.isManufactured ?? false, isSoldExternally: item?.isSoldExternally ?? false,
-      standardCost: item?.standardCost != null ? String(item.standardCost) : "",
+      costGranularity: item?.costGranularity ?? "LOT",
     },
   });
   const lotTracked = useWatch({ control, name: "isLotTracked" });
+  const serialTracked = useWatch({ control, name: "isSerialTracked" });
 
   const submit = handleSubmit(async (v) => {
     setConflict(false);
@@ -60,7 +64,7 @@ export default function ItemFormDialog({ open, onClose, item }: { open: boolean;
       isPurchased: v.isPurchased,
       isManufactured: v.isManufactured,
       isSoldExternally: v.isSoldExternally,
-      standardCost: v.standardCost ? Number(v.standardCost) : null,
+      costGranularity: v.costGranularity as CostGranularity,
     };
     try {
       if (item) {
@@ -81,6 +85,7 @@ export default function ItemFormDialog({ open, onClose, item }: { open: boolean;
       <FormControlLabel label={label} control={<Checkbox checked={field.value} onChange={(e) => {
         field.onChange(e.target.checked);
         if (name === "isLotTracked" && !e.target.checked) setValue("shelfLifeDays", "");
+        if (name === "isSerialTracked" && !e.target.checked) setValue("costGranularity", "LOT");
       }} />} />
     )} />
   );
@@ -122,7 +127,14 @@ export default function ItemFormDialog({ open, onClose, item }: { open: boolean;
               {check("isManufactured", "Manufactured")}
               {check("isSoldExternally", "Sold externally")}
             </Stack>
-            <TextField label="Standard cost" {...register("standardCost")} error={!!errors.standardCost} helperText={errors.standardCost?.message} />
+            <Controller name="costGranularity" control={control} render={({ field }) => (
+              <TextField select label="Cost granularity" {...field} disabled={!serialTracked}
+                error={!!errors.costGranularity}
+                helperText={errors.costGranularity?.message ?? "UNIT granularity tracks per-serial actual cost (requires serial tracking)"}>
+                <MenuItem value="LOT">Lot-level (LOT)</MenuItem>
+                <MenuItem value="UNIT">Unit-level (UNIT)</MenuItem>
+              </TextField>
+            )} />
           </Stack>
         </DialogContent>
         <DialogActions>

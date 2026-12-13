@@ -11,7 +11,11 @@ public interface ItemQuery {
     record ReorderTarget(UUID factoryId, UUID itemId, String itemCode, String itemName, String baseUom,
                          BigDecimal reorderPoint, BigDecimal safetyStock) { }
 
+    record CategoryInfo(UUID id, String code, String name, boolean active) { }
+
     Optional<ItemInfo> find(UUID itemId);
+
+    Optional<CategoryInfo> findCategory(UUID categoryId);
 
     /** True when the item master is ACTIVE and the item is activated (active) in that factory. */
     boolean isActiveInFactory(UUID itemId, UUID factoryId);

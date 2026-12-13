@@ -14,12 +14,15 @@ import tools.jackson.databind.json.JsonMapper;
 class ItemQueryService implements ItemQuery {
 
     private final ItemRepository items;
+    private final CategoryRepository categories;
     private final ItemFactoryRepository itemFactories;
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
 
-    ItemQueryService(ItemRepository items, ItemFactoryRepository itemFactories, JdbcTemplate jdbc, JsonMapper json) {
+    ItemQueryService(ItemRepository items, CategoryRepository categories, ItemFactoryRepository itemFactories,
+                     JdbcTemplate jdbc, JsonMapper json) {
         this.items = items;
+        this.categories = categories;
         this.itemFactories = itemFactories;
         this.jdbc = jdbc;
         this.json = json;
@@ -29,7 +32,12 @@ class ItemQueryService implements ItemQuery {
     public Optional<ItemInfo> find(UUID itemId) {
         return items.findById(itemId).map(i -> new ItemInfo(i.getId(), i.getCode(), i.getName(), i.getBaseUom(), i.isLotTracked(),
                 i.isSerialTracked(), i.getShelfLifeDays(), i.getStatus() == ItemStatus.ACTIVE, i.getKind().name(),
-                parseMap(i.getLotPolicy()), parseMap(i.getSerialPolicy())));
+                parseMap(i.getLotPolicy()), parseMap(i.getSerialPolicy()), i.getCategoryId(), i.getGtin(), i.getCostGranularity().name()));
+    }
+
+    @Override
+    public Optional<CategoryInfo> findCategory(UUID categoryId) {
+        return categories.findById(categoryId).map(c -> new CategoryInfo(c.getId(), c.getCode(), c.getName(), c.isActive()));
     }
 
     @Override

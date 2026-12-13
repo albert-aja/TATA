@@ -31,6 +31,19 @@ describe("navigation", () => {
     expect(paths(["ORG_VIEW"])).not.toContain("/warehouse/stock");
   });
 
+  it("shows the quality pages with QC_VIEW (scoped permission)", () => {
+    expect(paths(["QC_VIEW"], [])).toEqual(["/", "/quality/inspections", "/quality/plans", "/quality/ncr", "/quality/recalls"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/quality/inspections");
+  });
+
+  it("shows the costing pages with COST_VIEW and variance with COST_ANALYZE", () => {
+    expect(paths(["COST_VIEW"], [])).toEqual(["/", "/costing/standards", "/costing/rates", "/costing/overhead", "/costing/production"]);
+    expect(paths(["COST_VIEW", "COST_ANALYZE"], [])).toEqual([
+      "/", "/costing/standards", "/costing/rates", "/costing/overhead", "/costing/production", "/costing/variance",
+    ]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/costing/standards");
+  });
+
   it("never returns items that are not implemented yet, nor empty groups", () => {
     const all = visibleNav(() => true, () => true);
     expect(all.flatMap((g) => g.items).every((i) => i.enabled)).toBe(true);

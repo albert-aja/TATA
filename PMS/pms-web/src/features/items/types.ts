@@ -1,6 +1,8 @@
 export const ITEM_KINDS = ["RAW_MATERIAL", "PACKAGING", "SEMI_FINISHED", "FINISHED_GOOD", "CONSUMABLE", "BY_PRODUCT"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemStatus = "ACTIVE" | "INACTIVE";
+export const COST_GRANULARITIES = ["LOT", "UNIT"] as const;
+export type CostGranularity = (typeof COST_GRANULARITIES)[number];
 
 export const KIND_LABELS: Record<ItemKind, string> = {
   RAW_MATERIAL: "Raw material",
@@ -27,7 +29,7 @@ export interface Item {
   isPurchased: boolean;
   isManufactured: boolean;
   isSoldExternally: boolean;
-  standardCost?: number | null;
+  costGranularity?: CostGranularity;
   status: ItemStatus;
   attributes?: Record<string, unknown>;
   version: number;
@@ -47,7 +49,7 @@ export interface ItemInput {
   isPurchased: boolean;
   isManufactured: boolean;
   isSoldExternally: boolean;
-  standardCost?: number | null;
+  costGranularity?: CostGranularity;
 }
 
 /** Fields sent when updating an item (code, kind and base unit never change). */

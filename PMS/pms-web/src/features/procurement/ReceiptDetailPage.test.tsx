@@ -89,11 +89,17 @@ describe("ReceiptDetailPage", () => {
     expect(screen.getByRole("link", { name: /^edit/i })).toHaveAttribute("href", "/procurement/receipts/r1/edit");
   });
 
-  it("shows a posted receipt read-only with who posted it and a link to the ledger", async () => {
-    receipt.mockResolvedValue(rec({ status: "POSTED", postedBy: "creator", postedAt: "2026-12-12T09:00:00Z" }));
+  it("shows a posted receipt read-only with who posted it, qcStatus chip, and a link to the ledger", async () => {
+    receipt.mockResolvedValue(rec({
+      status: "POSTED",
+      postedBy: "creator",
+      postedAt: "2026-12-12T09:00:00Z",
+      lines: [{ lineNo: 1, poLineId: "l1", itemId: "i1", itemCode: "STEEL", binId: null, lotNo: "L-1", manufacturedAt: null, expiresAt: null, qty: 6, uom: "KG", inventoryClass: "RAW", serials: [], qcStatus: "PENDING" }],
+    }));
     as("creator", ["PROC_VIEW", "INV_RECEIVE", "INV_VIEW"]);
     open();
     expect(await screen.findByText(/posted/i)).toBeInTheDocument();
+    expect(screen.getByText("Pending")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /post receipt|cancel receipt/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /stock ledger/i })).toHaveAttribute("href", "/warehouse/ledger");
   });

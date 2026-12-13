@@ -25,7 +25,7 @@ async function pick(label: RegExp, option: string | RegExp) {
 const existing: Item = {
   id: "i1", code: "STEEL-1", name: "Steel sheet", kind: "RAW_MATERIAL", categoryId: null, baseUom: "KG", isLotTracked: true,
   isSerialTracked: false, shelfLifeDays: 30, gtin: null, isPurchased: true, isManufactured: false, isSoldExternally: false,
-  standardCost: null, status: "ACTIVE", version: 4,
+  costGranularity: "LOT", status: "ACTIVE", version: 4,
 };
 
 describe("ItemFormDialog", () => {
@@ -92,7 +92,7 @@ describe("ItemFormDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: /^create/i }));
     await waitFor(() => expect(create).toHaveBeenCalledWith({
       code: "RM-1", name: "Steel", kind: "RAW_MATERIAL", baseUom: "KG", categoryId: "c1", isLotTracked: true, isSerialTracked: false,
-      shelfLifeDays: 30, gtin: null, isPurchased: true, isManufactured: false, isSoldExternally: false, standardCost: null,
+      shelfLifeDays: 30, gtin: null, isPurchased: true, isManufactured: false, isSoldExternally: false, costGranularity: "LOT",
     }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });

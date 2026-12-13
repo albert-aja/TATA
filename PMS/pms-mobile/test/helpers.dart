@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pms_mobile/app/app.dart';
 import 'package:pms_mobile/core/auth/auth_controller.dart';
 import 'package:pms_mobile/core/auth/auth_gateway.dart';
+import 'package:pms_mobile/core/media/photo_picker.dart';
 import 'package:pms_mobile/core/network/models.dart';
 import 'package:pms_mobile/core/network/pms_api.dart';
 import 'package:pms_mobile/core/offline/command_store.dart';
@@ -34,6 +35,9 @@ class FakeApi implements PmsApi {
     this.downtimeEventsRows = const [],
     this.stationViewResult,
     this.notificationRows = const [],
+    this.qcDefectCodeRows = const [],
+    this.qcInspectionRows = const [],
+    this.qcInspectionDetail,
     this.failFirstWriteWith,
   });
 
@@ -52,11 +56,15 @@ class FakeApi implements PmsApi {
   List<DowntimeEvent> downtimeEventsRows;
   StationView? stationViewResult;
   List<NotificationItem> notificationRows;
+  List<QcDefectCode> qcDefectCodeRows;
+  List<QcInspectionSummary> qcInspectionRows;
+  QcInspectionDetail? qcInspectionDetail;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
   final List<RecordedCall> woCalls = [];
   final List<RecordedCall> downtimeCalls = [];
+  final List<RecordedCall> qcCalls = [];
 
   @override
   Future<Me> me() async {
@@ -270,6 +278,230 @@ class FakeApi implements PmsApi {
   }
 
   @override
+  Future<List<QcDefectCode>> qcDefectCodes({bool active = true}) async {
+    calls++;
+    return qcDefectCodeRows.where((d) => !active || d.active).toList();
+  }
+
+  @override
+  Future<List<QcInspectionSummary>> qcInspections({String? status, String? type, String? lotId}) async {
+    calls++;
+    return qcInspectionRows.where((i) {
+      if (status != null && i.status != status) return false;
+      if (type != null && i.inspectionType != type) return false;
+      if (lotId != null && i.lotId != lotId) return false;
+      return true;
+    }).toList();
+  }
+
+  @override
+  Future<QcInspectionDetail> qcInspection(String id) async {
+    calls++;
+    return qcInspectionDetail!;
+  }
+
+  @override
+  Future<QcInspectionDetail> upsertQcResults(
+    String id,
+    List<Map<String, dynamic>> results, {
+    String? commandId,
+  }) async {
+    _maybeFail();
+    qcCalls.add(RecordedCall('results', id, commandId ?? '', {'results': results}));
+    final cur = qcInspectionDetail!;
+    qcInspectionDetail = QcInspectionDetail(
+      id: cur.id,
+      no: cur.no,
+      factoryId: cur.factoryId,
+      planId: cur.planId,
+      planCode: cur.planCode,
+      planVersion: cur.planVersion,
+      inspectionType: cur.inspectionType,
+      subjectType: cur.subjectType,
+      subjectId: cur.subjectId,
+      itemId: cur.itemId,
+      itemCode: cur.itemCode,
+      itemName: cur.itemName,
+      lotId: cur.lotId,
+      lotNo: cur.lotNo,
+      lotStatus: cur.lotStatus,
+      lotExpiresAt: cur.lotExpiresAt,
+      sampleQty: cur.sampleQty,
+      uom: cur.uom,
+      status: cur.status == 'PENDING' ? 'IN_PROGRESS' : cur.status,
+      inspectorId: cur.inspectorId,
+      startedAt: cur.startedAt,
+      completedAt: cur.completedAt,
+      decisionNote: cur.decisionNote,
+      checklist: cur.checklist,
+      defects: cur.defects,
+      attachments: cur.attachments,
+    );
+    return qcInspectionDetail!;
+  }
+
+  @override
+  Future<QcDefectRow> addQcDefect(
+    String id,
+    Map<String, dynamic> body, {
+    required String commandId,
+  }) async {
+    _maybeFail();
+    qcCalls.add(RecordedCall('defect', id, commandId, body));
+    final code = qcDefectCodeRows.where((c) => c.id == body['defectCodeId']).firstOrNull;
+    final row = QcDefectRow(
+      id: 'def-${qcCalls.length}',
+      defectCodeId: body['defectCodeId'] as String,
+      defectCode: code?.code ?? 'DEF',
+      defectName: code?.name ?? 'Defect',
+      qty: (body['qty'] as num).toInt(),
+      severity: (body['severity'] as String?) ?? code?.defaultSeverity ?? 'MINOR',
+      note: body['note'] as String?,
+      recordedAt: '2026-12-13T10:00:00Z',
+    );
+    final cur = qcInspectionDetail;
+    if (cur != null) {
+      qcInspectionDetail = QcInspectionDetail(
+        id: cur.id,
+        no: cur.no,
+        factoryId: cur.factoryId,
+        planId: cur.planId,
+        planCode: cur.planCode,
+        planVersion: cur.planVersion,
+        inspectionType: cur.inspectionType,
+        subjectType: cur.subjectType,
+        subjectId: cur.subjectId,
+        itemId: cur.itemId,
+        itemCode: cur.itemCode,
+        itemName: cur.itemName,
+        lotId: cur.lotId,
+        lotNo: cur.lotNo,
+        lotStatus: cur.lotStatus,
+        lotExpiresAt: cur.lotExpiresAt,
+        sampleQty: cur.sampleQty,
+        uom: cur.uom,
+        status: cur.status,
+        inspectorId: cur.inspectorId,
+        startedAt: cur.startedAt,
+        completedAt: cur.completedAt,
+        decisionNote: cur.decisionNote,
+        checklist: cur.checklist,
+        defects: [...cur.defects, row],
+        attachments: cur.attachments,
+      );
+    }
+    return row;
+  }
+
+  @override
+  Future<QcAttachmentRow> uploadQcAttachment(
+    String id, {
+    required List<int> bytes,
+    required String fileName,
+    required String contentType,
+    String? ownerType,
+    String? ownerId,
+    String? commandId,
+  }) async {
+    _maybeFail();
+    qcCalls.add(RecordedCall('attachment', id, commandId ?? '', {
+      'fileName': fileName,
+      'contentType': contentType,
+      'sizeBytes': bytes.length,
+      'ownerType': ?ownerType,
+      'ownerId': ?ownerId,
+    }));
+    final row = QcAttachmentRow(
+      id: 'att-${qcCalls.length}',
+      ownerType: ownerType ?? 'INSPECTION',
+      ownerId: ownerId ?? id,
+      fileName: fileName,
+      contentType: contentType,
+      sizeBytes: bytes.length,
+      sha256: 'deadbeef',
+      capturedAt: '2026-12-13T10:05:00Z',
+    );
+    final cur = qcInspectionDetail;
+    if (cur != null) {
+      qcInspectionDetail = QcInspectionDetail(
+        id: cur.id,
+        no: cur.no,
+        factoryId: cur.factoryId,
+        planId: cur.planId,
+        planCode: cur.planCode,
+        planVersion: cur.planVersion,
+        inspectionType: cur.inspectionType,
+        subjectType: cur.subjectType,
+        subjectId: cur.subjectId,
+        itemId: cur.itemId,
+        itemCode: cur.itemCode,
+        itemName: cur.itemName,
+        lotId: cur.lotId,
+        lotNo: cur.lotNo,
+        lotStatus: cur.lotStatus,
+        lotExpiresAt: cur.lotExpiresAt,
+        sampleQty: cur.sampleQty,
+        uom: cur.uom,
+        status: cur.status,
+        inspectorId: cur.inspectorId,
+        startedAt: cur.startedAt,
+        completedAt: cur.completedAt,
+        decisionNote: cur.decisionNote,
+        checklist: cur.checklist,
+        defects: cur.defects,
+        attachments: [...cur.attachments, row],
+      );
+    }
+    return row;
+  }
+
+  @override
+  Future<QcInspectionDetail> completeQcInspection(
+    String id,
+    Map<String, dynamic> body, {
+    required String commandId,
+  }) async {
+    _maybeFail();
+    qcCalls.add(RecordedCall('complete', id, commandId, body));
+    final cur = qcInspectionDetail!;
+    final outcome = body['outcome'] as String;
+    final nextStatus = switch (outcome) {
+      'PASS' => 'PASSED',
+      'FAIL' => 'FAILED',
+      _ => 'CONDITIONAL',
+    };
+    qcInspectionDetail = QcInspectionDetail(
+      id: cur.id,
+      no: cur.no,
+      factoryId: cur.factoryId,
+      planId: cur.planId,
+      planCode: cur.planCode,
+      planVersion: cur.planVersion,
+      inspectionType: cur.inspectionType,
+      subjectType: cur.subjectType,
+      subjectId: cur.subjectId,
+      itemId: cur.itemId,
+      itemCode: cur.itemCode,
+      itemName: cur.itemName,
+      lotId: cur.lotId,
+      lotNo: cur.lotNo,
+      lotStatus: outcome == 'FAIL' ? 'QUARANTINE' : 'AVAILABLE',
+      lotExpiresAt: (body['extendExpiresAt'] as String?) ?? cur.lotExpiresAt,
+      sampleQty: cur.sampleQty,
+      uom: cur.uom,
+      status: nextStatus,
+      inspectorId: cur.inspectorId,
+      startedAt: cur.startedAt,
+      completedAt: '2026-12-13T10:10:00Z',
+      decisionNote: body['decisionNote'] as String?,
+      checklist: cur.checklist,
+      defects: cur.defects,
+      attachments: cur.attachments,
+    );
+    return qcInspectionDetail!;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -303,6 +535,7 @@ Future<InMemoryCommandStore> pumpApp(
   required FakeApi api,
   FakeGateway? gateway,
   Me? signedInAs,
+  PhotoPicker? photoPicker,
 }) async {
   final store = InMemoryCommandStore();
   await tester.pumpWidget(ProviderScope(
@@ -311,12 +544,21 @@ Future<InMemoryCommandStore> pumpApp(
       authGatewayProvider.overrideWithValue(gateway ?? FakeGateway()),
       apiProvider.overrideWithValue(api),
       commandStoreProvider.overrideWithValue(store),
+      if (photoPicker != null) photoPickerProvider.overrideWithValue(photoPicker),
       if (signedInAs != null) authControllerProvider.overrideWith(() => PresetAuth(signedInAs)),
     ],
     child: const PmsApp(watchConnectivity: false),
   ));
   await tester.pumpAndSettle();
   return store;
+}
+
+class FakePhotoPicker implements PhotoPicker {
+  FakePhotoPicker(this.next);
+  PickedPhoto? next;
+
+  @override
+  Future<PickedPhoto?> pickPhoto() async => next;
 }
 
 const staff = Me(fullName: 'Ani', permissions: {'INV_VIEW'});
@@ -331,6 +573,9 @@ const downtimeViewer = Me(fullName: 'Dina', permissions: {'DOWNTIME_VIEW'});
 const downtimeOperator = Me(fullName: 'Doni', permissions: {'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
 const stationOperator = Me(fullName: 'Sari', permissions: {'WO_VIEW', 'WO_EXECUTE', 'DOWNTIME_VIEW', 'DOWNTIME_RECORD'});
 const notifViewer = Me(fullName: 'Nia', permissions: {'NOTIF_VIEW'});
+const qcViewer = Me(fullName: 'Qira', permissions: {'QC_VIEW'});
+const qcInspector = Me(fullName: 'Qira', permissions: {'QC_VIEW', 'QC_INSPECT'});
+const qcOverrider = Me(fullName: 'Qira', permissions: {'QC_VIEW', 'QC_INSPECT', 'QC_OVERRIDE'});
 
 const sampleWorkstation = WorkstationRow(id: 'ws1', factoryId: 'fa', code: 'LINE-1', name: 'Assembly 1', type: 'LINE');
 const sampleDowntimeCategory = DowntimeCategory(id: 'dc1', code: 'MECH', name: 'Mechanical', planned: false);

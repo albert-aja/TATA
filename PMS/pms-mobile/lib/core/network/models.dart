@@ -707,3 +707,316 @@ class NotificationItem {
         createdAt: j['createdAt'] as String,
       );
 }
+
+class QcDefectCode {
+  const QcDefectCode({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.category,
+    required this.defaultSeverity,
+    required this.active,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String? category;
+  final String defaultSeverity;
+  final bool active;
+
+  factory QcDefectCode.fromJson(Map<String, dynamic> j) => QcDefectCode(
+        id: j['id'] as String,
+        code: j['code'] as String,
+        name: j['name'] as String,
+        category: j['category'] as String?,
+        defaultSeverity: (j['defaultSeverity'] as String?) ?? 'MINOR',
+        active: (j['active'] as bool?) ?? true,
+      );
+}
+
+class QcChecklistEntry {
+  const QcChecklistEntry({
+    required this.checklistItemId,
+    required this.seq,
+    required this.description,
+    required this.checkType,
+    this.specMin,
+    this.specMax,
+    this.uom,
+    required this.critical,
+    required this.required,
+    this.resultId,
+    this.valueText,
+    this.valueNumeric,
+    this.result,
+    this.note,
+    this.recordedBy,
+    this.recordedAt,
+  });
+
+  final String checklistItemId;
+  final int seq;
+  final String description;
+  final String checkType;
+  final double? specMin;
+  final double? specMax;
+  final String? uom;
+  final bool critical;
+  final bool required;
+  final String? resultId;
+  final String? valueText;
+  final double? valueNumeric;
+  final String? result;
+  final String? note;
+  final String? recordedBy;
+  final String? recordedAt;
+
+  factory QcChecklistEntry.fromJson(Map<String, dynamic> j) => QcChecklistEntry(
+        checklistItemId: j['checklistItemId'] as String,
+        seq: (j['seq'] as num).toInt(),
+        description: j['description'] as String,
+        checkType: j['checkType'] as String,
+        specMin: (j['specMin'] as num?)?.toDouble(),
+        specMax: (j['specMax'] as num?)?.toDouble(),
+        uom: j['uom'] as String?,
+        critical: (j['critical'] as bool?) ?? false,
+        required: (j['required'] as bool?) ?? true,
+        resultId: j['resultId'] as String?,
+        valueText: j['valueText'] as String?,
+        valueNumeric: (j['valueNumeric'] as num?)?.toDouble(),
+        result: j['result'] as String?,
+        note: j['note'] as String?,
+        recordedBy: j['recordedBy'] as String?,
+        recordedAt: j['recordedAt'] as String?,
+      );
+}
+
+class QcDefectRow {
+  const QcDefectRow({
+    required this.id,
+    required this.defectCodeId,
+    required this.defectCode,
+    required this.defectName,
+    required this.qty,
+    required this.severity,
+    this.note,
+    this.recordedBy,
+    required this.recordedAt,
+  });
+
+  final String id;
+  final String defectCodeId;
+  final String defectCode;
+  final String defectName;
+  final int qty;
+  final String severity;
+  final String? note;
+  final String? recordedBy;
+  final String recordedAt;
+
+  factory QcDefectRow.fromJson(Map<String, dynamic> j) => QcDefectRow(
+        id: j['id'] as String,
+        defectCodeId: j['defectCodeId'] as String,
+        defectCode: j['defectCode'] as String,
+        defectName: j['defectName'] as String,
+        qty: (j['qty'] as num).toInt(),
+        severity: (j['severity'] as String?) ?? 'MINOR',
+        note: j['note'] as String?,
+        recordedBy: j['recordedBy'] as String?,
+        recordedAt: j['recordedAt'] as String,
+      );
+}
+
+class QcAttachmentRow {
+  const QcAttachmentRow({
+    required this.id,
+    required this.ownerType,
+    required this.ownerId,
+    required this.fileName,
+    required this.contentType,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.capturedAt,
+    this.capturedBy,
+  });
+
+  final String id;
+  final String ownerType;
+  final String ownerId;
+  final String fileName;
+  final String contentType;
+  final int sizeBytes;
+  final String sha256;
+  final String capturedAt;
+  final String? capturedBy;
+
+  factory QcAttachmentRow.fromJson(Map<String, dynamic> j) => QcAttachmentRow(
+        id: j['id'] as String,
+        ownerType: j['ownerType'] as String,
+        ownerId: j['ownerId'] as String,
+        fileName: j['fileName'] as String,
+        contentType: j['contentType'] as String,
+        sizeBytes: (j['sizeBytes'] as num).toInt(),
+        sha256: j['sha256'] as String,
+        capturedAt: j['capturedAt'] as String,
+        capturedBy: j['capturedBy'] as String?,
+      );
+}
+
+class QcInspectionSummary {
+  const QcInspectionSummary({
+    required this.id,
+    required this.no,
+    required this.factoryId,
+    required this.inspectionType,
+    required this.subjectType,
+    required this.subjectId,
+    this.itemId,
+    this.itemCode,
+    this.itemName,
+    this.lotId,
+    this.lotNo,
+    required this.status,
+    this.planCode,
+    this.planVersion,
+    required this.startedAt,
+    this.completedAt,
+  });
+
+  final String id;
+  final String no;
+  final String factoryId;
+  final String inspectionType;
+  final String subjectType;
+  final String subjectId;
+  final String? itemId;
+  final String? itemCode;
+  final String? itemName;
+  final String? lotId;
+  final String? lotNo;
+  final String status;
+  final String? planCode;
+  final int? planVersion;
+  final String startedAt;
+  final String? completedAt;
+
+  bool get isTerminal => status == 'PASSED' || status == 'FAILED' || status == 'CONDITIONAL';
+
+  factory QcInspectionSummary.fromJson(Map<String, dynamic> j) => QcInspectionSummary(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        factoryId: j['factoryId'] as String,
+        inspectionType: j['inspectionType'] as String,
+        subjectType: j['subjectType'] as String,
+        subjectId: j['subjectId'] as String,
+        itemId: j['itemId'] as String?,
+        itemCode: j['itemCode'] as String?,
+        itemName: j['itemName'] as String?,
+        lotId: j['lotId'] as String?,
+        lotNo: j['lotNo'] as String?,
+        status: j['status'] as String,
+        planCode: j['planCode'] as String?,
+        planVersion: (j['planVersion'] as num?)?.toInt(),
+        startedAt: j['startedAt'] as String,
+        completedAt: j['completedAt'] as String?,
+      );
+}
+
+class QcInspectionDetail {
+  const QcInspectionDetail({
+    required this.id,
+    required this.no,
+    required this.factoryId,
+    this.planId,
+    this.planCode,
+    this.planVersion,
+    required this.inspectionType,
+    required this.subjectType,
+    required this.subjectId,
+    this.itemId,
+    this.itemCode,
+    this.itemName,
+    this.lotId,
+    this.lotNo,
+    this.lotStatus,
+    this.lotExpiresAt,
+    required this.sampleQty,
+    this.uom,
+    required this.status,
+    this.inspectorId,
+    required this.startedAt,
+    this.completedAt,
+    this.decisionNote,
+    this.duplicate = false,
+    this.checklist = const [],
+    this.defects = const [],
+    this.attachments = const [],
+  });
+
+  final String id;
+  final String no;
+  final String factoryId;
+  final String? planId;
+  final String? planCode;
+  final int? planVersion;
+  final String inspectionType;
+  final String subjectType;
+  final String subjectId;
+  final String? itemId;
+  final String? itemCode;
+  final String? itemName;
+  final String? lotId;
+  final String? lotNo;
+  final String? lotStatus;
+  final String? lotExpiresAt;
+  final double sampleQty;
+  final String? uom;
+  final String status;
+  final String? inspectorId;
+  final String startedAt;
+  final String? completedAt;
+  final String? decisionNote;
+  final bool duplicate;
+  final List<QcChecklistEntry> checklist;
+  final List<QcDefectRow> defects;
+  final List<QcAttachmentRow> attachments;
+
+  bool get isTerminal => status == 'PASSED' || status == 'FAILED' || status == 'CONDITIONAL';
+
+  factory QcInspectionDetail.fromJson(Map<String, dynamic> j) => QcInspectionDetail(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        factoryId: j['factoryId'] as String,
+        planId: j['planId'] as String?,
+        planCode: j['planCode'] as String?,
+        planVersion: (j['planVersion'] as num?)?.toInt(),
+        inspectionType: j['inspectionType'] as String,
+        subjectType: j['subjectType'] as String,
+        subjectId: j['subjectId'] as String,
+        itemId: j['itemId'] as String?,
+        itemCode: j['itemCode'] as String?,
+        itemName: j['itemName'] as String?,
+        lotId: j['lotId'] as String?,
+        lotNo: j['lotNo'] as String?,
+        lotStatus: j['lotStatus'] as String?,
+        lotExpiresAt: j['lotExpiresAt'] as String?,
+        sampleQty: (j['sampleQty'] as num).toDouble(),
+        uom: j['uom'] as String?,
+        status: j['status'] as String,
+        inspectorId: j['inspectorId'] as String?,
+        startedAt: j['startedAt'] as String,
+        completedAt: j['completedAt'] as String?,
+        decisionNote: j['decisionNote'] as String?,
+        duplicate: (j['duplicate'] as bool?) ?? false,
+        checklist: ((j['checklist'] as List?) ?? const [])
+            .map((e) => QcChecklistEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        defects: ((j['defects'] as List?) ?? const [])
+            .map((e) => QcDefectRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        attachments: ((j['attachments'] as List?) ?? const [])
+            .map((e) => QcAttachmentRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}

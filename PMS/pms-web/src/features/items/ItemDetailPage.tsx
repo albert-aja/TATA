@@ -66,6 +66,7 @@ export default function ItemDetailPage() {
         {i.isPurchased && <Chip size="small" label="Purchased" />}
         {i.isManufactured && <Chip size="small" label="Manufactured" />}
         {i.isSoldExternally && <Chip size="small" label="Sold externally" />}
+        {i.costGranularity === "UNIT" && <Chip size="small" color="info" label="Unit costing" />}
       </Stack>
 
       <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", my: 2 }}>

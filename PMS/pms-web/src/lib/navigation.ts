@@ -58,11 +58,29 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/procurement/suppliers", label: "Suppliers", permission: "PROC_VIEW", enabled: true },
       { path: "/procurement/purchase-orders", label: "Purchase orders", permission: "PROC_VIEW", enabled: true },
       { path: "/procurement/receipts", label: "Goods receipts", permission: "PROC_VIEW", enabled: true },
+      { path: "/procurement/supplier-returns", label: "Supplier returns", permission: "PROC_VIEW", enabled: true },
     ],
   },
-  { label: "Quality", items: [{ path: "/quality", label: "Inspections", enabled: false }] },
+  {
+    label: "Quality",
+    items: [
+      { path: "/quality/inspections", label: "Inspections", permission: "QC_VIEW", enabled: true },
+      { path: "/quality/plans", label: "Inspection plans", permission: "QC_VIEW", enabled: true },
+      { path: "/quality/ncr", label: "NCR & rework", permission: "QC_VIEW", enabled: true },
+      { path: "/quality/recalls", label: "Recalls", permission: "QC_VIEW", enabled: true },
+    ],
+  },
   { label: "Shipping", items: [{ path: "/shipping", label: "Shipments", enabled: false }] },
-  { label: "Costing", items: [{ path: "/costing", label: "Costs", enabled: false }] },
+  {
+    label: "Costing",
+    items: [
+      { path: "/costing/standards", label: "Standard costs", permission: "COST_VIEW", enabled: true },
+      { path: "/costing/rates", label: "Labor & machine rates", permission: "COST_VIEW", enabled: true },
+      { path: "/costing/overhead", label: "Overhead pools", permission: "COST_VIEW", enabled: true },
+      { path: "/costing/production", label: "Production costs", permission: "COST_VIEW", enabled: true },
+      { path: "/costing/variance", label: "Variance analytics", permission: "COST_ANALYZE", enabled: true },
+    ],
+  },
   { label: "Reports", items: [{ path: "/reports", label: "Reports", enabled: false }] },
   {
     label: "Admin",

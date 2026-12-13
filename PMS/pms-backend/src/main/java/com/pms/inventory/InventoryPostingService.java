@@ -244,6 +244,9 @@ public class InventoryPostingService {
         if (!item.lotTracked() && hasLot) {
             throw new BusinessRuleException(item.code() + " is not lot tracked: remove the lot");
         }
+        if (c.lot() != null) {
+            normalizeInitialLotStatus(c.lot().initialStatus());
+        }
     }
 
     /** Returns the cleaned serial list (empty for non-serial items) after checking count, uniqueness, whole quantity and serial policy. */
@@ -297,6 +300,7 @@ public class InventoryPostingService {
 
     private UUID resolveLot(ItemInfo item, PostingCommand c, boolean receiving, boolean reversal, OffsetDateTime now) {
         LotSpec spec = c.lot();
+        String initialStatus = normalizeInitialLotStatus(spec.initialStatus());
         UUID lotId = null;
         if (spec.lotId() != null) {
             List<UUID> found = jdbc.queryForList("select id from inv.lot where id = ? and item_id = ?", UUID.class, spec.lotId(), item.id());
@@ -304,11 +308,17 @@ public class InventoryPostingService {
                 throw new BusinessRuleException("The lot does not belong to this item");
             }
             lotId = found.get(0);
+            if (receiving && "QUARANTINE".equals(initialStatus)) {
+                jdbc.update("update inv.lot set status = 'QUARANTINE', updated_at = now() where id = ? and status = 'AVAILABLE'", lotId);
+            }
         } else {
             String lotNo = spec.lotNo().trim();
             List<UUID> existing = jdbc.queryForList("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
             if (!existing.isEmpty()) {
                 lotId = existing.get(0);
+                if (receiving && "QUARANTINE".equals(initialStatus)) {
+                    jdbc.update("update inv.lot set status = 'QUARANTINE', updated_at = now() where id = ? and status = 'AVAILABLE'", lotId);
+                }
             } else {
                 if (!receiving) {
                     throw new BusinessRuleException("Lot " + lotNo + " does not exist for " + item.code());
@@ -327,9 +337,9 @@ public class InventoryPostingService {
                 }
                 jdbc.update("""
                         insert into inv.lot(id, item_id, lot_no, manufactured_at, expires_at, origin, status, source_doc_type, source_doc_id)
-                        values (?, ?, ?, ?, ?, ?, 'AVAILABLE', ?, ?) on conflict (item_id, lot_no) do nothing""",
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (item_id, lot_no) do nothing""",
                         UUID.randomUUID(), item.id(), lotNo, mfg == null ? null : Timestamp.from(mfg),
-                        expires == null ? null : Timestamp.from(expires), origin, c.sourceDocType(), c.sourceDocId());
+                        expires == null ? null : Timestamp.from(expires), origin, initialStatus, c.sourceDocType(), c.sourceDocId());
                 lotId = jdbc.queryForObject("select id from inv.lot where item_id = ? and lot_no = ?", UUID.class, item.id(), lotNo);
             }
         }
@@ -337,6 +347,17 @@ public class InventoryPostingService {
             checkLotUsableForIssue(c, lotId, now.toInstant(), true);
         }
         return lotId;
+    }
+
+    private static String normalizeInitialLotStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "AVAILABLE";
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        if (!"AVAILABLE".equals(normalized) && !"QUARANTINE".equals(normalized)) {
+            throw new BusinessRuleException("Initial lot status must be AVAILABLE or QUARANTINE");
+        }
+        return normalized;
     }
 
     private void checkLotUsableForIssue(PostingCommand c, UUID lotId, Instant now, boolean recordAudit) {
