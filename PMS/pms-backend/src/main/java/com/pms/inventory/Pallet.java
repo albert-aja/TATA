@@ -19,7 +19,7 @@ class Pallet extends BaseEntity {
     @Column(nullable = false) private UUID factoryId;
     @Column(nullable = false) private UUID warehouseId;
     private UUID binId;
-    @Column(nullable = false, length = 8) private String status = "OPEN";
+    @Column(nullable = false, length = 15) private String status = "OPEN";
     private Instant labelPrintedAt;
     private UUID commandId;
 }

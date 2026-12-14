@@ -28,6 +28,15 @@ class CorsIT extends PostgresIT {
            .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
     }
 
+    @Test void preflightAllowsIdempotencyKeyAndCorrelationIdHeaders() throws Exception {
+        mvc.perform(options("/api/v1/shipments")
+                .header("Origin", "http://localhost:5174")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "authorization,content-type,idempotency-key,x-correlation-id"))
+           .andExpect(status().isOk())
+           .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
+    }
+
     @Test void preflightFromOtherOriginGetsNoGrant() throws Exception {
         mvc.perform(options("/api/v1/me")
                 .header("Origin", "https://evil.example")

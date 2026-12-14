@@ -23,7 +23,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/notifications", label: "Notifications", permission: "NOTIF_VIEW", enabled: true },
     ],
   },
-  { label: "Planning", items: [{ path: "/planning", label: "Production plan", enabled: false }] },
+  {
+    label: "Planning",
+    items: [
+      { path: "/planning/plans", label: "Production plans", permission: "PLAN_VIEW", enabled: true },
+      { path: "/planning/schedule", label: "Schedule & load", permission: "PLAN_VIEW", enabled: true },
+    ],
+  },
   {
     label: "Work Orders",
     items: [
@@ -70,7 +76,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/quality/recalls", label: "Recalls", permission: "QC_VIEW", enabled: true },
     ],
   },
-  { label: "Shipping", items: [{ path: "/shipping", label: "Shipments", enabled: false }] },
+  {
+    label: "Shipping",
+    items: [
+      { path: "/shipping/shipments", label: "Shipments", permission: "SHIP_VIEW", enabled: true },
+      { path: "/shipping/parties", label: "Ship-to parties", permission: "SHIP_VIEW", enabled: true },
+    ],
+  },
   {
     label: "Costing",
     items: [
@@ -81,13 +93,17 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/costing/variance", label: "Variance analytics", permission: "COST_ANALYZE", enabled: true },
     ],
   },
-  { label: "Reports", items: [{ path: "/reports", label: "Reports", enabled: false }] },
+  {
+    label: "Reports",
+    items: [{ path: "/reports", label: "Operational reports", permission: "REPORT_VIEW", enabled: true }],
+  },
   {
     label: "Admin",
     items: [
       { path: "/admin/factories", label: "Factories", permission: "ORG_VIEW", enabled: true },
       { path: "/admin/staff", label: "Staff", permission: "STAFF_VIEW", orgWide: true, enabled: true },
       { path: "/admin/roles", label: "Roles & scopes", permission: "STAFF_VIEW", orgWide: true, enabled: true },
+      { path: "/admin/ops", label: "System health", permission: "OPS_VIEW", orgWide: true, enabled: true },
     ],
   },
 ];

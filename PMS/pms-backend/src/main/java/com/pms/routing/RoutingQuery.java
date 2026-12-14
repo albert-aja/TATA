@@ -1,7 +1,9 @@
 package com.pms.routing;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,4 +18,7 @@ public interface RoutingQuery {
 
     /** The currently APPROVED routing version for an item, with the factory's workstation assignments. */
     Optional<ApprovedRouting> currentApproved(UUID itemId, UUID factoryId);
+
+    /** Returns ideal_cycle_seconds keyed by routing_operation.id where configured. */
+    Map<UUID, BigDecimal> idealCycleSecondsByOperationIds(Collection<UUID> routingOperationIds);
 }

@@ -17,6 +17,11 @@ describe("navigation", () => {
     expect(paths(["STAFF_VIEW"])).toEqual(["/", "/admin/staff", "/admin/roles"]);
   });
 
+  it("shows System health only when OPS_VIEW is held organization-wide", () => {
+    expect(paths(["OPS_VIEW"])).toEqual(["/", "/admin/ops"]);
+    expect(paths(["OPS_VIEW"], [])).toEqual(["/"]);
+  });
+
   it("hides Staff and Roles when STAFF_VIEW is held only for part of the organization", () => {
     expect(paths(["STAFF_VIEW", "ORG_VIEW"], [])).toEqual(["/", "/admin/factories"]);
   });
@@ -44,11 +49,25 @@ describe("navigation", () => {
     expect(paths(["ORG_VIEW"])).not.toContain("/costing/standards");
   });
 
+  it("shows the shipping pages with SHIP_VIEW", () => {
+    expect(paths(["SHIP_VIEW"], [])).toEqual(["/", "/shipping/shipments", "/shipping/parties"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/shipping/shipments");
+  });
+
+  it("shows the planning pages with PLAN_VIEW", () => {
+    expect(paths(["PLAN_VIEW"], [])).toEqual(["/", "/planning/plans", "/planning/schedule"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/planning/plans");
+  });
+
+  it("shows the reports page with REPORT_VIEW", () => {
+    expect(paths(["REPORT_VIEW"], [])).toEqual(["/", "/reports"]);
+    expect(paths(["ORG_VIEW"])).not.toContain("/reports");
+  });
+
   it("never returns items that are not implemented yet, nor empty groups", () => {
     const all = visibleNav(() => true, () => true);
     expect(all.flatMap((g) => g.items).every((i) => i.enabled)).toBe(true);
     expect(all.every((g) => g.items.length > 0)).toBe(true);
-    expect(all.map((g) => g.label)).not.toContain("Planning");
   });
 
   it("keeps the planned groups defined for later phases", () => {

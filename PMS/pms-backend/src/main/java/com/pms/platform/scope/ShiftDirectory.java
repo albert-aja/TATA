@@ -1,7 +1,9 @@
 package com.pms.platform.scope;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,4 +16,6 @@ public interface ShiftDirectory {
     Optional<ShiftRef> findShift(UUID shiftId);
 
     Optional<ShiftRef> currentShiftForWorkstation(UUID workstationId, Instant at);
+
+    Map<UUID, Integer> plannedMinutesByWorkstation(UUID factoryId, LocalDate from, LocalDate to);
 }

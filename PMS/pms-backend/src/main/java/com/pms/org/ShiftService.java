@@ -10,12 +10,15 @@ import com.pms.platform.web.ConflictException;
 import com.pms.platform.web.NotFoundException;
 import java.sql.Date;
 import java.sql.Time;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -117,6 +120,90 @@ class ShiftService implements ShiftDirectory {
             }
         }
         return Optional.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Integer> plannedMinutesByWorkstation(UUID factoryId, LocalDate from, LocalDate to) {
+        if (factoryId == null || from == null || to == null || to.isBefore(from)) {
+            return Map.of();
+        }
+        record WsShiftRow(UUID workstationId, UUID shiftId, LocalTime start, LocalTime end,
+                          int breakMinutes, boolean crossesMidnight, LocalDate effectiveFrom, LocalDate effectiveTo) { }
+        List<WsShiftRow> rows = jdbc.query("""
+                select ws.workstation_id, s.id as shift_id, s.start_time, s.end_time,
+                       s.break_minutes, s.crosses_midnight, ws.effective_from, ws.effective_to
+                  from org.workstation_shift ws
+                  join org.workstation w on w.id = ws.workstation_id
+                  join org.shift s on s.id = ws.shift_id
+                 where w.factory_id = ?
+                   and w.active = true
+                   and ws.active = true
+                   and s.active = true
+                   and ws.effective_from <= ?
+                   and (ws.effective_to is null or ws.effective_to >= ?)""",
+                (rs, n) -> new WsShiftRow(
+                        rs.getObject("workstation_id", UUID.class),
+                        rs.getObject("shift_id", UUID.class),
+                        rs.getTime("start_time").toLocalTime(),
+                        rs.getTime("end_time").toLocalTime(),
+                        rs.getInt("break_minutes"),
+                        rs.getBoolean("crosses_midnight"),
+                        rs.getDate("effective_from").toLocalDate(),
+                        rs.getDate("effective_to") == null ? null : rs.getDate("effective_to").toLocalDate()),
+                factoryId, Date.valueOf(to), Date.valueOf(from));
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<LocalDate, Map<UUID, Boolean>> calOverrides = new HashMap<>();
+        jdbc.query("""
+                select shift_date, shift_id, is_working
+                  from org.shift_calendar
+                 where factory_id = ? and shift_date >= ? and shift_date <= ?""",
+                rs -> {
+                    LocalDate d = rs.getDate("shift_date").toLocalDate();
+                    UUID sid = rs.getObject("shift_id", UUID.class);
+                    boolean working = rs.getBoolean("is_working");
+                    calOverrides.computeIfAbsent(d, k -> new HashMap<>()).put(sid, working);
+                },
+                factoryId, Date.valueOf(from), Date.valueOf(to));
+
+        Map<UUID, Integer> minutesByWs = new HashMap<>();
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            Map<UUID, Boolean> dayCal = calOverrides.get(d);
+            Set<String> seenShiftPerWs = new HashSet<>();
+            for (WsShiftRow r : rows) {
+                if (!isEffectiveOn(d, r.effectiveFrom(), r.effectiveTo())) {
+                    continue;
+                }
+                if (dayCal != null && Boolean.FALSE.equals(dayCal.get(r.shiftId()))) {
+                    continue;
+                }
+                String dedup = r.workstationId() + ":" + r.shiftId();
+                if (!seenShiftPerWs.add(dedup)) {
+                    continue;
+                }
+                int net = shiftNetMinutes(r.start(), r.end(), r.breakMinutes(), r.crossesMidnight());
+                minutesByWs.merge(r.workstationId(), net, Integer::sum);
+            }
+        }
+        return minutesByWs;
+    }
+
+    static int shiftNetMinutes(LocalTime start, LocalTime end, int breakMinutes, boolean crossesMidnight) {
+        if (start == null || end == null || start.equals(end)) {
+            return 0;
+        }
+        long gross;
+        if (!crossesMidnight) {
+            gross = Duration.between(start, end).toMinutes();
+        } else {
+            gross = 1440L - Duration.between(end, start).toMinutes();
+        }
+        if (gross <= 0) {
+            return 0;
+        }
+        return (int) Math.max(0L, gross - Math.max(0, breakMinutes));
     }
 
     static boolean matchesWindow(LocalTime t, LocalTime start, LocalTime end, boolean crossesMidnight) {

@@ -145,7 +145,7 @@ class StandaloneArchitectureTest {
                                         @Override public boolean test(JavaClass c) {
                                             String top = c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", "");
                                             return !java.util.Set.of("BomQuery", "RoutingQuery", "InventoryPostingService", "PostingCommand", "PostingResult", "LotSpec", "MovementKind",
-                                                    "InventoryClass", "LotQuery", "ReservationService", "InventoryTraceQuery", "ItemQuery", "ItemInfo", "UomService").contains(top);
+                                                    "InventoryClass", "LotQuery", "ReservationService", "InventoryTraceQuery", "StockAvailabilityQuery", "ItemQuery", "ItemInfo", "UomService").contains(top);
                                         }
                                     })))
                     .because("wo reaches other modules only through their public APIs and locations through platform.scope interfaces");

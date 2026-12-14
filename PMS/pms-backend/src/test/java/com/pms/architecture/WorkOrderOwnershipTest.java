@@ -8,7 +8,7 @@ class WorkOrderOwnershipTest {
     @Test
     void onlyTheWoModuleMentionsWoTables() throws java.io.IOException {
         java.nio.file.Path root = java.nio.file.Path.of("src/main/java/com/pms");
-        java.util.regex.Pattern tables = java.util.regex.Pattern.compile("\\bwo\\.(work_order|wo_operation|wo_material_requirement|wo_status_history|wo_command|wo_movement|wo_defect|serial_counter|downtime_category|downtime_event)\\b");
+        java.util.regex.Pattern tables = java.util.regex.Pattern.compile("\\bwo\\.(work_order|wo_operation|wo_material_requirement|wo_status_history|wo_command|wo_movement|wo_defect|serial_counter|downtime_category|downtime_event|production_plan|plan_line)\\b");
         try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(root)) {
             java.util.List<String> offenders = files.filter(f -> f.toString().endsWith(".java"))
                     .filter(f -> !f.toString().replace('\\', '/').contains("/com/pms/wo/"))

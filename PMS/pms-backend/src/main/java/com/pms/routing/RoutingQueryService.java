@@ -1,9 +1,15 @@
 package com.pms.routing;
 
+import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,9 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 class RoutingQueryService implements RoutingQuery {
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
 
-    RoutingQueryService(JdbcTemplate jdbc) {
+    RoutingQueryService(JdbcTemplate jdbc, NamedParameterJdbcTemplate named) {
         this.jdbc = jdbc;
+        this.named = named;
     }
 
     @Override
@@ -34,5 +42,22 @@ class RoutingQueryService implements RoutingQuery {
                                     r.getObject("workstation_id", UUID.class)), factoryId, versionId);
                     return new ApprovedRouting(rs.getObject("routing_id", UUID.class), versionId, rs.getInt("version_no"), ops);
                 }, itemId).stream().findFirst();
+    }
+
+    @Override
+    public Map<UUID, BigDecimal> idealCycleSecondsByOperationIds(Collection<UUID> routingOperationIds) {
+        if (routingOperationIds == null || routingOperationIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, BigDecimal> result = new HashMap<>();
+        named.query("""
+                select id, ideal_cycle_seconds
+                  from rtg.routing_operation
+                 where id in (:ids) and ideal_cycle_seconds is not null""",
+                new MapSqlParameterSource("ids", routingOperationIds),
+                rs -> {
+                    result.put(rs.getObject("id", UUID.class), rs.getBigDecimal("ideal_cycle_seconds"));
+                });
+        return result;
     }
 }

@@ -31,7 +31,7 @@ record StatusHistoryEntry(String fromStatus, String toStatus, String reason, UUI
 
 record WorkOrderResponse(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom,
                          BigDecimal plannedBaseQty, String status, LocalDate plannedStart, LocalDate plannedEnd, int priority, UUID outputWarehouseId,
-                         UUID bomVersionId, UUID routingVersionId, UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy,
+                         UUID planLineId, UUID bomVersionId, UUID routingVersionId, UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy,
                          Instant createdAt, long version, BigDecimal completedBaseQty, Instant actualStart, Instant actualEnd, List<WoOperationResponse> operations, List<WoRequirementResponse> requirements,
                          List<StatusHistoryEntry> history) { }
 

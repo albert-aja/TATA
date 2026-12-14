@@ -154,20 +154,66 @@ class WorkOrderService {
 
     // ------------------------------------------------------------ commands
     WorkOrderResponse create(WorkOrderRequest req) {
-        requireFactory(req.factoryId(), MANAGE);
-        Checked c = validate(req);
-        FactoryRef ref = factories.find(req.factoryId()).orElseThrow(() -> new NotFoundException("Factory not found"));
+        return createInternal(req.factoryId(), req.itemId(), req.plannedQty(), req.uom(),
+                req.plannedStart(), req.plannedEnd(), req.priority(), req.outputWarehouseId(), null);
+    }
+
+    WorkOrderResponse createFromPlanLine(UUID factoryId, UUID itemId, BigDecimal plannedQty, String uom,
+                                         LocalDate plannedStart, LocalDate plannedEnd, Integer priority,
+                                         UUID outputWarehouseId, UUID planLineId) {
+        return createInternal(factoryId, itemId, plannedQty, uom, plannedStart, plannedEnd, priority, outputWarehouseId, planLineId);
+    }
+
+    private WorkOrderResponse createInternal(UUID factoryId, UUID itemId, BigDecimal plannedQty, String uom,
+                                             LocalDate plannedStart, LocalDate plannedEnd, Integer priority,
+                                             UUID outputWarehouseId, UUID planLineId) {
+        requireFactory(factoryId, MANAGE);
+        Checked c = validateValues(factoryId, itemId, plannedQty, uom, plannedStart, plannedEnd, outputWarehouseId);
+        FactoryRef ref = factories.find(factoryId).orElseThrow(() -> new NotFoundException("Factory not found"));
         UUID id = UUID.randomUUID(), me = currentStaff();
         String no = numbering.next(ref.id(), ref.code(), "WO", ZoneId.of(ref.timezone()));
         jdbc.update("""
                 insert into wo.work_order(id, no, factory_id, item_id, item_code, item_name, planned_qty, uom, planned_base_qty, planned_start, planned_end, priority,
-                    output_warehouse_id, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                id, no, req.factoryId(), c.item().id(), c.item().code(), c.item().name(), req.plannedQty(), req.uom().trim().toUpperCase(), c.baseQty(),
-                sqlDate(req.plannedStart()), sqlDate(req.plannedEnd()), req.priority() == null ? 5 : req.priority(), req.outputWarehouseId(), me, me);
+                    output_warehouse_id, plan_line_id, created_by, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                id, no, factoryId, c.item().id(), c.item().code(), c.item().name(), plannedQty, uom.trim().toUpperCase(), c.baseQty(),
+                sqlDate(plannedStart), sqlDate(plannedEnd), priority == null ? 5 : priority, outputWarehouseId, planLineId, me, me);
         history(id, null, "DRAFT", null);
         WorkOrderResponse res = toResponse(load(id, false));
-        audit.record("WORK_ORDER_CREATED", "work_order", id, req.factoryId(), null, res);
+        audit.record("WORK_ORDER_CREATED", "work_order", id, factoryId, null, res);
         return res;
+    }
+
+    WorkOrderResponse reschedule(UUID id, LocalDate plannedStart, LocalDate plannedEnd, Integer priority, long version) {
+        Row w = load(id, true);
+        ScopeContext ctx = scope.current();
+        if (!ctx.can(VIEW, w.factoryId()) && !ctx.can("PLAN_VIEW", w.factoryId())) {
+            throw new NotFoundException("Work order not found");
+        }
+        if (!ctx.can(MANAGE, w.factoryId()) && !ctx.can("PLAN_MANAGE", w.factoryId())) {
+            throw new AccessDeniedException("Missing WO_MANAGE or PLAN_MANAGE for this factory");
+        }
+        if (!Set.of("DRAFT", "PLANNED", "RELEASED", "IN_PROGRESS", "ON_HOLD").contains(w.status())) {
+            throw new ConflictException("A work order in status " + w.status() + " cannot be rescheduled");
+        }
+        if (version != w.version()) {
+            throw new ConflictException("The work order was changed by someone else; reload and try again");
+        }
+        if (plannedStart != null && plannedEnd != null && plannedEnd.isBefore(plannedStart)) {
+            throw new BusinessRuleException("Planned end cannot be before planned start");
+        }
+        int nextPriority = priority == null ? w.priority() : priority;
+        if (nextPriority < 1 || nextPriority > 9) {
+            throw new BusinessRuleException("Priority must be between 1 and 9");
+        }
+        WorkOrderResponse before = toResponse(w);
+        jdbc.update("""
+                update wo.work_order
+                   set planned_start = ?, planned_end = ?, priority = ?, updated_by = ?, updated_at = now(), version = version + 1
+                 where id = ?""",
+                sqlDate(plannedStart), sqlDate(plannedEnd), nextPriority, currentStaff(), id);
+        WorkOrderResponse after = toResponse(load(id, false));
+        audit.record("WORK_ORDER_RESCHEDULED", "work_order", id, w.factoryId(), before, after);
+        return after;
     }
 
     WorkOrderResponse update(UUID id, WorkOrderRequest req) {
@@ -400,26 +446,31 @@ class WorkOrderService {
     private record Checked(ItemInfo item, BigDecimal baseQty) { }
 
     private Checked validate(WorkOrderRequest req) {
-        if (req.plannedQty().signum() <= 0) throw new BusinessRuleException("Planned quantity must be greater than zero");
-        if (req.plannedStart() != null && req.plannedEnd() != null && req.plannedEnd().isBefore(req.plannedStart())) {
+        return validateValues(req.factoryId(), req.itemId(), req.plannedQty(), req.uom(), req.plannedStart(), req.plannedEnd(), req.outputWarehouseId());
+    }
+
+    private Checked validateValues(UUID factoryId, UUID itemId, BigDecimal plannedQty, String uom,
+                                   LocalDate plannedStart, LocalDate plannedEnd, UUID outputWarehouseId) {
+        if (plannedQty.signum() <= 0) throw new BusinessRuleException("Planned quantity must be greater than zero");
+        if (plannedStart != null && plannedEnd != null && plannedEnd.isBefore(plannedStart)) {
             throw new BusinessRuleException("Planned end cannot be before planned start");
         }
-        ItemInfo item = items.find(req.itemId()).orElseThrow(() -> new BusinessRuleException("Item not found"));
+        ItemInfo item = items.find(itemId).orElseThrow(() -> new BusinessRuleException("Item not found"));
         if (!item.active()) throw new BusinessRuleException("Item " + item.code() + " is inactive");
         if (!MANUFACTURED_KINDS.contains(item.kind())) {
             throw new BusinessRuleException("Item " + item.code() + " is " + item.kind() + "; only finished or semi-finished goods can be produced");
         }
-        if (!items.isActiveInFactory(item.id(), req.factoryId())) throw new BusinessRuleException("Item " + item.code() + " is not active in this factory");
+        if (!items.isActiveInFactory(item.id(), factoryId)) throw new BusinessRuleException("Item " + item.code() + " is not active in this factory");
         BigDecimal base;
         try {
-            base = uoms.convert(item.id(), req.plannedQty(), req.uom().trim().toUpperCase(), item.baseUom(), 4);
+            base = uoms.convert(item.id(), plannedQty, uom.trim().toUpperCase(), item.baseUom(), 4);
         } catch (BusinessRuleException e) {
-            throw new BusinessRuleException("Unit " + req.uom().toUpperCase() + " cannot be converted to the item's base unit " + item.baseUom());
+            throw new BusinessRuleException("Unit " + uom.toUpperCase() + " cannot be converted to the item's base unit " + item.baseUom());
         }
         if (base.signum() <= 0) throw new BusinessRuleException("Planned quantity is too small to express in " + item.baseUom());
-        if (req.outputWarehouseId() != null) {
-            UUID wf = catalog.factoryOfWarehouse(req.outputWarehouseId()).orElseThrow(() -> new BusinessRuleException("Output warehouse not found"));
-            if (!wf.equals(req.factoryId())) throw new BusinessRuleException("The output warehouse belongs to another factory");
+        if (outputWarehouseId != null) {
+            UUID wf = catalog.factoryOfWarehouse(outputWarehouseId).orElseThrow(() -> new BusinessRuleException("Output warehouse not found"));
+            if (!wf.equals(factoryId)) throw new BusinessRuleException("The output warehouse belongs to another factory");
         }
         return new Checked(item, base);
     }
@@ -448,7 +499,7 @@ class WorkOrderService {
 
     // ------------------------------------------------------------ persistence helpers
     private record Row(UUID id, String no, UUID factoryId, UUID itemId, String itemCode, String itemName, BigDecimal plannedQty, String uom, BigDecimal plannedBaseQty,
-                       String status, LocalDate plannedStart, LocalDate plannedEnd, int priority, UUID outputWarehouseId, UUID bomVersionId, UUID routingVersionId,
+                       String status, LocalDate plannedStart, LocalDate plannedEnd, int priority, UUID outputWarehouseId, UUID planLineId, UUID bomVersionId, UUID routingVersionId,
                        UUID releasedBy, Instant releasedAt, String statusReason, UUID createdBy, Instant createdAt, long version, BigDecimal completedBaseQty, Instant actualStart, Instant actualEnd) { }
 
     private Row load(UUID id, boolean lock) {
@@ -458,7 +509,7 @@ class WorkOrderService {
                 return new Row(rs.getObject("id", UUID.class), rs.getString("no"), rs.getObject("factory_id", UUID.class), rs.getObject("item_id", UUID.class),
                         rs.getString("item_code"), rs.getString("item_name"), rs.getBigDecimal("planned_qty"), rs.getString("uom"), rs.getBigDecimal("planned_base_qty"),
                         rs.getString("status"), localDate(rs.getDate("planned_start")), localDate(rs.getDate("planned_end")), rs.getInt("priority"),
-                        rs.getObject("output_warehouse_id", UUID.class), rs.getObject("bom_version_id", UUID.class), rs.getObject("routing_version_id", UUID.class),
+                        rs.getObject("output_warehouse_id", UUID.class), rs.getObject("plan_line_id", UUID.class), rs.getObject("bom_version_id", UUID.class), rs.getObject("routing_version_id", UUID.class),
                         rs.getObject("released_by", UUID.class), released == null ? null : released.toInstant(), rs.getString("status_reason"),
                         rs.getObject("created_by", UUID.class), rs.getTimestamp("created_at").toInstant(), rs.getLong("version"), rs.getBigDecimal("completed_base_qty"),
                         instant(rs.getTimestamp("actual_start")), instant(rs.getTimestamp("actual_end")));
@@ -489,7 +540,7 @@ class WorkOrderService {
                 (rs, n) -> new StatusHistoryEntry(rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason"), rs.getObject("changed_by", UUID.class),
                         rs.getTimestamp("changed_at").toInstant()), w.id());
         return new WorkOrderResponse(w.id(), w.no(), w.factoryId(), w.itemId(), w.itemCode(), w.itemName(), w.plannedQty(), w.uom(), w.plannedBaseQty(), w.status(),
-                w.plannedStart(), w.plannedEnd(), w.priority(), w.outputWarehouseId(), w.bomVersionId(), w.routingVersionId(), w.releasedBy(), w.releasedAt(),
+                w.plannedStart(), w.plannedEnd(), w.priority(), w.outputWarehouseId(), w.planLineId(), w.bomVersionId(), w.routingVersionId(), w.releasedBy(), w.releasedAt(),
                 w.statusReason(), w.createdBy(), w.createdAt(), w.version(), w.completedBaseQty(), w.actualStart(), w.actualEnd(), ops, reqs, hist);
     }
 

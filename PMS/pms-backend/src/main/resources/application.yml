@@ -1,10 +1,15 @@
 spring:
   application:
     name: pms-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: ${PMS_DB_URL:jdbc:postgresql://localhost:5433/pms}
     username: ${PMS_DB_USER:postgres}
     password: ${PMS_DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: ${PMS_DB_POOL_MAX:20}
+      connection-timeout: ${PMS_DB_CONN_TIMEOUT_MS:5000}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -17,6 +22,7 @@ spring:
 
 server:
   port: ${PMS_SERVER_PORT:8081}
+  shutdown: graceful
 
 pms:
   web:
@@ -45,8 +51,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
 
 logging:
   level:
     com.pms: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSX} %-5level [%thread] [cid=%X{correlationId:-none}] %logger{36} - %msg%n"
