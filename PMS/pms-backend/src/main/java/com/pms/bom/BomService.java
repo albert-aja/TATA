@@ -1,11 +1,12 @@
 package com.pms.bom;
 
+import com.pms.approval.ApprovalService;
+import com.pms.approval.ApprovalSubmitCommand;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
-import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.web.BusinessRuleException;
 import com.pms.platform.web.ConflictException;
@@ -25,7 +26,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -52,17 +52,17 @@ class BomService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ApprovalService approvals;
 
     BomService(JdbcTemplate jdbc, ItemQuery items, UomService uoms, ScopeGuard scope, AuditService audit, Clock clock,
-               ApplicationEventPublisher events) {
+               ApprovalService approvals) {
         this.jdbc = jdbc;
         this.items = items;
         this.uoms = uoms;
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
-        this.events = events;
+        this.approvals = approvals;
     }
 
     // ------------------------------------------------------------ queries
@@ -203,8 +203,10 @@ class BomService {
                 currentStaff(), currentStaff(), v.id());
         BomVersionResponse res = toResponse(loadVersion(bomId, no, false));
         audit.record("BOM_VERSION_SUBMITTED", "bom_version", v.id(), null, null, res);
-        events.publishEvent(new ApprovalRequestedEvent("BOM_VERSION", v.id(), "BOM v" + res.versionNo(), null, APPROVE, currentStaff()));
-        return res;
+        approvals.submit(new ApprovalSubmitCommand(
+                "BOM_VERSION", v.id(), "BOM v" + res.versionNo(), null, null, currentStaff(),
+                Map.of("line_count", res.lines().size()), null));
+        return toResponse(loadVersion(bomId, no, false));
     }
 
     BomVersionResponse approve(UUID bomId, int no, String note) {
@@ -212,31 +214,51 @@ class BomService {
         lockBom(bomId);
         VersionRow v = loadVersion(bomId, no, true);
         requireStatus(v, "IN_REVIEW", "Only a version in review can be approved");
-        requireDifferentPerson(v);
-        validateStored(v);
-        checkNoCycle(headerItem(bomId).id(), lines(v.id()));
-        Instant now = Instant.now(clock);
-        jdbc.update("update bom.bom_version set status = 'SUPERSEDED', updated_by = ?, updated_at = now(), version = version + 1 where bom_id = ? and status = 'APPROVED'",
-                currentStaff(), bomId);
-        jdbc.update("""
-                update bom.bom_version set status = 'APPROVED', approved_by = ?, decided_at = ?, decision_note = ?, updated_by = ?, updated_at = now(), version = version + 1
-                 where id = ?""", currentStaff(), Timestamp.from(now), blankToNull(note), currentStaff(), v.id());
-        jdbc.update("update bom.bom set current_version_id = ?, status = 'ACTIVE', updated_by = ?, updated_at = now(), version = version + 1 where id = ?", v.id(), currentStaff(), bomId);
-        BomVersionResponse res = toResponse(loadVersion(bomId, no, false));
-        audit.record("BOM_VERSION_APPROVED", "bom_version", v.id(), null, null, res);
-        return res;
+        approvals.approveByDocument("BOM_VERSION", v.id(), note, "WEB", null);
+        return toResponse(loadVersion(bomId, no, false));
     }
 
     BomVersionResponse reject(UUID bomId, int no, String note) {
         requireOrgWide(APPROVE);
         VersionRow v = loadVersion(bomId, no, true);
         requireStatus(v, "IN_REVIEW", "Only a version in review can be rejected");
-        requireDifferentPerson(v);
+        approvals.rejectByDocument("BOM_VERSION", v.id(), note, "WEB", null);
+        return toResponse(loadVersion(bomId, no, false));
+    }
+
+    void completeApproval(UUID versionId, UUID decidedBy, String note) {
+        VersionRow v = loadVersionById(versionId, true);
+        lockBom(v.bomId());
+        requireStatus(v, "IN_REVIEW", "Only a version in review can be approved");
+        validateStored(v);
+        checkNoCycle(headerItem(v.bomId()).id(), lines(v.id()));
+        Instant now = Instant.now(clock);
+        jdbc.update("update bom.bom_version set status = 'SUPERSEDED', updated_by = ?, updated_at = now(), version = version + 1 where bom_id = ? and status = 'APPROVED'",
+                decidedBy, v.bomId());
+        jdbc.update("""
+                update bom.bom_version set status = 'APPROVED', approved_by = ?, decided_at = ?, decision_note = ?, updated_by = ?, updated_at = now(), version = version + 1
+                 where id = ?""", decidedBy, Timestamp.from(now), blankToNull(note), decidedBy, v.id());
+        jdbc.update("update bom.bom set current_version_id = ?, status = 'ACTIVE', updated_by = ?, updated_at = now(), version = version + 1 where id = ?", v.id(), decidedBy, v.bomId());
+        BomVersionResponse res = toResponse(loadVersion(v.bomId(), v.versionNo(), false));
+        audit.record("BOM_VERSION_APPROVED", "bom_version", v.id(), null, null, res);
+    }
+
+    void completeRejection(UUID versionId, UUID decidedBy, String reason) {
+        VersionRow v = loadVersionById(versionId, true);
+        requireStatus(v, "IN_REVIEW", "Only a version in review can be rejected");
         jdbc.update("update bom.bom_version set status = 'DRAFT', decision_note = ?, decided_at = ?, approved_by = ?, updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
-                note.trim(), Timestamp.from(Instant.now(clock)), currentStaff(), currentStaff(), v.id());
-        BomVersionResponse res = toResponse(loadVersion(bomId, no, false));
+                reason.trim(), Timestamp.from(Instant.now(clock)), decidedBy, decidedBy, v.id());
+        BomVersionResponse res = toResponse(loadVersion(v.bomId(), v.versionNo(), false));
         audit.record("BOM_VERSION_REJECTED", "bom_version", v.id(), null, null, res);
-        return res;
+    }
+
+    void completeCancellation(UUID versionId, UUID actorId) {
+        VersionRow v = loadVersionById(versionId, true);
+        if (!"IN_REVIEW".equals(v.status())) {
+            return;
+        }
+        jdbc.update("update bom.bom_version set status = 'DRAFT', updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
+                actorId, v.id());
     }
 
     BomVersionResponse retire(UUID bomId, int no, String note) {
@@ -259,10 +281,6 @@ class BomService {
 
     private void requireCreator(VersionRow v) {
         if (!currentStaff().equals(v.createdBy())) throw new AccessDeniedException("Only the person who created this version can do this");
-    }
-
-    private void requireDifferentPerson(VersionRow v) {
-        if (currentStaff().equals(v.submittedBy())) throw new AccessDeniedException("The person who submitted a version cannot approve or reject it");
     }
 
     private static void requireStatus(VersionRow v, String expected, String message) {
@@ -351,6 +369,14 @@ class BomService {
     private VersionRow loadVersion(UUID bomId, int no, boolean lock) {
         try {
             return jdbc.queryForObject("select * from bom.bom_version where bom_id = ? and version_no = ?" + (lock ? " for update" : ""), this::mapVersion, bomId, no);
+        } catch (EmptyResultDataAccessException e) {
+            throw new NotFoundException("BOM version not found");
+        }
+    }
+
+    private VersionRow loadVersionById(UUID versionId, boolean lock) {
+        try {
+            return jdbc.queryForObject("select * from bom.bom_version where id = ?" + (lock ? " for update" : ""), this::mapVersion, versionId);
         } catch (EmptyResultDataAccessException e) {
             throw new NotFoundException("BOM version not found");
         }

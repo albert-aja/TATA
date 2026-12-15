@@ -1,11 +1,12 @@
 package com.pms.procurement;
 
+import com.pms.approval.ApprovalService;
+import com.pms.approval.ApprovalSubmitCommand;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
-import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.idempotency.Idempotency;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
@@ -23,7 +24,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -51,11 +51,11 @@ class PurchaseOrderService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ApprovalService approvals;
 
     PurchaseOrderService(PurchaseOrderRepository orders, JdbcTemplate jdbc, ItemQuery items, UomService uoms, SupplierQuery suppliers,
                          FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock,
-                         ApplicationEventPublisher events) {
+                         ApprovalService approvals) {
         this.orders = orders;
         this.jdbc = jdbc;
         this.items = items;
@@ -66,7 +66,7 @@ class PurchaseOrderService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
-        this.events = events;
+        this.approvals = approvals;
     }
 
     // ------------------------------------------------------------ queries
@@ -149,28 +149,29 @@ class PurchaseOrderService {
         validateStored(p);
         p.setStatus(PurchaseOrderStatus.SUBMITTED);
         p.setSubmittedBy(currentStaff());
-        PoResponse res = transition("PO_SUBMITTED", p);
-        events.publishEvent(new ApprovalRequestedEvent("PURCHASE_ORDER", id, p.getNo(), p.getFactoryId(), APPROVE, p.getSubmittedBy()));
-        return res;
+        transition("PO_SUBMITTED", p);
+        List<OpenLine> lines = openLines(id);
+        BigDecimal qtyAbs = lines.stream().map(OpenLine::orderedBase).reduce(BigDecimal.ZERO, BigDecimal::add);
+        approvals.submit(new ApprovalSubmitCommand(
+                "PURCHASE_ORDER", id, p.getNo(), p.getFactoryId(), null,
+                p.getSubmittedBy(), Map.of("qty_abs", qtyAbs, "line_count", lines.size()), null));
+        return toResponse(load(id));
     }
 
     PoResponse approve(UUID id, String note) {
         PurchaseOrder p = lock(id);
         require(p.getFactoryId(), APPROVE);
         requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be approved");
-        requireDifferentPerson(p);
-        validateStored(p);
-        decide(p, PurchaseOrderStatus.APPROVED, note);
-        return transition("PO_APPROVED", p);
+        approvals.approveByDocument("PURCHASE_ORDER", id, note, "WEB", null);
+        return toResponse(load(id));
     }
 
     PoResponse reject(UUID id, String note) {
         PurchaseOrder p = lock(id);
         require(p.getFactoryId(), APPROVE);
         requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be rejected");
-        requireDifferentPerson(p);
-        decide(p, PurchaseOrderStatus.REJECTED, note);
-        return transition("PO_REJECTED", p);
+        approvals.rejectByDocument("PURCHASE_ORDER", id, note, "WEB", null);
+        return toResponse(load(id));
     }
 
     PoResponse cancel(UUID id) {
@@ -184,8 +185,42 @@ class PurchaseOrderService {
         if (anyReceived(id)) {
             throw new ConflictException("Goods were already received against this purchase order; close it instead");
         }
+        if (s == PurchaseOrderStatus.SUBMITTED) {
+            approvals.cancelByDocumentIfPending("PURCHASE_ORDER", id, "Cancelled by creator");
+        }
+        completeCancellation(id);
+        return toResponse(load(id));
+    }
+
+    void completeApproval(UUID id, UUID decidedBy, String note) {
+        PurchaseOrder p = lockUnchecked(id);
+        requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be approved");
+        validateStored(p);
+        decide(p, PurchaseOrderStatus.APPROVED, decidedBy, note);
+        transition("PO_APPROVED", p);
+    }
+
+    void completeRejection(UUID id, UUID decidedBy, String reason) {
+        PurchaseOrder p = lockUnchecked(id);
+        requireStatus(p, PurchaseOrderStatus.SUBMITTED, "Only a submitted purchase order can be rejected");
+        decide(p, PurchaseOrderStatus.REJECTED, decidedBy, reason);
+        transition("PO_REJECTED", p);
+    }
+
+    void completeCancellation(UUID id) {
+        PurchaseOrder p = lockUnchecked(id);
+        if (p.getStatus() == PurchaseOrderStatus.CANCELLED) {
+            return;
+        }
+        PurchaseOrderStatus s = p.getStatus();
+        if (s != PurchaseOrderStatus.DRAFT && s != PurchaseOrderStatus.SUBMITTED && s != PurchaseOrderStatus.APPROVED) {
+            throw new ConflictException("Only a draft, submitted or approved purchase order can be cancelled (current status: " + s + ")");
+        }
+        if (anyReceived(id)) {
+            throw new ConflictException("Goods were already received against this purchase order; close it instead");
+        }
         p.setStatus(PurchaseOrderStatus.CANCELLED);
-        return transition("PO_CANCELLED", p);
+        transition("PO_CANCELLED", p);
     }
 
     PoResponse close(UUID id) {
@@ -253,21 +288,15 @@ class PurchaseOrderService {
         }
     }
 
-    private void requireDifferentPerson(PurchaseOrder p) {
-        if (currentStaff().equals(p.getSubmittedBy())) {
-            throw new AccessDeniedException("The person who submitted a purchase order cannot approve or reject it");
-        }
-    }
-
     private static void requireStatus(PurchaseOrder p, PurchaseOrderStatus expected, String message) {
         if (p.getStatus() != expected) {
             throw new ConflictException(message + " (current status: " + p.getStatus() + ")");
         }
     }
 
-    private void decide(PurchaseOrder p, PurchaseOrderStatus status, String note) {
+    private void decide(PurchaseOrder p, PurchaseOrderStatus status, UUID decidedBy, String note) {
         p.setStatus(status);
-        p.setApprovedBy(currentStaff());
+        p.setApprovedBy(decidedBy);
         p.setDecidedAt(Instant.now(clock));
         p.setDecisionNote(note == null || note.isBlank() ? null : note.trim());
     }

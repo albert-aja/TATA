@@ -1,10 +1,11 @@
 package com.pms.inventory;
 
+import com.pms.approval.ApprovalService;
+import com.pms.approval.ApprovalSubmitCommand;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
-import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
@@ -23,8 +24,8 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,11 +56,11 @@ class AdjustmentService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ApprovalService approvals;
 
     AdjustmentService(AdjustmentRepository adjustments, JdbcTemplate jdbc, ItemQuery items, ScopeCatalog catalog, LocationDirectory locations,
                       FactoryDirectory factories, NumberingService numbering, InventoryPostingService posting, ScopeGuard scope,
-                      AuditService audit, Clock clock, ApplicationEventPublisher events) {
+                      AuditService audit, Clock clock, ApprovalService approvals) {
         this.adjustments = adjustments;
         this.jdbc = jdbc;
         this.items = items;
@@ -71,7 +72,7 @@ class AdjustmentService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
-        this.events = events;
+        this.approvals = approvals;
     }
 
     // ------------------------------------------------------------ queries
@@ -142,20 +143,55 @@ class AdjustmentService {
         require(a, ADJUST);
         requireCreator(a);
         requireStatus(a, AdjustmentStatus.DRAFT, "Only a draft can be submitted");
-        validateLines(a, lines(id));
+        List<AdjustmentLineResponse> adjLines = lines(id);
+        validateLines(a, adjLines);
         a.setStatus(AdjustmentStatus.SUBMITTED);
         a.setSubmittedBy(currentStaff());
         a = adjustments.saveAndFlush(a);
-        audit.record("ADJUSTMENT_SUBMITTED", "adjustment", id, a.getFactoryId(), null, toResponse(a));
-        events.publishEvent(new ApprovalRequestedEvent("ADJUSTMENT", id, a.getNo(), a.getFactoryId(), APPROVE, a.getSubmittedBy()));
-        return toResponse(a);
+        AdjustmentResponse res = toResponse(a);
+        audit.record("ADJUSTMENT_SUBMITTED", "adjustment", id, a.getFactoryId(), null, res);
+        BigDecimal qtyAbs = adjLines.stream()
+                .map(l -> l.qtyDelta().abs())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        approvals.submit(new ApprovalSubmitCommand(
+                "ADJUSTMENT", id, a.getNo(), a.getFactoryId(), a.getWarehouseId(),
+                a.getSubmittedBy(), Map.of("qty_abs", qtyAbs, "line_count", adjLines.size()), null));
+        return toResponse(load(id));
     }
 
     AdjustmentResponse approve(UUID id, String note) {
         Adjustment a = load(id);
         require(a, APPROVE);
         requireStatus(a, AdjustmentStatus.SUBMITTED, "Only a submitted adjustment can be approved");
-        requireDifferentPerson(a);
+        approvals.approveByDocument("ADJUSTMENT", id, note, "WEB", null);
+        return toResponse(load(id));
+    }
+
+    AdjustmentResponse reject(UUID id, String note) {
+        Adjustment a = load(id);
+        require(a, APPROVE);
+        requireStatus(a, AdjustmentStatus.SUBMITTED, "Only a submitted adjustment can be rejected");
+        approvals.rejectByDocument("ADJUSTMENT", id, note, "WEB", null);
+        return toResponse(load(id));
+    }
+
+    AdjustmentResponse cancel(UUID id) {
+        Adjustment a = load(id);
+        require(a, ADJUST);
+        requireCreator(a);
+        if (a.getStatus() != AdjustmentStatus.DRAFT && a.getStatus() != AdjustmentStatus.SUBMITTED) {
+            throw new ConflictException("Only a draft or submitted adjustment can be cancelled");
+        }
+        if (a.getStatus() == AdjustmentStatus.SUBMITTED) {
+            approvals.cancelByDocumentIfPending("ADJUSTMENT", id, "Cancelled by creator");
+        }
+        completeCancellation(id);
+        return toResponse(load(id));
+    }
+
+    void completeApproval(UUID id, UUID decidedBy, String note) {
+        Adjustment a = load(id);
+        requireStatus(a, AdjustmentStatus.SUBMITTED, "Only a submitted adjustment can be approved");
         List<AdjustmentLineResponse> lines = new ArrayList<>(lines(id));
         lines.sort(postingOrder()); // one global lock order, so two approvals touching the same stock can never deadlock
         for (AdjustmentLineResponse l : lines) {
@@ -166,41 +202,37 @@ class AdjustmentService {
             }
         }
         a.setStatus(AdjustmentStatus.POSTED);
-        a.setApprovedBy(currentStaff());
+        a.setApprovedBy(decidedBy);
         a.setDecidedAt(Instant.now(clock));
         a.setDecisionNote(note);
         a = adjustments.saveAndFlush(a);
         AdjustmentResponse res = toResponse(a);
         audit.record("ADJUSTMENT_APPROVED", "adjustment", id, a.getFactoryId(), null, res);
         audit.record("ADJUSTMENT_POSTED", "adjustment", id, a.getFactoryId(), null, res);
-        return res;
     }
 
-    AdjustmentResponse reject(UUID id, String note) {
+    void completeRejection(UUID id, UUID decidedBy, String reason) {
         Adjustment a = load(id);
-        require(a, APPROVE);
         requireStatus(a, AdjustmentStatus.SUBMITTED, "Only a submitted adjustment can be rejected");
-        requireDifferentPerson(a);
         a.setStatus(AdjustmentStatus.REJECTED);
-        a.setApprovedBy(currentStaff());
+        a.setApprovedBy(decidedBy);
         a.setDecidedAt(Instant.now(clock));
-        a.setDecisionNote(note);
+        a.setDecisionNote(reason);
         a = adjustments.saveAndFlush(a);
         audit.record("ADJUSTMENT_REJECTED", "adjustment", id, a.getFactoryId(), null, toResponse(a));
-        return toResponse(a);
     }
 
-    AdjustmentResponse cancel(UUID id) {
+    void completeCancellation(UUID id) {
         Adjustment a = load(id);
-        require(a, ADJUST);
-        requireCreator(a);
+        if (a.getStatus() == AdjustmentStatus.CANCELLED) {
+            return;
+        }
         if (a.getStatus() != AdjustmentStatus.DRAFT && a.getStatus() != AdjustmentStatus.SUBMITTED) {
             throw new ConflictException("Only a draft or submitted adjustment can be cancelled");
         }
         a.setStatus(AdjustmentStatus.CANCELLED);
         a = adjustments.saveAndFlush(a);
         audit.record("ADJUSTMENT_CANCELLED", "adjustment", id, a.getFactoryId(), null, toResponse(a));
-        return toResponse(a);
     }
 
     // ------------------------------------------------------------ rules
@@ -225,12 +257,6 @@ class AdjustmentService {
     private void requireCreator(Adjustment a) {
         if (!currentStaff().equals(a.getCreatedBy())) {
             throw new AccessDeniedException("Only the person who created the adjustment can do this");
-        }
-    }
-
-    private void requireDifferentPerson(Adjustment a) {
-        if (currentStaff().equals(a.getSubmittedBy())) {
-            throw new AccessDeniedException("The person who submitted an adjustment cannot approve or reject it");
         }
     }
 

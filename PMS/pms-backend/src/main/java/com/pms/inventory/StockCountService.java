@@ -1,10 +1,11 @@
 package com.pms.inventory;
 
+import com.pms.approval.ApprovalService;
+import com.pms.approval.ApprovalSubmitCommand;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
-import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.idempotency.Idempotency;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
@@ -30,7 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -60,13 +60,13 @@ class StockCountService {
     private final NumberingService numbering;
     private final ScopeGuard scope;
     private final AuditService audit;
-    private final ApplicationEventPublisher events;
+    private final ApprovalService approvals;
     private final Clock clock;
 
     StockCountService(JdbcTemplate jdbc, InventoryPostingService posting, ItemQuery items,
                       ScopeCatalog catalog, LocationDirectory locations, FactoryDirectory factories,
                       NumberingService numbering, ScopeGuard scope, AuditService audit,
-                      ApplicationEventPublisher events, Clock clock) {
+                      ApprovalService approvals, Clock clock) {
         this.jdbc = jdbc;
         this.posting = posting;
         this.items = items;
@@ -76,7 +76,7 @@ class StockCountService {
         this.numbering = numbering;
         this.scope = scope;
         this.audit = audit;
-        this.events = events;
+        this.approvals = approvals;
         this.clock = clock;
     }
 
@@ -277,7 +277,8 @@ class StockCountService {
     StockCountResponse submit(UUID id) {
         Map<String, Object> head = lockHeader(id);
         UUID factoryId = (UUID) head.get("factory_id");
-        requireWarehouse(factoryId, (UUID) head.get("warehouse_id"), MANAGE);
+        UUID warehouseId = (UUID) head.get("warehouse_id");
+        requireWarehouse(factoryId, warehouseId, MANAGE);
         StockCountValidation.requireStatus((String) head.get("status"), Set.of("OPEN"), "submit");
 
         Integer totalLines = jdbc.queryForObject(
@@ -298,8 +299,13 @@ class StockCountService {
 
         StockCountResponse res = loadResponse(id);
         audit.record("STOCK_COUNT_SUBMITTED", "stock_count", id, factoryId, null, res);
-        events.publishEvent(new ApprovalRequestedEvent("STOCK_COUNT", id, res.no(), factoryId, APPROVE, me));
-        return res;
+        BigDecimal qtyAbs = res.lines().stream()
+                .map(l -> l.varianceQty() == null ? BigDecimal.ZERO : l.varianceQty().abs())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        approvals.submit(new ApprovalSubmitCommand(
+                "STOCK_COUNT", id, res.no(), factoryId, warehouseId, me,
+                Map.of("qty_abs", qtyAbs, "line_count", res.lines().size()), null));
+        return loadResponse(id);
     }
 
     StockCountResponse approve(UUID id, String note, UUID commandId) {
@@ -326,8 +332,38 @@ class StockCountService {
             return loadResponse(id).asDuplicate();
         }
         StockCountValidation.requireStatus(status, Set.of("SUBMITTED"), "approve");
-        UUID me = currentStaff();
-        StockCountValidation.requireDifferentApprover((UUID) head.get("submitted_by"), me);
+        approvals.approveByDocument("STOCK_COUNT", id, note, "WEB", commandId);
+        return loadResponse(id);
+    }
+
+    StockCountResponse reject(UUID id, String note) {
+        Map<String, Object> head = lockHeader(id);
+        UUID factoryId = (UUID) head.get("factory_id");
+        requireWarehouse(factoryId, (UUID) head.get("warehouse_id"), APPROVE);
+        StockCountValidation.requireStatus((String) head.get("status"), Set.of("SUBMITTED"), "reject");
+        String reason = note == null || note.isBlank() ? "Rejected" : note.trim();
+        approvals.rejectByDocument("STOCK_COUNT", id, reason, "WEB", null);
+        return loadResponse(id);
+    }
+
+    StockCountResponse cancel(UUID id) {
+        Map<String, Object> head = lockHeader(id);
+        UUID factoryId = (UUID) head.get("factory_id");
+        requireWarehouse(factoryId, (UUID) head.get("warehouse_id"), MANAGE);
+        String status = (String) head.get("status");
+        StockCountValidation.requireStatus(status, Set.of("OPEN", "SUBMITTED"), "cancel");
+        if ("SUBMITTED".equals(status)) {
+            approvals.cancelByDocumentIfPending("STOCK_COUNT", id, "Cancelled by creator");
+        }
+        completeCancellation(id, currentStaff());
+        return loadResponse(id);
+    }
+
+    void completeApproval(UUID id, UUID decidedBy, String note, UUID commandId) {
+        Map<String, Object> head = lockHeader(id);
+        UUID factoryId = (UUID) head.get("factory_id");
+        UUID warehouseId = (UUID) head.get("warehouse_id");
+        StockCountValidation.requireStatus((String) head.get("status"), Set.of("SUBMITTED"), "approve");
 
         List<StockCountLineResponse> lines = new ArrayList<>(loadLines(id));
         lines.sort(Comparator.comparing(StockCountLineResponse::itemId)
@@ -362,47 +398,41 @@ class StockCountService {
                        updated_at = ?,
                        version = version + 1
                  where id = ?""",
-                commandId, me, Timestamp.from(now), blankToNull(note), me, Timestamp.from(now), id);
+                commandId, decidedBy, Timestamp.from(now), blankToNull(note), decidedBy, Timestamp.from(now), id);
 
         StockCountResponse res = loadResponse(id);
         audit.record("STOCK_COUNT_APPROVED", "stock_count", id, factoryId, null, res);
         audit.record("STOCK_COUNT_POSTED", "stock_count", id, factoryId, null, res);
-        return res;
     }
 
-    StockCountResponse reject(UUID id, String note) {
+    void completeRejection(UUID id, UUID decidedBy, String reason) {
         Map<String, Object> head = lockHeader(id);
         UUID factoryId = (UUID) head.get("factory_id");
-        requireWarehouse(factoryId, (UUID) head.get("warehouse_id"), APPROVE);
         StockCountValidation.requireStatus((String) head.get("status"), Set.of("SUBMITTED"), "reject");
-        UUID me = currentStaff();
-        StockCountValidation.requireDifferentApprover((UUID) head.get("submitted_by"), me);
-
         Instant now = clock.instant();
         jdbc.update("""
                 update inv.stock_count
                    set status = 'REJECTED', approved_by = ?, decided_at = ?, decision_note = ?,
                        updated_by = ?, updated_at = ?, version = version + 1
                  where id = ?""",
-                me, Timestamp.from(now), blankToNull(note), me, Timestamp.from(now), id);
-
+                decidedBy, Timestamp.from(now), blankToNull(reason), decidedBy, Timestamp.from(now), id);
         StockCountResponse res = loadResponse(id);
         audit.record("STOCK_COUNT_REJECTED", "stock_count", id, factoryId, null, res);
-        return res;
     }
 
-    StockCountResponse cancel(UUID id) {
+    void completeCancellation(UUID id, UUID actorId) {
         Map<String, Object> head = lockHeader(id);
+        if ("CANCELLED".equals(head.get("status"))) {
+            return;
+        }
         UUID factoryId = (UUID) head.get("factory_id");
-        requireWarehouse(factoryId, (UUID) head.get("warehouse_id"), MANAGE);
         StockCountValidation.requireStatus((String) head.get("status"), Set.of("OPEN", "SUBMITTED"), "cancel");
         jdbc.update("""
                 update inv.stock_count
                    set status = 'CANCELLED', updated_by = ?, updated_at = ?, version = version + 1
-                 where id = ?""", currentStaff(), Timestamp.from(clock.instant()), id);
+                 where id = ?""", actorId, Timestamp.from(clock.instant()), id);
         StockCountResponse res = loadResponse(id);
         audit.record("STOCK_COUNT_CANCELLED", "stock_count", id, factoryId, null, res);
-        return res;
     }
 
     private BigDecimal lookupSystemQty(UUID warehouseId, UUID binId, UUID itemId, UUID lotId, String cls) {

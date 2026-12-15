@@ -13,6 +13,10 @@ describe("navigation", () => {
     expect(paths(["ORG_VIEW"])).toEqual(["/", "/admin/factories"]);
   });
 
+  it("shows Approvals with APPROVAL_VIEW", () => {
+    expect(paths(["APPROVAL_VIEW"])).toEqual(["/", "/approvals"]);
+  });
+
   it("shows Staff and Roles with STAFF_VIEW", () => {
     expect(paths(["STAFF_VIEW"])).toEqual(["/", "/admin/staff", "/admin/roles"]);
   });

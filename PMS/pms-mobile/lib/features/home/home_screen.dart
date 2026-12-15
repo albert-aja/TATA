@@ -32,6 +32,14 @@ class HomeScreen extends ConsumerWidget {
         children: [
           Text('Hello, ${me?.fullName ?? ''}', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
+          if (me?.can('APPROVAL_VIEW') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.approval),
+                title: const Text('Approvals'),
+                onTap: () => context.push('/approvals'),
+              ),
+            ),
           if (me?.can('INV_VIEW') ?? false)
             Card(
               child: ListTile(

@@ -220,4 +220,26 @@ class StandaloneArchitectureTest {
             noClasses().that().resideOutsideOfPackage("com.pms.cost..")
                     .should().dependOnClassesThat().resideInAPackage("com.pms.cost..")
                     .because("cost sits downstream of masters and routings; masters never depend on cost");
+
+    @ArchTest
+    static final ArchRule approvalUsesOnlyPlatform =
+            noClasses().that().resideInAPackage("com.pms.approval..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "com.pms.org..", "com.pms.iam..", "com.pms.item..", "com.pms.inventory..",
+                            "com.pms.procurement..", "com.pms.bom..", "com.pms.routing..", "com.pms.wo..",
+                            "com.pms.qc..", "com.pms.cost..", "com.pms.notification..")
+                    .because("approval engine depends only on platform and invokes business callbacks via ApprovalOutcomeHandler");
+
+    @ArchTest
+    static final ArchRule otherModulesUseOnlyApprovalPublicApi =
+            noClasses().that().resideOutsideOfPackage("com.pms.approval..")
+                    .should().dependOnClassesThat(JavaClass.Predicates.resideInAPackage("com.pms.approval..").and(
+                            new DescribedPredicate<JavaClass>("not part of the public API of approval") {
+                                @Override public boolean test(JavaClass c) {
+                                    String top = c.getName().replaceAll("\\$.*", "").replaceAll(".*\\.", "");
+                                    return !java.util.Set.of("ApprovalService", "ApprovalOutcomeHandler",
+                                            "ApprovalSubmitCommand", "ApprovalDtos").contains(top);
+                                }
+                            }))
+                    .because("business modules communicate with approval only through its public service/callback API");
 }

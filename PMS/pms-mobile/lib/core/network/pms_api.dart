@@ -437,4 +437,45 @@ class PmsApi {
   Future<void> submitStockCount(String id) => _run(() async {
         await _dio.post<void>('/api/v1/stock-counts/$id/submit');
       });
+
+  Future<List<ApprovalInboxItem>> approvalInbox({String? docType}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>(
+          '/api/v1/approvals/inbox',
+          queryParameters: {'docType': ?docType},
+        );
+        return (r.data ?? []).map((e) => ApprovalInboxItem.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<ApprovalRequestDetail> approvalDetail(String id) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/approvals/$id');
+        return ApprovalRequestDetail.fromJson(r.data!);
+      });
+
+  Future<ApprovalRequestDetail> approveRequest(
+    String id, {
+    String? note,
+    required String commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/approvals/$id/approve',
+          data: {'note': ?note, 'via': 'MOBILE'},
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return ApprovalRequestDetail.fromJson(r.data!);
+      });
+
+  Future<ApprovalRequestDetail> rejectRequest(
+    String id, {
+    required String reason,
+    required String commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/approvals/$id/reject',
+          data: {'reason': reason, 'via': 'MOBILE'},
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return ApprovalRequestDetail.fromJson(r.data!);
+      });
 }

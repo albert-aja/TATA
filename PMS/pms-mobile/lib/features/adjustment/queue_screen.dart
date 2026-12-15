@@ -180,6 +180,8 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         'transfer.post' => 'Post transfer · ${c.payload['transferNo'] ?? ''}',
         'count.lines' => 'Save stock count · ${c.payload['countNo'] ?? ''}',
         'count.submit' => 'Submit stock count · ${c.payload['countNo'] ?? ''}',
+        'approval.approve' => 'Approve ${c.payload['docNo'] ?? 'request'}',
+        'approval.reject' => 'Reject ${c.payload['docNo'] ?? 'request'}',
         _ => c.type,
       };
 }

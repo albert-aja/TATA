@@ -143,6 +143,20 @@ final queueProvider = Provider<CommandQueue>((ref) {
       case 'count.submit':
         await api.submitStockCount(c.payload['countId'] as String);
         return;
+      case 'approval.approve':
+        await api.approveRequest(
+          c.payload['requestId'] as String,
+          note: c.payload['note'] as String?,
+          commandId: c.commandId,
+        );
+        return;
+      case 'approval.reject':
+        await api.rejectRequest(
+          c.payload['requestId'] as String,
+          reason: c.payload['reason'] as String,
+          commandId: c.commandId,
+        );
+        return;
       default:
         throw BusinessError(400, 'Unknown command type ${c.type}');
     }

@@ -103,3 +103,11 @@ Permissions (new): `APPROVAL_VIEW`, `APPROVAL_POLICY_MANAGE`; the existing per-d
 | Later | Escalation timers, delegation, substitute approvers | not scheduled |
 
 Acceptance for A1/A2: a policy with two steps (amount threshold on the second) approves, rejects, cancels and resubmits correctly; history is complete; four-eyes and scope tests pass; **every existing approval test of the migrated modules still passes through the facades**; no migrated module contains approval-state logic.
+
+## 8. Implementation Status (2026-12-15)
+
+- **Implemented (`V29__approval_foundation.sql`, `com.pms.approval`, `PMS/pms-web`, `PMS/pms-mobile`):**
+  - Core engine, append-only `approval.history` trigger, condition evaluator, versioned policy management (`/api/v1/approval-policies`), approval inbox & decisions (`/api/v1/approvals/*` with mandatory `Idempotency-Key`), `APPROVAL_VIEW` + `APPROVAL_POLICY_MANAGE`, ArchUnit rules, and `ApprovalOwnershipTest`.
+  - Migrated behind thin REST facades with seeded active v1 default policies: `ADJUSTMENT`, `PURCHASE_ORDER`, `BOM_VERSION`, `ROUTING_VERSION`, and `STOCK_COUNT`.
+  - Web Inbox + Policy Builder (`/approvals`) and Mobile Inbox with offline `CommandQueue` fallback (`approval.approve`, `approval.reject`) delivered and unit/widget tested.
+  - Remaining optional migrations for secondary doc types (`SUPPLIER_RETURN`, `QC_NCR`, `STANDARD_COST`, `PRODUCTION_COST`, intercompany `SHIPMENT` ack) and later enhancements (delegation, SLA reminders) can plug directly into `ApprovalOutcomeHandler`.

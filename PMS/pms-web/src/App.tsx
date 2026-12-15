@@ -7,6 +7,7 @@ import { useSessionBootstrap } from "./hooks/useSessionBootstrap";
 
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const HomePage = lazy(() => import("./features/home/HomePage"));
+const ApprovalsPage = lazy(() => import("./features/approvals/ApprovalsPage"));
 const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
 const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
 const AdjustmentListPage = lazy(() => import("./features/inventory/AdjustmentListPage"));
@@ -109,6 +110,7 @@ export default function App() {
           <Route path="shifts" element={<ProtectedRoute requiredPermission="SHIFT_VIEW"><ShiftsPage /></ProtectedRoute>} />
           <Route path="downtime" element={<ProtectedRoute requiredPermission="DOWNTIME_VIEW"><DowntimePage /></ProtectedRoute>} />
           <Route path="notifications" element={<ProtectedRoute requiredPermission="NOTIF_VIEW"><NotificationsPage /></ProtectedRoute>} />
+          <Route path="approvals" element={<ProtectedRoute requiredPermission="APPROVAL_VIEW"><ApprovalsPage /></ProtectedRoute>} />
           <Route path="quality/inspections" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionListPage /></ProtectedRoute>} />
           <Route path="quality/inspections/:id" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionDetailPage /></ProtectedRoute>} />
           <Route path="quality/plans" element={<ProtectedRoute requiredPermission="QC_VIEW"><InspectionPlanListPage /></ProtectedRoute>} />

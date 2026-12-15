@@ -46,6 +46,7 @@ class FakeApi implements PmsApi {
     this.transferRows = const [],
     this.stockCountRows = const [],
     this.stockCountDetailResult,
+    this.approvalInboxRows = const [],
     this.failFirstWriteWith,
   });
 
@@ -75,6 +76,7 @@ class FakeApi implements PmsApi {
   List<TransferSummaryRow> transferRows;
   List<StockCountSummaryRow> stockCountRows;
   StockCountDetailRow? stockCountDetailResult;
+  List<ApprovalInboxItem> approvalInboxRows;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
@@ -82,6 +84,7 @@ class FakeApi implements PmsApi {
   final List<RecordedCall> downtimeCalls = [];
   final List<RecordedCall> qcCalls = [];
   final List<RecordedCall> warehouseCalls = [];
+  final List<RecordedCall> approvalCalls = [];
 
   @override
   Future<Me> me() async {
@@ -674,6 +677,57 @@ class FakeApi implements PmsApi {
   Future<void> submitStockCount(String id) async {
     _maybeFail();
     warehouseCalls.add(RecordedCall('count.submit', id, ''));
+  }
+
+  @override
+  Future<List<ApprovalInboxItem>> approvalInbox({String? docType}) async {
+    calls++;
+    return docType == null
+        ? approvalInboxRows
+        : approvalInboxRows.where((a) => a.docType == docType).toList();
+  }
+
+  @override
+  Future<ApprovalRequestDetail> approvalDetail(String id) async {
+    calls++;
+    return ApprovalRequestDetail(
+      id: id,
+      docType: 'ADJUSTMENT',
+      docId: 'adj-1',
+      docNo: 'ADJ/FAC1/001',
+      status: 'PENDING',
+      currentStepNo: 1,
+    );
+  }
+
+  @override
+  Future<ApprovalRequestDetail> approveRequest(String id, {String? note, required String commandId}) async {
+    _maybeFail();
+    approvalCalls.add(RecordedCall('approval.approve', id, commandId, {'note': ?note}));
+    approvalInboxRows = approvalInboxRows.where((a) => a.id != id).toList();
+    return ApprovalRequestDetail(
+      id: id,
+      docType: 'ADJUSTMENT',
+      docId: 'adj-1',
+      docNo: 'ADJ/FAC1/001',
+      status: 'APPROVED',
+      currentStepNo: 1,
+    );
+  }
+
+  @override
+  Future<ApprovalRequestDetail> rejectRequest(String id, {required String reason, required String commandId}) async {
+    _maybeFail();
+    approvalCalls.add(RecordedCall('approval.reject', id, commandId, {'reason': reason}));
+    approvalInboxRows = approvalInboxRows.where((a) => a.id != id).toList();
+    return ApprovalRequestDetail(
+      id: id,
+      docType: 'ADJUSTMENT',
+      docId: 'adj-1',
+      docNo: 'ADJ/FAC1/001',
+      status: 'REJECTED',
+      currentStepNo: 1,
+    );
   }
 
   @override

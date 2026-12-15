@@ -20,6 +20,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Home",
     items: [
       { path: "/", label: "Home", enabled: true },
+      { path: "/approvals", label: "Approvals", permission: "APPROVAL_VIEW", enabled: true },
       { path: "/notifications", label: "Notifications", permission: "NOTIF_VIEW", enabled: true },
     ],
   },

@@ -1,10 +1,11 @@
 package com.pms.routing;
 
+import com.pms.approval.ApprovalService;
+import com.pms.approval.ApprovalSubmitCommand;
 import com.pms.item.ItemInfo;
 import com.pms.item.ItemQuery;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
-import com.pms.platform.events.ApprovalRequestedEvent;
 import com.pms.platform.scope.ScopeContext;
 import com.pms.platform.scope.ScopeGuard;
 import com.pms.platform.scope.WorkstationDirectory;
@@ -19,9 +20,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -48,17 +49,17 @@ class RoutingService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ApprovalService approvals;
 
     RoutingService(JdbcTemplate jdbc, ItemQuery items, WorkstationDirectory workstations, ScopeGuard scope,
-                   AuditService audit, Clock clock, ApplicationEventPublisher events) {
+                   AuditService audit, Clock clock, ApprovalService approvals) {
         this.jdbc = jdbc;
         this.items = items;
         this.workstations = workstations;
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
-        this.events = events;
+        this.approvals = approvals;
     }
 
     // ------------------------------------------------------------ queries
@@ -185,8 +186,10 @@ class RoutingService {
                 currentStaff(), currentStaff(), v.id());
         RoutingVersionResponse res = toResponse(loadVersion(routingId, no, false));
         audit.record("ROUTING_VERSION_SUBMITTED", "routing_version", v.id(), null, null, res);
-        events.publishEvent(new ApprovalRequestedEvent("ROUTING_VERSION", v.id(), "Routing v" + res.versionNo(), null, APPROVE, currentStaff()));
-        return res;
+        approvals.submit(new ApprovalSubmitCommand(
+                "ROUTING_VERSION", v.id(), "Routing v" + res.versionNo(), null, null, currentStaff(),
+                Map.of("operation_count", res.operations().size()), null));
+        return toResponse(loadVersion(routingId, no, false));
     }
 
     RoutingVersionResponse approve(UUID routingId, int no, String note) {
@@ -194,29 +197,49 @@ class RoutingService {
         lockRouting(routingId);
         VersionRow v = loadVersion(routingId, no, true);
         requireStatus(v, "IN_REVIEW", "Only a version in review can be approved");
-        requireDifferentPerson(v);
-        validateStored(v);
-        jdbc.update("update rtg.routing_version set status = 'SUPERSEDED', updated_by = ?, updated_at = now(), version = version + 1 where routing_id = ? and status = 'APPROVED'",
-                currentStaff(), routingId);
-        jdbc.update("""
-                update rtg.routing_version set status = 'APPROVED', approved_by = ?, decided_at = ?, decision_note = ?, updated_by = ?, updated_at = now(), version = version + 1
-                 where id = ?""", currentStaff(), Timestamp.from(Instant.now(clock)), blankToNull(note), currentStaff(), v.id());
-        jdbc.update("update rtg.routing set current_version_id = ?, status = 'ACTIVE', updated_by = ?, updated_at = now(), version = version + 1 where id = ?", v.id(), currentStaff(), routingId);
-        RoutingVersionResponse res = toResponse(loadVersion(routingId, no, false));
-        audit.record("ROUTING_VERSION_APPROVED", "routing_version", v.id(), null, null, res);
-        return res;
+        approvals.approveByDocument("ROUTING_VERSION", v.id(), note, "WEB", null);
+        return toResponse(loadVersion(routingId, no, false));
     }
 
     RoutingVersionResponse reject(UUID routingId, int no, String note) {
         requireOrgWide(APPROVE);
         VersionRow v = loadVersion(routingId, no, true);
         requireStatus(v, "IN_REVIEW", "Only a version in review can be rejected");
-        requireDifferentPerson(v);
+        approvals.rejectByDocument("ROUTING_VERSION", v.id(), note, "WEB", null);
+        return toResponse(loadVersion(routingId, no, false));
+    }
+
+    void completeApproval(UUID versionId, UUID decidedBy, String note) {
+        VersionRow v = loadVersionById(versionId, true);
+        lockRouting(v.routingId());
+        requireStatus(v, "IN_REVIEW", "Only a version in review can be approved");
+        validateStored(v);
+        jdbc.update("update rtg.routing_version set status = 'SUPERSEDED', updated_by = ?, updated_at = now(), version = version + 1 where routing_id = ? and status = 'APPROVED'",
+                decidedBy, v.routingId());
+        jdbc.update("""
+                update rtg.routing_version set status = 'APPROVED', approved_by = ?, decided_at = ?, decision_note = ?, updated_by = ?, updated_at = now(), version = version + 1
+                 where id = ?""", decidedBy, Timestamp.from(Instant.now(clock)), blankToNull(note), decidedBy, v.id());
+        jdbc.update("update rtg.routing set current_version_id = ?, status = 'ACTIVE', updated_by = ?, updated_at = now(), version = version + 1 where id = ?", v.id(), decidedBy, v.routingId());
+        RoutingVersionResponse res = toResponse(loadVersion(v.routingId(), v.versionNo(), false));
+        audit.record("ROUTING_VERSION_APPROVED", "routing_version", v.id(), null, null, res);
+    }
+
+    void completeRejection(UUID versionId, UUID decidedBy, String reason) {
+        VersionRow v = loadVersionById(versionId, true);
+        requireStatus(v, "IN_REVIEW", "Only a version in review can be rejected");
         jdbc.update("update rtg.routing_version set status = 'DRAFT', decision_note = ?, decided_at = ?, approved_by = ?, updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
-                note.trim(), Timestamp.from(Instant.now(clock)), currentStaff(), currentStaff(), v.id());
-        RoutingVersionResponse res = toResponse(loadVersion(routingId, no, false));
+                reason.trim(), Timestamp.from(Instant.now(clock)), decidedBy, decidedBy, v.id());
+        RoutingVersionResponse res = toResponse(loadVersion(v.routingId(), v.versionNo(), false));
         audit.record("ROUTING_VERSION_REJECTED", "routing_version", v.id(), null, null, res);
-        return res;
+    }
+
+    void completeCancellation(UUID versionId, UUID actorId) {
+        VersionRow v = loadVersionById(versionId, true);
+        if (!"IN_REVIEW".equals(v.status())) {
+            return;
+        }
+        jdbc.update("update rtg.routing_version set status = 'DRAFT', updated_by = ?, updated_at = now(), version = version + 1 where id = ?",
+                actorId, v.id());
     }
 
     RoutingVersionResponse retire(UUID routingId, int no, String note) {
@@ -279,10 +302,6 @@ class RoutingService {
         if (!currentStaff().equals(v.createdBy())) throw new AccessDeniedException("Only the person who created this version can do this");
     }
 
-    private void requireDifferentPerson(VersionRow v) {
-        if (currentStaff().equals(v.submittedBy())) throw new AccessDeniedException("The person who submitted a version cannot approve or reject it");
-    }
-
     private static void requireStatus(VersionRow v, String expected, String message) {
         if (!v.status().equals(expected)) throw new ConflictException(message + " (current status: " + v.status() + ")");
     }
@@ -322,6 +341,14 @@ class RoutingService {
     private VersionRow loadVersion(UUID routingId, int no, boolean lock) {
         try {
             return jdbc.queryForObject("select * from rtg.routing_version where routing_id = ? and version_no = ?" + (lock ? " for update" : ""), this::mapVersion, routingId, no);
+        } catch (EmptyResultDataAccessException e) {
+            throw new NotFoundException("Routing version not found");
+        }
+    }
+
+    private VersionRow loadVersionById(UUID versionId, boolean lock) {
+        try {
+            return jdbc.queryForObject("select * from rtg.routing_version where id = ?" + (lock ? " for update" : ""), this::mapVersion, versionId);
         } catch (EmptyResultDataAccessException e) {
             throw new NotFoundException("Routing version not found");
         }

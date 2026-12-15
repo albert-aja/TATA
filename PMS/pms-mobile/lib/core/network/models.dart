@@ -1320,3 +1320,113 @@ class StockCountDetailRow {
             .toList(),
       );
 }
+
+class ApprovalInboxItem {
+  const ApprovalInboxItem({
+    required this.id,
+    required this.docType,
+    required this.docId,
+    required this.docNo,
+    this.factoryId,
+    this.warehouseId,
+    required this.requestedBy,
+    required this.requestedAt,
+    required this.status,
+    required this.currentStepNo,
+    this.activeStepName,
+    this.activeStepMode,
+    required this.approvalsSoFar,
+    required this.minApprovals,
+    this.metrics = const {},
+  });
+  final String id;
+  final String docType;
+  final String docId;
+  final String docNo;
+  final String? factoryId;
+  final String? warehouseId;
+  final String requestedBy;
+  final String requestedAt;
+  final String status;
+  final int currentStepNo;
+  final String? activeStepName;
+  final String? activeStepMode;
+  final int approvalsSoFar;
+  final int minApprovals;
+  final Map<String, dynamic> metrics;
+
+  factory ApprovalInboxItem.fromJson(Map<String, dynamic> j) => ApprovalInboxItem(
+        id: j['id'] as String,
+        docType: j['docType'] as String,
+        docId: j['docId'] as String,
+        docNo: j['docNo'] as String,
+        factoryId: j['factoryId'] as String?,
+        warehouseId: j['warehouseId'] as String?,
+        requestedBy: j['requestedBy'] as String,
+        requestedAt: j['requestedAt'] as String,
+        status: j['status'] as String,
+        currentStepNo: (j['currentStepNo'] as num).toInt(),
+        activeStepName: j['activeStepName'] as String?,
+        activeStepMode: j['activeStepMode'] as String?,
+        approvalsSoFar: (j['approvalsSoFar'] as num?)?.toInt() ?? 0,
+        minApprovals: (j['minApprovals'] as num?)?.toInt() ?? 1,
+        metrics: j['metrics'] is Map ? Map<String, dynamic>.from(j['metrics'] as Map) : const {},
+      );
+}
+
+class ApprovalStepItem {
+  const ApprovalStepItem({
+    required this.id,
+    required this.stepNo,
+    required this.name,
+    required this.mode,
+    required this.status,
+    required this.minApprovals,
+  });
+  final String id;
+  final int stepNo;
+  final String name;
+  final String mode;
+  final String status;
+  final int minApprovals;
+
+  factory ApprovalStepItem.fromJson(Map<String, dynamic> j) => ApprovalStepItem(
+        id: j['id'] as String,
+        stepNo: (j['stepNo'] as num).toInt(),
+        name: j['name'] as String,
+        mode: j['mode'] as String,
+        status: j['status'] as String,
+        minApprovals: (j['minApprovals'] as num?)?.toInt() ?? 1,
+      );
+}
+
+class ApprovalRequestDetail {
+  const ApprovalRequestDetail({
+    required this.id,
+    required this.docType,
+    required this.docId,
+    required this.docNo,
+    required this.status,
+    required this.currentStepNo,
+    this.steps = const [],
+  });
+  final String id;
+  final String docType;
+  final String docId;
+  final String docNo;
+  final String status;
+  final int currentStepNo;
+  final List<ApprovalStepItem> steps;
+
+  factory ApprovalRequestDetail.fromJson(Map<String, dynamic> j) => ApprovalRequestDetail(
+        id: j['id'] as String,
+        docType: j['docType'] as String,
+        docId: j['docId'] as String,
+        docNo: j['docNo'] as String,
+        status: j['status'] as String,
+        currentStepNo: (j['currentStepNo'] as num).toInt(),
+        steps: ((j['steps'] as List?) ?? const [])
+            .map((e) => ApprovalStepItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
