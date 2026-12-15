@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -34,16 +35,16 @@ class PalletService {
 
     private final PalletRepository pallets;
     private final JdbcTemplate jdbc;
-    private final Sscc sscc;
+    private final PalletCodeStrategy codeStrategy;
     private final ScopeCatalog catalog;
     private final LocationDirectory locations;
     private final ScopeGuard scope;
     private final AuditService audit;
 
-    PalletService(PalletRepository pallets, JdbcTemplate jdbc, Sscc sscc, ScopeCatalog catalog, LocationDirectory locations, ScopeGuard scope, AuditService audit) {
+    PalletService(PalletRepository pallets, JdbcTemplate jdbc, PalletCodeStrategy codeStrategy, ScopeCatalog catalog, LocationDirectory locations, ScopeGuard scope, AuditService audit) {
         this.pallets = pallets;
         this.jdbc = jdbc;
-        this.sscc = sscc;
+        this.codeStrategy = codeStrategy;
         this.catalog = catalog;
         this.locations = locations;
         this.scope = scope;
@@ -99,7 +100,7 @@ class PalletService {
             throw new BusinessRuleException("The bin does not belong to this warehouse");
         }
         Pallet p = new Pallet();
-        p.setCode(sscc.next());
+        p.setCode(codeStrategy.nextCode(factoryId));
         p.setFactoryId(factoryId);
         p.setWarehouseId(req.warehouseId());
         p.setBinId(req.binId());
@@ -141,7 +142,7 @@ class PalletService {
         Pallet p = lock(id);
         require(p.getFactoryId(), p.getWarehouseId(), MANAGE);
         int copies = req.copies() == null ? 1 : req.copies();
-        String format = req.format() == null ? "SSCC" : req.format();
+        String format = resolveLabelFormat(p.getCode(), req.format());
         if (commandId != null) {
             Idempotency.lock(jdbc, "pallet-label", commandId);
             var logged = jdbc.queryForList("select pallet_id, requested_by, copies, requested_at from inv.label_print_log where command_id = ?", commandId);
@@ -158,13 +159,27 @@ class PalletService {
                 UUID.randomUUID(), id, currentStaff(), java.sql.Timestamp.from(now), copies, format, commandId);
         p.setLabelPrintedAt(now);
         pallets.saveAndFlush(p);
-        audit.record("PALLET_LABEL_PRINTED", "pallet", id, p.getFactoryId(), null, java.util.Map.of("copies", copies));
+        audit.record("PALLET_LABEL_PRINTED", "pallet", id, p.getFactoryId(), null, java.util.Map.of("copies", copies, "format", format));
         return label(p, copies, format, now);
+    }
+
+    static String resolveLabelFormat(String code, String requestedFormat) {
+        boolean ssccCode = Sscc.isValid(code);
+        if (requestedFormat == null || requestedFormat.isBlank()) {
+            return ssccCode ? "SSCC" : "INTERNAL";
+        }
+        String fmt = requestedFormat.trim().toUpperCase(Locale.ROOT);
+        if ("SSCC".equals(fmt) && !ssccCode) {
+            throw new BusinessRuleException("SSCC label format requires an 18-digit SSCC pallet code");
+        }
+        return fmt;
     }
 
     private LabelResponse label(Pallet p, int copies, String format, java.time.Instant at) {
         List<LabelLine> lines = toResponse(p).contents().stream().map(c -> new LabelLine(c.itemCode(), c.itemName(), c.lotNo(), c.qty(), c.uom())).toList();
-        return new LabelResponse(p.getCode(), "(00)" + p.getCode(), "(00) " + p.getCode(), copies, format, at, lines, false);
+        String barcode = "SSCC".equals(format) ? "(00)" + p.getCode() : p.getCode();
+        String human = "SSCC".equals(format) ? "(00) " + p.getCode() : p.getCode();
+        return new LabelResponse(p.getCode(), barcode, human, copies, format, at, lines, false);
     }
 
     // ------------------------------------------------------------ shared with the other pallet services

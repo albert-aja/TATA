@@ -1,19 +1,17 @@
 package com.pms.inventory;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /** Generates SSCC-18 pallet codes: extension digit 0 + GS1 company prefix + serial reference (to 17 digits) + GS1 mod-10 check digit. */
-@Component
 class Sscc {
 
     private final JdbcTemplate jdbc;
     private final String prefix;
 
-    Sscc(JdbcTemplate jdbc, @Value("${pms.sscc.company-prefix:0614141}") String prefix) {
-        if (!prefix.matches("\\d{7,10}")) {
-            throw new IllegalStateException("pms.sscc.company-prefix must be 7 to 10 digits");
+    Sscc(JdbcTemplate jdbc, String prefix) {
+        if (prefix == null || !prefix.matches("\\d{7,10}")) {
+            throw new IllegalStateException(
+                    "pms.sscc.company-prefix must be configured (7 to 10 digits) when pms.pallet.code-strategy=SSCC18");
         }
         this.jdbc = jdbc;
         this.prefix = prefix;

@@ -15,7 +15,7 @@ import lombok.Setter;
 @Getter
 @Setter
 class Pallet extends BaseEntity {
-    @Column(nullable = false, length = 18) private String code;
+    @Column(nullable = false, length = 30) private String code;
     @Column(nullable = false) private UUID factoryId;
     @Column(nullable = false) private UUID warehouseId;
     private UUID binId;

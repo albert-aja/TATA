@@ -95,12 +95,13 @@ class PalletApiIT extends PostgresIT {
         return mvc.perform(post("/api/v1/pallets/" + id + "/" + action).header("Authorization", u.bearer()));
     }
 
-    @Test void createGeneratesAValidSsccAndAuditsIt() throws Exception {
-        String json = createRaw(mgrA, body(wa1, binA1), null).andExpect(status().isCreated()).andExpect(jsonPath("$.code", matchesPattern("\\d{18}")))
+    @Test void createGeneratesAnInternalPalletCodeByDefaultAndAuditsIt() throws Exception {
+        String json = createRaw(mgrA, body(wa1, binA1), null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code", matchesPattern("PAL-[A-Z0-9]{1,10}-\\d{4}-\\d{6,}")))
                 .andExpect(jsonPath("$.status").value("OPEN")).andExpect(jsonPath("$.binId").value(binA1.toString())).andExpect(jsonPath("$.duplicate").value(false))
                 .andExpect(jsonPath("$.consistent").value(true)).andReturn().getResponse().getContentAsString();
-        String code = json.replaceAll(".*?\"code\":\"(\\d{18})\".*", "$1");
-        assertThat(Sscc.isValid(code)).isTrue();
+        String code = json.replaceAll(".*?\"code\":\"([^\"]+)\".*", "$1");
+        assertThat(code.length()).isLessThanOrEqualTo(30);
         assertThat(jdbc.queryForObject("select count(*) from audit.audit_log where action = 'PALLET_CREATED' and after_state::text like ?", Integer.class, "%" + code + "%")).isEqualTo(1);
         createRaw(mgrA, body(wa1, null), null).andExpect(status().isCreated()).andExpect(jsonPath("$.binId").doesNotExist());
     }
@@ -151,7 +152,7 @@ class PalletApiIT extends PostgresIT {
                 futures.add(pool.submit(c));
             }
             Set<String> codes = new HashSet<>();
-            for (Future<String> f : futures) codes.add(f.get().replaceAll(".*?\"code\":\"(\\d{18})\".*", "$1"));
+            for (Future<String> f : futures) codes.add(f.get().replaceAll(".*?\"code\":\"([^\"]+)\".*", "$1"));
             assertThat(codes).hasSize(6);
         } finally {
             pool.shutdownNow();

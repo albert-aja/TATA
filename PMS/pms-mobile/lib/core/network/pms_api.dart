@@ -380,10 +380,10 @@ class PmsApi {
         return (r.data ?? []).map((e) => PalletRow.fromJson(e as Map<String, dynamic>)).toList();
       });
 
-  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? commandId}) => _run(() async {
+  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? format, String? commandId}) => _run(() async {
         final r = await _dio.post<Map<String, dynamic>>(
           '/api/v1/pallets/$palletId/labels',
-          data: {'copies': copies, 'format': 'SSCC'},
+          data: {'copies': copies, 'format': ?format},
           options: commandId == null ? null : Options(headers: {'Idempotency-Key': commandId}),
         );
         return PalletLabelPayload.fromJson(r.data!);

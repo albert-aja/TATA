@@ -128,7 +128,7 @@ class _PutawayScreenState extends ConsumerState<PutawayScreen> {
           TextField(
             controller: _palletSearchCtrl,
             decoration: InputDecoration(
-              labelText: 'Filter pallet SSCC code',
+              labelText: 'Filter pallet code',
               suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _load),
             ),
           ),

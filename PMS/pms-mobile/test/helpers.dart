@@ -605,9 +605,9 @@ class FakeApi implements PmsApi {
   }
 
   @override
-  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? commandId}) async {
+  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? format, String? commandId}) async {
     _maybeFail();
-    warehouseCalls.add(RecordedCall('pallet.label', palletId, commandId ?? '', {'copies': copies}));
+    warehouseCalls.add(RecordedCall('pallet.label', palletId, commandId ?? '', {'copies': copies, 'format': ?format}));
     return palletLabelPayload ??
         const PalletLabelPayload(
           code: '000123456789000001',

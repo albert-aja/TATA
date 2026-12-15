@@ -30,7 +30,7 @@ record PalletResponse(UUID id, String code, UUID factoryId, UUID warehouseId, UU
 
 record PalletSummary(UUID id, String code, UUID factoryId, UUID warehouseId, UUID binId, String status, int contentCount, Instant createdAt) { }
 
-record LabelRequest(@Min(1) @Max(20) Integer copies, @Pattern(regexp = "SSCC", message = "only the SSCC format exists") String format) { }
+record LabelRequest(@Min(1) @Max(20) Integer copies, @Pattern(regexp = "INTERNAL|SSCC", message = "supported formats are INTERNAL and SSCC") String format) { }
 
 record LabelLine(String itemCode, String itemName, String lotNo, BigDecimal qty, String uom) { }
 
