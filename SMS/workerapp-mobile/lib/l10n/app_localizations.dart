@@ -3769,6 +3769,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No operational tasks for this filter.'**
   String get message497;
+
+  /// No description provided for @inboundReceivingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbound Receiving'**
+  String get inboundReceivingTitle;
+
+  /// No description provided for @inboundReceivingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Factory shipments & supplier POs'**
+  String get inboundReceivingSubtitle;
+
+  /// No description provided for @inboundFactoryShipmentsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Factory Shipments'**
+  String get inboundFactoryShipmentsTab;
+
+  /// No description provided for @inboundSupplierPosTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier POs'**
+  String get inboundSupplierPosTab;
+
+  /// No description provided for @inboundNoFactoryShipments.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending factory shipments for this store.'**
+  String get inboundNoFactoryShipments;
+
+  /// No description provided for @inboundNoSupplierPos.
+  ///
+  /// In en, this message translates to:
+  /// **'No issued supplier purchase orders pending receipt.'**
+  String get inboundNoSupplierPos;
+
+  /// No description provided for @inboundConfirmReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Receipt'**
+  String get inboundConfirmReceipt;
+
+  /// No description provided for @inboundScanSerial.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Serial / Pallet'**
+  String get inboundScanSerial;
+
+  /// No description provided for @inboundIntercompanyAck.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledge intercompany transfer legal entity change'**
+  String get inboundIntercompanyAck;
+
+  /// No description provided for @inboundReceiptSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbound receipt posted and queued for PMS.'**
+  String get inboundReceiptSubmitted;
+
+  /// No description provided for @inboundPoReceiptFinalized.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier PO receipt finalized into store stock.'**
+  String get inboundPoReceiptFinalized;
+
+  /// No description provided for @inboundFinalizePoReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive & Finalize PO'**
+  String get inboundFinalizePoReceipt;
+
+  /// No description provided for @inboundLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load inbound receiving queue.'**
+  String get inboundLoadFailed;
+
+  /// No description provided for @inboundSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to submit receipt. Please check quantities and mappings.'**
+  String get inboundSubmitFailed;
+
+  /// No description provided for @inboundUnmappedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Contains unmapped lines. Complete link mapping in SMS web before receiving.'**
+  String get inboundUnmappedWarning;
+
+  /// No description provided for @inboundReceiveQty.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive Qty'**
+  String get inboundReceiveQty;
+
+  /// No description provided for @inboundRejectQty.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject Qty'**
+  String get inboundRejectQty;
 }
 
 class _AppLocalizationsDelegate

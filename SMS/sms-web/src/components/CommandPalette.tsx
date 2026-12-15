@@ -36,6 +36,7 @@ import BusinessIcon from "@mui/icons-material/Business";
 import ReceiptIcon from "@mui/icons-material/Receipt";
 import GroupIcon from "@mui/icons-material/Group";
 import SecurityIcon from "@mui/icons-material/Security";
+import HubIcon from "@mui/icons-material/Hub";
 import { useNavigate } from "react-router-dom";
 import { useThemeStore } from "../store/themeStore";
 import { t, useLanguage } from "../lib/locale";
@@ -229,6 +230,24 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         icon: <RuleIcon fontSize="small" />,
         keywords: "approval workflow chain step condition override",
         action: () => handleNav("/approvals"),
+      },
+      {
+        id: "nav-pms-integration",
+        category: "Navigation",
+        title: t("PMS Integration & Inbound Shipments", language),
+        subtitle: t("Factory shipments, SKU/location linking, and HMAC outbox replay", language),
+        icon: <HubIcon fontSize="small" />,
+        keywords: "pms integration inbound shipment mapping outbox partner",
+        action: () => handleNav("/pms-integration"),
+      },
+      {
+        id: "nav-costing-margins",
+        category: "Navigation",
+        title: t("Cost & Margin", language),
+        subtitle: t("Cost snapshots, margin analytics, and approval thresholds", language),
+        icon: <PriceCheckIcon fontSize="small" />,
+        keywords: "cost margin snapshot threshold profitability approval",
+        action: () => handleNav("/costing-margins"),
       },
 
       // Quick Actions

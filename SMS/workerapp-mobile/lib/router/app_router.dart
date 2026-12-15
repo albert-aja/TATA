@@ -16,6 +16,7 @@ import '../features/bulletin/screens/bulletin_screen.dart';
 import '../features/sales/screens/sales_work_center_screen.dart';
 import '../features/sales/screens/credit_calculator_screen.dart';
 import '../features/sales/screens/sales_order_detail_screen.dart';
+import '../features/inventory/screens/inbound_receipt_screen.dart';
 import '../features/inventory/screens/stocktake_screen.dart';
 import '../features/inventory/screens/warehouse_picking_screen.dart';
 import '../features/inventory/screens/stocktake_review_screen.dart';
@@ -143,6 +144,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/warehouse-picking',
         name: 'warehouse-picking',
         builder: (context, state) => const WarehousePickingScreen(),
+      ),
+      GoRoute(
+        path: '/inbound-receiving',
+        name: 'inbound-receiving',
+        builder: (context, state) => const InboundReceiptScreen(),
       ),
       GoRoute(
         path: '/stocktake',

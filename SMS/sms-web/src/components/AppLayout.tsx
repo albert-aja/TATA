@@ -42,6 +42,7 @@ import NavigationIcon from "@mui/icons-material/Navigation";
 import PriceCheckIcon from "@mui/icons-material/PriceCheck";
 import MilitaryTechIcon from "@mui/icons-material/MilitaryTech";
 import AssignmentIcon from "@mui/icons-material/Assignment";
+import HubIcon from "@mui/icons-material/Hub";
 import LogoutIcon from "@mui/icons-material/Logout";
 import CloseIcon from "@mui/icons-material/Close";
 import { Link as RouterLink, useLocation } from "react-router-dom";
@@ -71,19 +72,21 @@ const TABS = [
   { path: "/returns", label: "Returns & Warranty", icon: <AssignmentReturnIcon fontSize="small" /> },
   { path: "/payroll", label: "HR & Payroll", icon: <BadgeIcon fontSize="small" /> },
   { path: "/operational-tasks", label: "Operational Tasks", icon: <AssignmentIcon fontSize="small" /> },
-    { path: "/commission-tiers", label: "Commission Tiers", icon: <MilitaryTechIcon fontSize="small" /> },
+  { path: "/commission-tiers", label: "Commission Tiers", icon: <MilitaryTechIcon fontSize="small" /> },
+  { path: "/costing-margins", label: "Cost & Margin", icon: <PriceCheckIcon fontSize="small" /> },
   { path: "/reports", label: "Reports", icon: <AssessmentIcon fontSize="small" /> },
   { path: "/employees", label: "Employees", icon: <GroupIcon fontSize="small" /> },
   { path: "/roles", label: "Roles", icon: <SecurityIcon fontSize="small" /> },
   { path: "/approvals", label: "Approvals", icon: <RuleIcon fontSize="small" /> },
+  { path: "/pms-integration", label: "PMS Integration", icon: <HubIcon fontSize="small" /> },
 ] as const;
 
 const NAV_GROUPS = [
   { label: "Workspace", paths: ["/", "/reports"] },
   { label: "Commerce", paths: ["/customers", "/products", "/price-list", "/sales-orders", "/inventory"] },
   { label: "Operations", paths: ["/operational-tasks", "/trucks", "/suppliers", "/purchase-orders", "/delivery-trips", "/fleet", "/returns"] },
-  { label: "Finance & people", paths: ["/finance", "/expenses", "/payroll", "/commission-tiers", "/employees"] },
-  { label: "Administration", paths: ["/roles", "/approvals"] },
+  { label: "Finance & people", paths: ["/finance", "/expenses", "/payroll", "/commission-tiers", "/costing-margins", "/employees"] },
+  { label: "Administration", paths: ["/roles", "/approvals", "/pms-integration"] },
 ] as const;
 const SIDEBAR_WIDTH = 248;
 

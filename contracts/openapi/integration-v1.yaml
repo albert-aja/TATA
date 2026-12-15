@@ -1,0 +1,123 @@
+openapi: 3.1.0
+info:
+  title: TATA PMS Integration API v1
+  version: "1.0.0"
+  description: >
+    Optional partner-authenticated integration API exposed by PMS under /integration/v1/**.
+    Disabled by default unless pms.integration.enabled=true and an integration_partner record is enabled.
+paths:
+  /integration/v1/partners/handshake:
+    post:
+      summary: Verify HMAC partner connectivity and supported contract versions
+      parameters:
+        - $ref: "#/components/parameters/PartnerCode"
+        - $ref: "#/components/parameters/IntegrationTimestamp"
+        - $ref: "#/components/parameters/IntegrationSignature"
+      responses:
+        "200":
+          description: Partner handshake accepted
+        "401":
+          description: Invalid or expired HMAC signature
+        "404":
+          description: Integration disabled
+  /integration/v1/events:
+    post:
+      summary: Deliver an integration event envelope v1 idempotently (inbox deduplicated by eventId)
+      parameters:
+        - $ref: "#/components/parameters/PartnerCode"
+        - $ref: "#/components/parameters/IntegrationTimestamp"
+        - $ref: "#/components/parameters/IntegrationSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../events/envelope.schema.json"
+      responses:
+        "200":
+          description: Event processed or duplicate replay returned safely
+        "401":
+          description: Invalid or expired HMAC signature
+  /integration/v1/shipments/{id}:
+    get:
+      summary: Fetch authoritative PMS shipment status & lines for sync reconciliation
+      parameters:
+        - $ref: "#/components/parameters/PartnerCode"
+        - $ref: "#/components/parameters/IntegrationTimestamp"
+        - $ref: "#/components/parameters/IntegrationSignature"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authoritative PMS shipment snapshot (zero pricing/valuation fields)
+        "404":
+          description: Shipment not found or integration disabled
+  /integration/v1/costs/digest:
+    get:
+      summary: List published PMS standard/actual cost snapshots for reconciliation
+      parameters:
+        - $ref: "#/components/parameters/PartnerCode"
+        - $ref: "#/components/parameters/IntegrationTimestamp"
+        - $ref: "#/components/parameters/IntegrationSignature"
+        - name: factoryRef
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Cost digest entries with version and SHA-256 contentHash
+  /integration/v1/costs/{costRef}:
+    get:
+      summary: Fetch a specific published PMS cost snapshot version by costRef
+      parameters:
+        - $ref: "#/components/parameters/PartnerCode"
+        - $ref: "#/components/parameters/IntegrationTimestamp"
+        - $ref: "#/components/parameters/IntegrationSignature"
+        - name: costRef
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Immutable cost snapshot with element breakdown
+components:
+  parameters:
+    PartnerCode:
+      name: X-Partner-Code
+      in: header
+      required: true
+      schema:
+        type: string
+    IntegrationTimestamp:
+      name: X-Integration-Timestamp
+      in: header
+      required: true
+      description: Unix epoch seconds string used in HMAC signature input
+      schema:
+        type: string
+    IntegrationSignature:
+      name: X-Integration-Signature
+      in: header
+      required: true
+      description: "v1=<hex(HmacSHA256(secret, timestamp + '.' + rawBodyBytes))>"
+      schema:
+        type: string

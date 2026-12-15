@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.tata.local/events/sms.goods.received.v1.schema.json",
+  "title": "sms.goods.received v1",
+  "description": "Inbound confirmation sent from a receiving partner system back to PMS when store goods receipt is posted.",
+  "type": "object",
+  "required": [
+    "shipment_id",
+    "external_receipt_id",
+    "external_receipt_no",
+    "receiver_location_ref",
+    "received_at",
+    "lines"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "shipment_id": { "type": "string", "format": "uuid" },
+    "external_receipt_id": { "type": "string", "format": "uuid" },
+    "external_receipt_no": { "type": "string", "maxLength": 80 },
+    "receiver_location_ref": { "type": "string", "maxLength": 80 },
+    "receiver_legal_entity_ref": { "type": ["string", "null"], "maxLength": 60 },
+    "transfer_type": { "type": ["string", "null"], "enum": ["INTERNAL_SAME_ENTITY", "INTERCOMPANY", "EXTERNAL_SALE", null] },
+    "received_at": { "type": "string", "format": "date-time" },
+    "intercompany_acknowledged": { "type": "boolean" },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["line_id", "qty_received"],
+        "properties": {
+          "line_id": { "type": "string", "format": "uuid" },
+          "pms_item_code": { "type": ["string", "null"], "maxLength": 40 },
+          "qty_received": { "type": "number", "minimum": 0 },
+          "qty_rejected": { "type": "number", "minimum": 0 },
+          "qty_unmapped": { "type": "number", "minimum": 0 },
+          "variance_reason": { "type": ["string", "null"], "maxLength": 60 },
+          "serials_received": { "type": "array", "items": { "type": "string", "maxLength": 100 } }
+        }
+      }
+    }
+  }
+}

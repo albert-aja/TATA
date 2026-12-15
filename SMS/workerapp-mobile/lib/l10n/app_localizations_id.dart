@@ -2145,4 +2145,62 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get message497 => 'Tidak ada tugas operasional untuk filter ini.';
+
+  @override
+  String get inboundReceivingTitle => 'Penerimaan Barang';
+
+  @override
+  String get inboundReceivingSubtitle => 'Pengiriman pabrik & PO pemasok';
+
+  @override
+  String get inboundFactoryShipmentsTab => 'Kiriman Pabrik';
+
+  @override
+  String get inboundSupplierPosTab => 'PO Pemasok';
+
+  @override
+  String get inboundNoFactoryShipments =>
+      'Belum ada kiriman pabrik yang menunggu di toko ini.';
+
+  @override
+  String get inboundNoSupplierPos =>
+      'Tidak ada PO pemasok berstatus terbit yang menunggu diterima.';
+
+  @override
+  String get inboundConfirmReceipt => 'Konfirmasi Terima';
+
+  @override
+  String get inboundScanSerial => 'Pindai Seri / Palet';
+
+  @override
+  String get inboundIntercompanyAck =>
+      'Konfirmasi perpindahan entitas legal transfer antarperusahaan';
+
+  @override
+  String get inboundReceiptSubmitted =>
+      'Penerimaan kiriman dicatat dan masuk antrean konfirmasi PMS.';
+
+  @override
+  String get inboundPoReceiptFinalized =>
+      'Penerimaan PO pemasok berhasil difinalisasi ke stok toko.';
+
+  @override
+  String get inboundFinalizePoReceipt => 'Terima & Finalisasi PO';
+
+  @override
+  String get inboundLoadFailed => 'Gagal memuat daftar penerimaan barang.';
+
+  @override
+  String get inboundSubmitFailed =>
+      'Gagal mengirim penerimaan. Periksa jumlah dan pemetaan item.';
+
+  @override
+  String get inboundUnmappedWarning =>
+      'Ada baris belum dipetakan. Lengkapi pemetaan di web SMS sebelum menerima.';
+
+  @override
+  String get inboundReceiveQty => 'Qty Terima';
+
+  @override
+  String get inboundRejectQty => 'Qty Tolak';
 }

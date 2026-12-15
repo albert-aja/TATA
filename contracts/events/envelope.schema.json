@@ -10,7 +10,6 @@
     "eventVersion",
     "occurredAt",
     "producer",
-    "organizationId",
     "correlationId",
     "aggregate",
     "payload"

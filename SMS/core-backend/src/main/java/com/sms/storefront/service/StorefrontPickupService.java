@@ -1,6 +1,7 @@
 package com.sms.storefront.service;
 
 import com.sms.common.web.NotFoundException;
+import com.sms.costing.MarginRecognitionHook;
 import com.sms.foundation.store.Store;
 import com.sms.product.dto.ProductVariant;
 import com.sms.sales.SalesOrder;
@@ -36,6 +37,9 @@ public class StorefrontPickupService {
     private final FulfillmentGroupItemRepository fulfillmentGroupItemRepository;
     private final SalesOrderRepository salesOrderRepository;
     private final StorefrontPushNotificationService pushNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MarginRecognitionHook marginRecognitionHook;
 
     private static final Random RANDOM = new Random();
 
@@ -156,6 +160,10 @@ public class StorefrontPickupService {
         group.setHandoverNotes(request.getHandoverNotes());
 
         FulfillmentGroup savedGroup = fulfillmentGroupRepository.save(group);
+
+        if (marginRecognitionHook != null) {
+            marginRecognitionHook.onStorefrontPickupHandover(savedGroup.getId(), order.getId());
+        }
 
         // Check if all groups are completed
         List<FulfillmentGroup> allGroups = fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(order.getId());

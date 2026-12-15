@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.tata.local/events/pms.cost.production_finalized.v1.schema.json",
+  "title": "pms.cost.production_finalized v1",
+  "description": "Immutable finalized actual production cost snapshot emitted by PMS at work-order completion (ADR-018).",
+  "type": "object",
+  "required": [
+    "cost_ref",
+    "production_cost_id",
+    "cost_version",
+    "scope",
+    "legal_entity_ref",
+    "factory_ref",
+    "pms_item_code",
+    "qty_good",
+    "base_uom",
+    "currency",
+    "elements",
+    "cost_per_base_uom",
+    "content_hash",
+    "completeness"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "cost_ref": { "type": "string", "format": "uuid" },
+    "production_cost_id": { "type": "string", "format": "uuid" },
+    "cost_version": { "type": "integer", "minimum": 1 },
+    "scope": { "enum": ["LOT", "UNIT"] },
+    "legal_entity_ref": { "type": ["string", "null"], "maxLength": 60 },
+    "factory_ref": { "type": ["string", "null"], "maxLength": 40 },
+    "pms_item_code": { "type": ["string", "null"], "maxLength": 40 },
+    "gtin": { "type": ["string", "null"], "maxLength": 14 },
+    "lot_no": { "type": ["string", "null"], "maxLength": 60 },
+    "manufactured_at": { "type": ["string", "null"], "format": "date-time" },
+    "qty_good": { "type": "number", "exclusiveMinimum": 0 },
+    "base_uom": { "type": "string", "maxLength": 10 },
+    "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+    "elements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["element", "amount_per_base_uom"],
+        "properties": {
+          "element": { "type": "string" },
+          "amount_per_base_uom": { "type": "number" }
+        }
+      }
+    },
+    "cost_per_base_uom": { "type": "number", "minimum": 0 },
+    "standard_revision_ref": { "type": ["string", "null"], "format": "uuid" },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["serial_no", "unit_cost"],
+        "properties": {
+          "serial_no": { "type": "string" },
+          "unit_cost": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "content_hash": { "type": "string", "minLength": 64, "maxLength": 64 },
+    "completeness": { "enum": ["COMPLETE"] },
+    "variance_total": { "type": "number" }
+  }
+}

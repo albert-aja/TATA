@@ -85,6 +85,23 @@ public class ApprovalService {
                                        boolean approve, String comment) {
         ApprovalRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new NotFoundException("Approval request not found: " + requestId));
+        if ("PRICE_APPROVAL_CASE".equals(request.getReferenceType())) {
+            throw new BusinessRuleException(
+                    "PRICE_APPROVAL_CASE must be decided through /api/price-approval-cases/{id}/decide");
+        }
+        return executeStepDecision(request, requestId, stepOrder, decidedBy, actingRoles, approve, comment);
+    }
+
+    /** Internal entrypoint exclusively for backend-owned PriceApprovalCaseService. */
+    public ApprovalRequest decideStepForPriceApprovalCase(UUID requestId, int stepOrder, UUID decidedBy,
+                                                          Set<String> actingRoles, boolean approve, String comment) {
+        ApprovalRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Approval request not found: " + requestId));
+        return executeStepDecision(request, requestId, stepOrder, decidedBy, actingRoles, approve, comment);
+    }
+
+    private ApprovalRequest executeStepDecision(ApprovalRequest request, UUID requestId, int stepOrder, UUID decidedBy,
+                                                  Set<String> actingRoles, boolean approve, String comment) {
         if (request.getStatus() != ApprovalStatus.PENDING) {
             throw new BusinessRuleException("Request is no longer pending: " + request.getStatus());
         }

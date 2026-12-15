@@ -2,6 +2,7 @@ package com.sms.delivery;
 
 import com.sms.common.web.BusinessRuleException;
 import com.sms.common.web.NotFoundException;
+import com.sms.costing.MarginRecognitionHook;
 import com.sms.foundation.employee.Employee;
 import com.sms.foundation.employee.EmployeeRepository;
 import com.sms.foundation.employee.EmployeeRoleRepository;
@@ -51,6 +52,9 @@ public class DeliveryService {
     private final DocumentNumberingService numberingService;
     private final EmployeeRoleRepository employeeRoleRepository;
     private final NotificationService notificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MarginRecognitionHook marginRecognitionHook;
 
     // ── Delivery Trips ────────────────────────────────────────────────────────
 
@@ -381,6 +385,14 @@ public class DeliveryService {
             movement.setReferenceId(order.getId());
             movement.setNotes("Customer delivery confirmed (DO " + order.getDeliveryOrderNumber() + ")");
             stockMovementRepository.save(movement);
+
+            if (marginRecognitionHook != null && item.getSoItemStockUnit().getSalesOrderItem() != null) {
+                var soItem = item.getSoItemStockUnit().getSalesOrderItem();
+                BigDecimal finalPrice = soItem.getFinalPrice() != null ? soItem.getFinalPrice() : BigDecimal.ZERO;
+                marginRecognitionHook.onDeliveryItemDelivered(
+                        item.getId(), unit.getId(), soItem.getId(), store.getId(),
+                        store.getLegalEntityId(), finalPrice, BigDecimal.ZERO, finalPrice);
+            }
         }
 
         return order;

@@ -1497,5 +1497,22 @@
   "message494": "Survei",
   "message495": "Penagihan",
   "message496": "Pembantu / Lantai",
-  "message497": "Tidak ada tugas operasional untuk filter ini."
+  "message497": "Tidak ada tugas operasional untuk filter ini.",
+  "inboundReceivingTitle": "Penerimaan Barang",
+  "inboundReceivingSubtitle": "Pengiriman pabrik & PO pemasok",
+  "inboundFactoryShipmentsTab": "Kiriman Pabrik",
+  "inboundSupplierPosTab": "PO Pemasok",
+  "inboundNoFactoryShipments": "Belum ada kiriman pabrik yang menunggu di toko ini.",
+  "inboundNoSupplierPos": "Tidak ada PO pemasok berstatus terbit yang menunggu diterima.",
+  "inboundConfirmReceipt": "Konfirmasi Terima",
+  "inboundScanSerial": "Pindai Seri / Palet",
+  "inboundIntercompanyAck": "Konfirmasi perpindahan entitas legal transfer antarperusahaan",
+  "inboundReceiptSubmitted": "Penerimaan kiriman dicatat dan masuk antrean konfirmasi PMS.",
+  "inboundPoReceiptFinalized": "Penerimaan PO pemasok berhasil difinalisasi ke stok toko.",
+  "inboundFinalizePoReceipt": "Terima & Finalisasi PO",
+  "inboundLoadFailed": "Gagal memuat daftar penerimaan barang.",
+  "inboundSubmitFailed": "Gagal mengirim penerimaan. Periksa jumlah dan pemetaan item.",
+  "inboundUnmappedWarning": "Ada baris belum dipetakan. Lengkapi pemetaan di web SMS sebelum menerima.",
+  "inboundReceiveQty": "Qty Terima",
+  "inboundRejectQty": "Qty Tolak"
 }

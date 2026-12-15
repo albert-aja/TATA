@@ -1510,5 +1510,22 @@
   "message494": "Surveys",
   "message495": "Collections",
   "message496": "Helper / Floor",
-  "message497": "No operational tasks for this filter."
+  "message497": "No operational tasks for this filter.",
+  "inboundReceivingTitle": "Inbound Receiving",
+  "inboundReceivingSubtitle": "Factory shipments & supplier POs",
+  "inboundFactoryShipmentsTab": "Factory Shipments",
+  "inboundSupplierPosTab": "Supplier POs",
+  "inboundNoFactoryShipments": "No pending factory shipments for this store.",
+  "inboundNoSupplierPos": "No issued supplier purchase orders pending receipt.",
+  "inboundConfirmReceipt": "Confirm Receipt",
+  "inboundScanSerial": "Scan Serial / Pallet",
+  "inboundIntercompanyAck": "Acknowledge intercompany transfer legal entity change",
+  "inboundReceiptSubmitted": "Inbound receipt posted and queued for PMS.",
+  "inboundPoReceiptFinalized": "Supplier PO receipt finalized into store stock.",
+  "inboundFinalizePoReceipt": "Receive & Finalize PO",
+  "inboundLoadFailed": "Failed to load inbound receiving queue.",
+  "inboundSubmitFailed": "Failed to submit receipt. Please check quantities and mappings.",
+  "inboundUnmappedWarning": "Contains unmapped lines. Complete link mapping in SMS web before receiving.",
+  "inboundReceiveQty": "Receive Qty",
+  "inboundRejectQty": "Reject Qty"
 }

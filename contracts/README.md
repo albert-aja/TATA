@@ -7,13 +7,14 @@ The **only artifact shared between SMS and PMS**: specifications, not code.
 
 Rules: versioned files only; breaking change = new major version side by side; neither system imports the other's code or reads its database. See `../docs/architecture/03-integration-contracts.md` (catalogue) and `../docs/architecture/08-platform-standards.md` §3 (envelope rules).
 
-## Status (2026-12-12)
+## Status (2026-12-15)
 
 | Item | Status |
 |---|---|
-| `events/envelope.schema.json` (common event envelope v1) | **Designed** — awaiting approval |
-| Shipment event schemas (`pms.shipment.dispatched` etc.) | Re-scoped to Phase 5, written with the shipment design (schemas drafted before the document exists would be guesses) |
-| OpenAPI for integration APIs | Phase 6 |
-| CI validation of schema files | Roadmap item A6 (no CI exists yet) |
+| `events/envelope.schema.json` (common event envelope v1, wire-aligned with PMS/SMS HTTP senders) | **Finalized (v1)** |
+| Shipment event schemas (`pms.shipment.dispatched`, `pms.shipment.cancelled`, `sms.goods.received`, `sms.goods.rejected`) | **Finalized (v1)** under `events/*.v1.schema.json` |
+| Cost event schemas (`pms.cost.standard_revision.published`, `pms.cost.production_finalized`, `pms.cost.correction_published`) | **Finalized (v1)** under `events/pms.cost.*.v1.schema.json` |
+| `openapi/integration-v1.yaml` (HMAC partner endpoints) | **Finalized (v1)** |
+| Two-sided schema & wire validation | Covered by PMS `ContractSchemasUnitTest` & SMS `ContractSchemasAndWireCompatibilityTest` (8 schema files) |
 
 Event naming: `<producer>.<aggregate>.<past-tense-verb>`, lowercase, for example `pms.shipment.dispatched`.

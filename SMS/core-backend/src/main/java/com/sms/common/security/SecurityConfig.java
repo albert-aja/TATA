@@ -30,6 +30,20 @@ public class SecurityConfig {
     @Value("${sms.web.allowed-origin:http://localhost:5173}")
     private String allowedOrigin;
 
+    /**
+     * Partner integration routes (/integration/v1/**) use their own HMAC-SHA256
+     * verification filter/service, never Supabase user JWTs (doc 03 §6).
+     */
+    @Bean
+    @Order(0)
+    public SecurityFilterChain integrationSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.securityMatcher("/integration/v1/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+        return http.build();
+    }
+
     @Bean
     @Order(1)
     public SecurityFilterChain storefrontSecurityFilterChain(

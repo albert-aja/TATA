@@ -546,6 +546,13 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              _buildShortcutTile(
+                icon: Icons.move_to_inbox_rounded,
+                title: context.l10n.inboundReceivingTitle,
+                subtitle: context.l10n.inboundReceivingSubtitle,
+                onTap: () => context.push('/inbound-receiving'),
+              ),
             ],
           ),
         ),

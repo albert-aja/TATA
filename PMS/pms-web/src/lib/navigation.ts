@@ -103,6 +103,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: "/admin/factories", label: "Factories", permission: "ORG_VIEW", enabled: true },
       { path: "/admin/staff", label: "Staff", permission: "STAFF_VIEW", orgWide: true, enabled: true },
       { path: "/admin/roles", label: "Roles & scopes", permission: "STAFF_VIEW", orgWide: true, enabled: true },
+      { path: "/admin/integration", label: "Integration", permission: "INTEG_VIEW", orgWide: true, enabled: true },
       { path: "/admin/ops", label: "System health", permission: "OPS_VIEW", orgWide: true, enabled: true },
     ],
   },

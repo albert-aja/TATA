@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.tata.local/events/pms.shipment.cancelled.v1.schema.json",
+  "title": "pms.shipment.cancelled v1",
+  "description": "Operational shipment cancellation fact emitted by PMS before physical receipt begins. Zero price, valuation, or tax fields (A5).",
+  "type": "object",
+  "required": [
+    "shipment_id"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "shipment_id": { "type": "string", "format": "uuid" },
+    "shipment_no": { "type": ["string", "null"], "maxLength": 60 },
+    "reason": { "type": ["string", "null"], "maxLength": 500 },
+    "cancelled_at": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

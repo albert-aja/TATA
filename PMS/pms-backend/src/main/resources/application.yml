@@ -40,6 +40,12 @@ pms:
     admin-subject: ${PMS_BOOTSTRAP_ADMIN_SUBJECT:}
   storage:
     local-dir: ${PMS_STORAGE_LOCAL_DIR:${java.io.tmpdir}/pms-attachments}
+  integration:
+    enabled: ${PMS_INTEGRATION_ENABLED:false}
+    poll-ms: ${PMS_INTEGRATION_POLL_MS:5000}
+    max-skew-seconds: ${PMS_INTEGRATION_MAX_SKEW_SECONDS:300}
+    connect-timeout-ms: ${PMS_INTEGRATION_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${PMS_INTEGRATION_READ_TIMEOUT_MS:10000}
 
 springdoc:
   api-docs:

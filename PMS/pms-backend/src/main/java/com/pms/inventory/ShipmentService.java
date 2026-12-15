@@ -494,8 +494,13 @@ class ShipmentService {
     }
 
     ShipmentDetailResponse acknowledgeIntercompany(UUID id, IntercompanyAckRequest req) {
-        ShipmentHeader h = lockHeader(id);
+        ShipmentHeader h = findHeader(id);
         requireWarehousePerm("SHIP_INTERCOMPANY", h.factoryId(), h.warehouseId());
+        return acknowledgeIntercompanyInternal(id, req, currentActor());
+    }
+
+    ShipmentDetailResponse acknowledgeIntercompanyInternal(UUID id, IntercompanyAckRequest req, UUID actorId) {
+        ShipmentHeader h = lockHeader(id);
         if (h.transferType() != TransferType.INTERCOMPANY) {
             throw new BusinessRuleException("Only INTERCOMPANY shipments require intercompany acknowledgement");
         }
@@ -508,8 +513,8 @@ class ShipmentService {
                    set intercompany_ack_by = ?, intercompany_ack_at = ?, intercompany_ack_note = ?,
                        updated_at = now(), updated_by = ?, version = version + 1
                  where id = ?""",
-                currentActor(), Timestamp.from(clock.instant()),
-                req == null ? null : blankToNull(req.note()), currentActor(), id);
+                actorId, Timestamp.from(clock.instant()),
+                req == null ? null : blankToNull(req.note()), actorId, id);
 
         ShipmentDetailResponse res = detail(id, false);
         audit.record("SHIPMENT_INTERCOMPANY_ACK", "shipment", id, h.factoryId(), null, res);
@@ -522,10 +527,13 @@ class ShipmentService {
         }
         ShipmentHeader existing = findHeader(id);
         requireWarehousePerm("SHIP_DISPATCH", existing.factoryId(), existing.warehouseId());
-        if (receiveCommandId.equals(existing.receiveCommandId())) {
-            return detail(id, true);
-        }
+        return confirmReceiptInternal(id, req, receiveCommandId, currentActor());
+    }
 
+    ShipmentDetailResponse confirmReceiptInternal(UUID id, ConfirmReceiptRequest req, UUID receiveCommandId, UUID actorId) {
+        if (receiveCommandId == null) {
+            throw new BusinessRuleException("Idempotency-Key header is required to confirm receipt");
+        }
         ShipmentHeader h = lockHeader(id);
         if (receiveCommandId.equals(h.receiveCommandId())) {
             return detail(id, true);
@@ -591,11 +599,15 @@ class ShipmentService {
                 update inv.shipment
                    set status = ?, receive_command_id = ?, updated_at = now(), updated_by = ?, version = version + 1
                  where id = ?""",
-                nextStatus.name(), receiveCommandId, currentActor(), id);
+                nextStatus.name(), receiveCommandId, actorId, id);
 
         ShipmentDetailResponse res = detail(id, false);
         audit.record("SHIPMENT_RECEIPT_CONFIRMED", "shipment", id, h.factoryId(), null, res);
         return res;
+    }
+
+    ShipmentDetailResponse findDetailInternal(UUID id) {
+        return detail(id, false);
     }
 
     ShipmentDetailResponse close(UUID id) {

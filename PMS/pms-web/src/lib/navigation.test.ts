@@ -22,6 +22,11 @@ describe("navigation", () => {
     expect(paths(["OPS_VIEW"], [])).toEqual(["/"]);
   });
 
+  it("shows Integration only when INTEG_VIEW is held organization-wide", () => {
+    expect(paths(["INTEG_VIEW"])).toEqual(["/", "/admin/integration"]);
+    expect(paths(["INTEG_VIEW"], [])).toEqual(["/"]);
+  });
+
   it("hides Staff and Roles when STAFF_VIEW is held only for part of the organization", () => {
     expect(paths(["STAFF_VIEW", "ORG_VIEW"], [])).toEqual(["/", "/admin/factories"]);
   });

@@ -36,7 +36,15 @@ describe("management navigation", () => {
   it("keeps every management route, grouped navigation and selected detail route", async () => {
     renderLayout();
     const nav = screen.getByRole("navigation", { name: "Management navigation" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(21);
+    expect(within(nav).getAllByRole("link")).toHaveLength(23);
+    expect(within(nav).getByRole("link", { name: "Cost & Margin" })).toHaveAttribute(
+      "href",
+      "/costing-margins",
+    );
+    expect(within(nav).getByRole("link", { name: "PMS Integration" })).toHaveAttribute(
+      "href",
+      "/pms-integration",
+    );
     expect(within(nav).getByRole("link", { name: "Operational Tasks" })).toHaveAttribute(
       "href",
       "/operational-tasks",

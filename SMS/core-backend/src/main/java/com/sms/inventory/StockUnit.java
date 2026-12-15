@@ -12,6 +12,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -49,4 +50,31 @@ public class StockUnit extends BaseEntity {
 
     @Column(length = 300)
     private String notes;
+
+    @Column(name = "source_system", length = 20)
+    private String sourceSystem;
+
+    @Column(name = "external_shipment_id")
+    private UUID externalShipmentId;
+
+    @Column(name = "external_shipment_line_id")
+    private UUID externalShipmentLineId;
+
+    @Column(name = "external_shipment_unit_index")
+    private Integer externalShipmentUnitIndex;
+
+    @Column(name = "external_pallet_code", length = 40)
+    private String externalPalletCode;
+
+    @Column(name = "external_lot_no", length = 60)
+    private String externalLotNo;
+
+    @Column(name = "external_serial_no", length = 100)
+    private String externalSerialNo;
+
+    @Column(name = "external_item_code", length = 60)
+    private String externalItemCode;
+
+    @Column(name = "external_factory_ref", length = 40)
+    private String externalFactoryRef;
 }

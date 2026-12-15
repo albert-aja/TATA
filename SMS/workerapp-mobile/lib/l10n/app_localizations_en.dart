@@ -2133,4 +2133,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get message497 => 'No operational tasks for this filter.';
+
+  @override
+  String get inboundReceivingTitle => 'Inbound Receiving';
+
+  @override
+  String get inboundReceivingSubtitle => 'Factory shipments & supplier POs';
+
+  @override
+  String get inboundFactoryShipmentsTab => 'Factory Shipments';
+
+  @override
+  String get inboundSupplierPosTab => 'Supplier POs';
+
+  @override
+  String get inboundNoFactoryShipments =>
+      'No pending factory shipments for this store.';
+
+  @override
+  String get inboundNoSupplierPos =>
+      'No issued supplier purchase orders pending receipt.';
+
+  @override
+  String get inboundConfirmReceipt => 'Confirm Receipt';
+
+  @override
+  String get inboundScanSerial => 'Scan Serial / Pallet';
+
+  @override
+  String get inboundIntercompanyAck =>
+      'Acknowledge intercompany transfer legal entity change';
+
+  @override
+  String get inboundReceiptSubmitted =>
+      'Inbound receipt posted and queued for PMS.';
+
+  @override
+  String get inboundPoReceiptFinalized =>
+      'Supplier PO receipt finalized into store stock.';
+
+  @override
+  String get inboundFinalizePoReceipt => 'Receive & Finalize PO';
+
+  @override
+  String get inboundLoadFailed => 'Failed to load inbound receiving queue.';
+
+  @override
+  String get inboundSubmitFailed =>
+      'Failed to submit receipt. Please check quantities and mappings.';
+
+  @override
+  String get inboundUnmappedWarning =>
+      'Contains unmapped lines. Complete link mapping in SMS web before receiving.';
+
+  @override
+  String get inboundReceiveQty => 'Receive Qty';
+
+  @override
+  String get inboundRejectQty => 'Reject Qty';
 }

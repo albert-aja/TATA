@@ -68,6 +68,8 @@ const PriceListPage = lazy(() => import("./features/pricing/PriceListPage"));
 
 const CommissionTiersPage = lazy(() => import("./features/payroll/CommissionTiersPage"));
 const OperationalTasksPage = lazy(() => import("./features/tasks/OperationalTasksPage"));
+const PmsIntegrationPage = lazy(() => import("./features/integration/PmsIntegrationPage"));
+const CostMarginPage = lazy(() => import("./features/costing/CostMarginPage"));
 
 
 
@@ -597,23 +599,36 @@ export default function App() {
         />
 
         <Route
-
           path="/reports"
-
           element={
-
             <ProtectedRoute>
-
               <AppLayout>
-
                 <DashboardPage />
-
               </AppLayout>
-
             </ProtectedRoute>
-
           }
+        />
 
+        <Route
+          path="/pms-integration"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <PmsIntegrationPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/costing-margins"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <CostMarginPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
         />
 
       </Routes>

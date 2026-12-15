@@ -63,6 +63,7 @@ const SupplierReturnDetailPage = lazy(() => import("./features/procurement/Suppl
 const StaffListPage = lazy(() => import("./features/staff/StaffListPage"));
 const RolesPage = lazy(() => import("./features/roles/RolesPage"));
 const OpsHealthPage = lazy(() => import("./features/ops/OpsHealthPage"));
+const IntegrationPage = lazy(() => import("./features/integration/IntegrationPage"));
 
 export default function App() {
   useSessionBootstrap();
@@ -127,6 +128,7 @@ export default function App() {
           <Route path="reports" element={<ProtectedRoute requiredPermission="REPORT_VIEW"><ReportsPage /></ProtectedRoute>} />
           <Route path="admin/staff" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><StaffListPage /></ProtectedRoute>} />
           <Route path="admin/roles" element={<ProtectedRoute requiredPermission="STAFF_VIEW" requireOrgWide="STAFF_VIEW"><RolesPage /></ProtectedRoute>} />
+          <Route path="admin/integration" element={<ProtectedRoute requiredPermission="INTEG_VIEW" requireOrgWide="INTEG_VIEW"><IntegrationPage /></ProtectedRoute>} />
           <Route path="admin/ops" element={<ProtectedRoute requiredPermission="OPS_VIEW" requireOrgWide="OPS_VIEW"><OpsHealthPage /></ProtectedRoute>} />
         </Route>
         <Route path="/station" element={<ProtectedRoute requiredPermission="WO_VIEW"><StationPage /></ProtectedRoute>} />
