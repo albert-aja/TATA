@@ -105,3 +105,107 @@ export interface AdjustmentLineInput {
 }
 export interface AdjustmentInput { warehouseId: string; reason: string; lines: AdjustmentLineInput[] }
 export interface AdjustmentListParams { status?: AdjustmentStatus; warehouseId?: string }
+
+export type TransferStatus = "DRAFT" | "POSTED" | "CANCELLED";
+export interface TransferLineRequest {
+  itemId: string;
+  fromBinId?: string | null;
+  toBinId?: string | null;
+  lotId?: string | null;
+  lotNo?: string | null;
+  inventoryClass: InventoryClass;
+  qty: number;
+  uom: string;
+  serials?: string[];
+}
+export interface TransferRequest {
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  reason?: string;
+  lines: TransferLineRequest[];
+}
+export interface TransferSummary {
+  id: string;
+  no: string;
+  factoryId: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  status: TransferStatus;
+  reason: string | null;
+  postedBy: string | null;
+  postedAt: string | null;
+  createdAt: string;
+  lineCount: number;
+}
+export interface TransferLine {
+  lineNo: number;
+  itemId: string;
+  itemCode: string;
+  fromBinId: string | null;
+  toBinId: string | null;
+  lotId: string | null;
+  lotNo: string | null;
+  inventoryClass: InventoryClass;
+  qty: number;
+  uom: string;
+  serials: string[];
+}
+export interface TransferDetail extends TransferSummary {
+  version: number;
+  lines: TransferLine[];
+  duplicate: boolean;
+}
+
+export type StockCountStatus = "OPEN" | "SUBMITTED" | "POSTED" | "REJECTED" | "CANCELLED";
+export type StockCountType = "CYCLE" | "FULL" | "SPOT";
+export interface StockCountSummary {
+  id: string;
+  no: string;
+  factoryId: string;
+  warehouseId: string;
+  binId: string | null;
+  countType: StockCountType;
+  status: StockCountStatus;
+  reason: string | null;
+  submittedBy: string | null;
+  approvedBy: string | null;
+  createdAt: string;
+  lineCount: number;
+}
+export interface StockCountLine {
+  lineNo: number;
+  itemId: string;
+  itemCode: string;
+  binId: string | null;
+  lotId: string | null;
+  lotNo: string | null;
+  inventoryClass: InventoryClass;
+  systemQty: number;
+  countedQty: number | null;
+  varianceQty: number | null;
+  uom: string;
+  serialsCounted: string[];
+  note: string | null;
+}
+export interface StockCountDetail extends StockCountSummary {
+  decidedAt: string | null;
+  decisionNote: string | null;
+  version: number;
+  lines: StockCountLine[];
+  duplicate: boolean;
+}
+export interface CreateStockCountInput {
+  warehouseId: string;
+  binId?: string | null;
+  countType?: StockCountType;
+  reason?: string;
+}
+export interface RecordCountLineInput {
+  lineNo?: number;
+  itemId: string;
+  binId?: string | null;
+  lotId?: string | null;
+  inventoryClass: InventoryClass;
+  countedQty: number;
+  note?: string;
+}

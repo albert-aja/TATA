@@ -16,6 +16,10 @@ import '../features/qc/qc_inspection_list_screen.dart';
 import '../features/station/station_screen.dart';
 import '../features/stock_lookup/stock_lookup_screen.dart';
 import '../features/trace/trace_screen.dart';
+import '../features/warehouse/putaway_screen.dart';
+import '../features/warehouse/receive_screen.dart';
+import '../features/warehouse/stock_count_screen.dart';
+import '../features/warehouse/transfer_screen.dart';
 import '../features/work_orders/wo_consume_scrap_screen.dart';
 import '../features/work_orders/wo_defect_screen.dart';
 import '../features/work_orders/wo_output_screen.dart';
@@ -85,6 +89,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/qc/inspections/:id',
         builder: (_, state) => QcInspectionDetailScreen(inspectionId: state.pathParameters['id']!),
       ),
+      GoRoute(path: '/warehouse/receive', builder: (_, _) => const ReceiveScreen()),
+      GoRoute(path: '/warehouse/putaway', builder: (_, _) => const PutawayScreen()),
+      GoRoute(path: '/warehouse/transfers', builder: (_, _) => const TransferScreen()),
+      GoRoute(path: '/warehouse/counts', builder: (_, _) => const StockCountScreen()),
     ],
   );
 });

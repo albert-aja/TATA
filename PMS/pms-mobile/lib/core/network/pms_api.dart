@@ -327,4 +327,114 @@ class PmsApi {
         );
         return QcAttachmentRow.fromJson(r.data!);
       });
+
+  Future<PoReceivingView> poForReceiving(String poId) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/goods-receipts/po-lines', queryParameters: {'poId': poId});
+        return PoReceivingView.fromJson(r.data!);
+      });
+
+  Future<List<GoodsReceiptSummary>> goodsReceipts({String? status}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>('/api/v1/goods-receipts', queryParameters: {'status': ?status});
+        return (r.data ?? []).map((e) => GoodsReceiptSummary.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<GoodsReceiptSummary> createGoodsReceipt(Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/goods-receipts',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return GoodsReceiptSummary.fromJson(r.data!);
+      });
+
+  Future<void> postGoodsReceipt(String id, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/goods-receipts/$id/post',
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<List<PutawayTaskRow>> putawayTasks({String? status}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>('/api/v1/putaway-tasks', queryParameters: {'status': ?status});
+        return (r.data ?? []).map((e) => PutawayTaskRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<PutawayTaskRow> createPutawayTask(Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/putaway-tasks',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return PutawayTaskRow.fromJson(r.data!);
+      });
+
+  Future<void> completePutawayTask(String id, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/putaway-tasks/$id/complete',
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<List<PalletRow>> pallets({String? code}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>('/api/v1/pallets', queryParameters: {'code': ?code});
+        return (r.data ?? []).map((e) => PalletRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? commandId}) => _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/pallets/$palletId/labels',
+          data: {'copies': copies, 'format': 'SSCC'},
+          options: commandId == null ? null : Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return PalletLabelPayload.fromJson(r.data!);
+      });
+
+  Future<List<TransferSummaryRow>> transfers({String? status}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>('/api/v1/transfers', queryParameters: {'status': ?status});
+        return (r.data ?? []).map((e) => TransferSummaryRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<TransferSummaryRow> createTransfer(Map<String, dynamic> body, {required String commandId}) => _run(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/v1/transfers',
+          data: body,
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return TransferSummaryRow.fromJson(r.data!);
+      });
+
+  Future<void> postTransfer(String id, {required String commandId}) => _run(() async {
+        await _dio.post<void>(
+          '/api/v1/transfers/$id/post',
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+      });
+
+  Future<List<StockCountSummaryRow>> stockCounts({String? status}) => _run(() async {
+        final r = await _dio.get<List<dynamic>>('/api/v1/stock-counts', queryParameters: {'status': ?status});
+        return (r.data ?? []).map((e) => StockCountSummaryRow.fromJson(e as Map<String, dynamic>)).toList();
+      });
+
+  Future<StockCountDetailRow> stockCountDetail(String id) => _run(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/v1/stock-counts/$id');
+        return StockCountDetailRow.fromJson(r.data!);
+      });
+
+  Future<StockCountDetailRow> recordStockCountLines(
+    String id,
+    List<Map<String, dynamic>> lines, {
+    required String commandId,
+  }) =>
+      _run(() async {
+        final r = await _dio.put<Map<String, dynamic>>(
+          '/api/v1/stock-counts/$id/lines',
+          data: {'lines': lines},
+          options: Options(headers: {'Idempotency-Key': commandId}),
+        );
+        return StockCountDetailRow.fromJson(r.data!);
+      });
+
+  Future<void> submitStockCount(String id) => _run(() async {
+        await _dio.post<void>('/api/v1/stock-counts/$id/submit');
+      });
 }

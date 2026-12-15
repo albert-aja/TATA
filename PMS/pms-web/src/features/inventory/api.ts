@@ -1,6 +1,8 @@
 import { apiClient } from "../../lib/apiClient";
 import type {
-  Adjustment, AdjustmentInput, AdjustmentListParams, AdjustmentSummary, LedgerParams, LedgerRow, Mismatch, StockParams, StockRow,
+  Adjustment, AdjustmentInput, AdjustmentListParams, AdjustmentSummary, CreateStockCountInput, LedgerParams, LedgerRow, Mismatch,
+  RecordCountLineInput, StockCountDetail, StockCountStatus, StockCountSummary, StockParams, StockRow, TransferDetail,
+  TransferRequest, TransferStatus, TransferSummary,
 } from "./types";
 
 export const inventoryApi = {
@@ -16,4 +18,40 @@ export const inventoryApi = {
   approve: (id: string, note?: string) => apiClient.post<Adjustment>(`/api/v1/adjustments/${id}/approve`, { note }).then((r) => r.data),
   reject: (id: string, note: string) => apiClient.post<Adjustment>(`/api/v1/adjustments/${id}/reject`, { note }).then((r) => r.data),
   cancel: (id: string) => apiClient.post<Adjustment>(`/api/v1/adjustments/${id}/cancel`).then((r) => r.data),
+
+  transfers: (params: { status?: TransferStatus; warehouseId?: string } = {}) =>
+    apiClient.get<TransferSummary[]>("/api/v1/transfers", { params }).then((r) => r.data),
+  transfer: (id: string) => apiClient.get<TransferDetail>(`/api/v1/transfers/${id}`).then((r) => r.data),
+  createTransfer: (input: TransferRequest) =>
+    apiClient.post<TransferDetail>("/api/v1/transfers", input, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }).then((r) => r.data),
+  postTransfer: (id: string) =>
+    apiClient.post<TransferDetail>(`/api/v1/transfers/${id}/post`, undefined, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }).then((r) => r.data),
+  cancelTransfer: (id: string) =>
+    apiClient.post<TransferDetail>(`/api/v1/transfers/${id}/cancel`).then((r) => r.data),
+
+  stockCounts: (params: { status?: StockCountStatus; warehouseId?: string } = {}) =>
+    apiClient.get<StockCountSummary[]>("/api/v1/stock-counts", { params }).then((r) => r.data),
+  stockCount: (id: string) => apiClient.get<StockCountDetail>(`/api/v1/stock-counts/${id}`).then((r) => r.data),
+  createStockCount: (input: CreateStockCountInput) =>
+    apiClient.post<StockCountDetail>("/api/v1/stock-counts", input, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }).then((r) => r.data),
+  recordStockCountLines: (id: string, lines: RecordCountLineInput[]) =>
+    apiClient.put<StockCountDetail>(`/api/v1/stock-counts/${id}/lines`, { lines }, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }).then((r) => r.data),
+  submitStockCount: (id: string) =>
+    apiClient.post<StockCountDetail>(`/api/v1/stock-counts/${id}/submit`).then((r) => r.data),
+  approveStockCount: (id: string, note?: string) =>
+    apiClient.post<StockCountDetail>(`/api/v1/stock-counts/${id}/approve`, { note }, {
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    }).then((r) => r.data),
+  rejectStockCount: (id: string, note?: string) =>
+    apiClient.post<StockCountDetail>(`/api/v1/stock-counts/${id}/reject`, { note }).then((r) => r.data),
+  cancelStockCount: (id: string) =>
+    apiClient.post<StockCountDetail>(`/api/v1/stock-counts/${id}/cancel`).then((r) => r.data),
 };

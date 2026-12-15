@@ -33,6 +33,21 @@ class CommandQueue {
 
   Future<void> discard(String commandId) => _store.delete(commandId);
 
+  /// Updates payload and resets attempts/error so the operator can edit and resend a REJECTED command (doc 08 §4).
+  Future<void> updateAndRetry(String commandId, Map<String, dynamic> newPayload) async {
+    final all = await _store.all();
+    final found = all.where((c) => c.commandId == commandId).firstOrNull;
+    if (found == null) return;
+    found.payload
+      ..clear()
+      ..addAll(newPayload);
+    found.status = CommandStatus.pending;
+    found.attempts = 0;
+    found.error = null;
+    found.nextAttemptAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    await _store.update(found);
+  }
+
   /// Send everything that is due. Only one drain runs at a time.
   /// Throws [UnauthorizedError] after leaving the command PENDING (caller signs out).
   Future<void> drain() async {

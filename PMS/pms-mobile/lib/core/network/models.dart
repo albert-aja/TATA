@@ -1020,3 +1020,303 @@ class QcInspectionDetail {
             .toList(),
       );
 }
+
+class PoReceivingLine {
+  const PoReceivingLine({
+    required this.id,
+    required this.lineNo,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.uom,
+    required this.qty,
+    required this.openBase,
+    required this.baseUom,
+  });
+  final String id;
+  final int lineNo;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final String uom;
+  final double qty;
+  final double openBase;
+  final String baseUom;
+
+  factory PoReceivingLine.fromJson(Map<String, dynamic> j) => PoReceivingLine(
+        id: j['id'] as String,
+        lineNo: (j['lineNo'] as num).toInt(),
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        itemName: j['itemName'] as String,
+        uom: j['uom'] as String,
+        qty: (j['qty'] as num).toDouble(),
+        openBase: (j['openBase'] as num).toDouble(),
+        baseUom: j['baseUom'] as String,
+      );
+}
+
+class PoReceivingView {
+  const PoReceivingView({
+    required this.id,
+    required this.no,
+    required this.factoryId,
+    required this.supplierId,
+    required this.supplierCode,
+    required this.status,
+    required this.lines,
+  });
+  final String id;
+  final String no;
+  final String factoryId;
+  final String supplierId;
+  final String supplierCode;
+  final String status;
+  final List<PoReceivingLine> lines;
+
+  factory PoReceivingView.fromJson(Map<String, dynamic> j) => PoReceivingView(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        factoryId: j['factoryId'] as String,
+        supplierId: j['supplierId'] as String,
+        supplierCode: j['supplierCode'] as String,
+        status: j['status'] as String,
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => PoReceivingLine.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class GoodsReceiptSummary {
+  const GoodsReceiptSummary({
+    required this.id,
+    required this.no,
+    required this.warehouseId,
+    required this.status,
+    required this.lineCount,
+    this.supplierCode,
+  });
+  final String id;
+  final String no;
+  final String warehouseId;
+  final String status;
+  final int lineCount;
+  final String? supplierCode;
+
+  factory GoodsReceiptSummary.fromJson(Map<String, dynamic> j) => GoodsReceiptSummary(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        warehouseId: j['warehouseId'] as String,
+        status: j['status'] as String,
+        lineCount: (j['lineCount'] as num?)?.toInt() ?? 0,
+        supplierCode: j['supplierCode'] as String?,
+      );
+}
+
+class PutawayTaskRow {
+  const PutawayTaskRow({
+    required this.id,
+    required this.no,
+    required this.warehouseId,
+    required this.palletId,
+    required this.palletCode,
+    this.fromBinId,
+    required this.toBinId,
+    required this.status,
+  });
+  final String id;
+  final String no;
+  final String warehouseId;
+  final String palletId;
+  final String palletCode;
+  final String? fromBinId;
+  final String toBinId;
+  final String status;
+
+  factory PutawayTaskRow.fromJson(Map<String, dynamic> j) => PutawayTaskRow(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        warehouseId: j['warehouseId'] as String,
+        palletId: j['palletId'] as String,
+        palletCode: j['palletCode'] as String,
+        fromBinId: j['fromBinId'] as String?,
+        toBinId: j['toBinId'] as String,
+        status: j['status'] as String,
+      );
+}
+
+class PalletRow {
+  const PalletRow({
+    required this.id,
+    required this.code,
+    required this.warehouseId,
+    this.binId,
+    required this.status,
+    required this.contentCount,
+  });
+  final String id;
+  final String code;
+  final String warehouseId;
+  final String? binId;
+  final String status;
+  final int contentCount;
+
+  factory PalletRow.fromJson(Map<String, dynamic> j) => PalletRow(
+        id: j['id'] as String,
+        code: j['code'] as String,
+        warehouseId: j['warehouseId'] as String,
+        binId: j['binId'] as String?,
+        status: j['status'] as String,
+        contentCount: (j['contentCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PalletLabelPayload {
+  const PalletLabelPayload({
+    required this.code,
+    required this.barcodeText,
+    required this.human,
+    required this.copies,
+    required this.format,
+  });
+  final String code;
+  final String barcodeText;
+  final String human;
+  final int copies;
+  final String format;
+
+  factory PalletLabelPayload.fromJson(Map<String, dynamic> j) => PalletLabelPayload(
+        code: j['code'] as String,
+        barcodeText: j['barcodeText'] as String,
+        human: j['human'] as String,
+        copies: (j['copies'] as num).toInt(),
+        format: j['format'] as String,
+      );
+}
+
+class TransferSummaryRow {
+  const TransferSummaryRow({
+    required this.id,
+    required this.no,
+    required this.fromWarehouseId,
+    required this.toWarehouseId,
+    required this.status,
+    required this.lineCount,
+    this.reason,
+  });
+  final String id;
+  final String no;
+  final String fromWarehouseId;
+  final String toWarehouseId;
+  final String status;
+  final int lineCount;
+  final String? reason;
+
+  factory TransferSummaryRow.fromJson(Map<String, dynamic> j) => TransferSummaryRow(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        fromWarehouseId: j['fromWarehouseId'] as String,
+        toWarehouseId: j['toWarehouseId'] as String,
+        status: j['status'] as String,
+        lineCount: (j['lineCount'] as num?)?.toInt() ?? 0,
+        reason: j['reason'] as String?,
+      );
+}
+
+class StockCountSummaryRow {
+  const StockCountSummaryRow({
+    required this.id,
+    required this.no,
+    required this.warehouseId,
+    required this.countType,
+    required this.status,
+    required this.lineCount,
+    this.reason,
+  });
+  final String id;
+  final String no;
+  final String warehouseId;
+  final String countType;
+  final String status;
+  final int lineCount;
+  final String? reason;
+
+  factory StockCountSummaryRow.fromJson(Map<String, dynamic> j) => StockCountSummaryRow(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        warehouseId: j['warehouseId'] as String,
+        countType: j['countType'] as String,
+        status: j['status'] as String,
+        lineCount: (j['lineCount'] as num?)?.toInt() ?? 0,
+        reason: j['reason'] as String?,
+      );
+}
+
+class StockCountLineRow {
+  const StockCountLineRow({
+    required this.lineNo,
+    required this.itemId,
+    required this.itemCode,
+    this.binId,
+    this.lotId,
+    this.lotNo,
+    required this.inventoryClass,
+    required this.systemQty,
+    this.countedQty,
+    this.varianceQty,
+    required this.uom,
+  });
+  final int lineNo;
+  final String itemId;
+  final String itemCode;
+  final String? binId;
+  final String? lotId;
+  final String? lotNo;
+  final String inventoryClass;
+  final double systemQty;
+  final double? countedQty;
+  final double? varianceQty;
+  final String uom;
+
+  factory StockCountLineRow.fromJson(Map<String, dynamic> j) => StockCountLineRow(
+        lineNo: (j['lineNo'] as num).toInt(),
+        itemId: j['itemId'] as String,
+        itemCode: j['itemCode'] as String,
+        binId: j['binId'] as String?,
+        lotId: j['lotId'] as String?,
+        lotNo: j['lotNo'] as String?,
+        inventoryClass: j['inventoryClass'] as String,
+        systemQty: (j['systemQty'] as num).toDouble(),
+        countedQty: (j['countedQty'] as num?)?.toDouble(),
+        varianceQty: (j['varianceQty'] as num?)?.toDouble(),
+        uom: j['uom'] as String,
+      );
+}
+
+class StockCountDetailRow {
+  const StockCountDetailRow({
+    required this.id,
+    required this.no,
+    required this.warehouseId,
+    required this.countType,
+    required this.status,
+    required this.lines,
+  });
+  final String id;
+  final String no;
+  final String warehouseId;
+  final String countType;
+  final String status;
+  final List<StockCountLineRow> lines;
+
+  factory StockCountDetailRow.fromJson(Map<String, dynamic> j) => StockCountDetailRow(
+        id: j['id'] as String,
+        no: j['no'] as String,
+        warehouseId: j['warehouseId'] as String,
+        countType: j['countType'] as String,
+        status: j['status'] as String,
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => StockCountLineRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}

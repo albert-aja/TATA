@@ -40,6 +40,38 @@ class HomeScreen extends ConsumerWidget {
                 onTap: () => context.push('/lookup'),
               ),
             ),
+          if (me?.can('INV_RECEIVE') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.move_to_inbox),
+                title: const Text('Receive goods'),
+                onTap: () => context.push('/warehouse/receive'),
+              ),
+            ),
+          if ((me?.can('INV_PUTAWAY') ?? false) || (me?.can('INV_PALLET') ?? false))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.pallet),
+                title: const Text('Putaway & labels'),
+                onTap: () => context.push('/warehouse/putaway'),
+              ),
+            ),
+          if (me?.can('INV_TRANSFER') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Internal transfers'),
+                onTap: () => context.push('/warehouse/transfers'),
+              ),
+            ),
+          if (me?.can('INV_COUNT') ?? false)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.inventory),
+                title: const Text('Stock counts'),
+                onTap: () => context.push('/warehouse/counts'),
+              ),
+            ),
           if (me?.can('WO_VIEW') ?? false) ...[
             Card(
               child: ListTile(

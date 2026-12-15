@@ -99,6 +99,50 @@ final queueProvider = Provider<CommandQueue>((ref) {
           commandId: c.commandId,
         );
         return;
+      case 'receipt.create':
+        await api.createGoodsReceipt(
+          Map<String, dynamic>.from(c.payload['body'] as Map),
+          commandId: c.commandId,
+        );
+        return;
+      case 'receipt.post':
+        await api.postGoodsReceipt(c.payload['receiptId'] as String, commandId: c.commandId);
+        return;
+      case 'putaway.create':
+        await api.createPutawayTask(
+          Map<String, dynamic>.from(c.payload['body'] as Map),
+          commandId: c.commandId,
+        );
+        return;
+      case 'putaway.complete':
+        await api.completePutawayTask(c.payload['taskId'] as String, commandId: c.commandId);
+        return;
+      case 'pallet.label':
+        await api.printPalletLabel(
+          c.payload['palletId'] as String,
+          copies: (c.payload['copies'] as num?)?.toInt() ?? 1,
+          commandId: c.commandId,
+        );
+        return;
+      case 'transfer.create':
+        await api.createTransfer(
+          Map<String, dynamic>.from(c.payload['body'] as Map),
+          commandId: c.commandId,
+        );
+        return;
+      case 'transfer.post':
+        await api.postTransfer(c.payload['transferId'] as String, commandId: c.commandId);
+        return;
+      case 'count.lines':
+        await api.recordStockCountLines(
+          c.payload['countId'] as String,
+          ((c.payload['lines'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
+          commandId: c.commandId,
+        );
+        return;
+      case 'count.submit':
+        await api.submitStockCount(c.payload['countId'] as String);
+        return;
       default:
         throw BusinessError(400, 'Unknown command type ${c.type}');
     }

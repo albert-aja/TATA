@@ -11,6 +11,8 @@ const FactoryListPage = lazy(() => import("./features/org/FactoryListPage"));
 const FactoryDetailPage = lazy(() => import("./features/org/FactoryDetailPage"));
 const AdjustmentListPage = lazy(() => import("./features/inventory/AdjustmentListPage"));
 const AdjustmentDetailPage = lazy(() => import("./features/inventory/AdjustmentDetailPage"));
+const TransfersPage = lazy(() => import("./features/inventory/TransfersPage"));
+const StockCountsPage = lazy(() => import("./features/inventory/StockCountsPage"));
 const SupplierListPage = lazy(() => import("./features/procurement/SupplierListPage"));
 const PoListPage = lazy(() => import("./features/procurement/PoListPage"));
 const PoDetailPage = lazy(() => import("./features/procurement/PoDetailPage"));
@@ -79,6 +81,8 @@ export default function App() {
           <Route path="warehouse/ledger" element={<ProtectedRoute requiredPermission="INV_VIEW"><LedgerPage /></ProtectedRoute>} />
           <Route path="warehouse/adjustments" element={<ProtectedRoute requiredPermission="INV_VIEW"><AdjustmentListPage /></ProtectedRoute>} />
           <Route path="warehouse/adjustments/:id" element={<ProtectedRoute requiredPermission="INV_VIEW"><AdjustmentDetailPage /></ProtectedRoute>} />
+          <Route path="warehouse/transfers" element={<ProtectedRoute requiredPermission="INV_VIEW"><TransfersPage /></ProtectedRoute>} />
+          <Route path="warehouse/counts" element={<ProtectedRoute requiredPermission="INV_VIEW"><StockCountsPage /></ProtectedRoute>} />
           <Route path="procurement/suppliers" element={<ProtectedRoute requiredPermission="PROC_VIEW"><SupplierListPage /></ProtectedRoute>} />
           <Route path="procurement/purchase-orders" element={<ProtectedRoute requiredPermission="PROC_VIEW"><PoListPage /></ProtectedRoute>} />
           <Route path="procurement/purchase-orders/:id" element={<ProtectedRoute requiredPermission="PROC_VIEW"><PoDetailPage /></ProtectedRoute>} />

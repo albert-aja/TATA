@@ -38,6 +38,14 @@ class FakeApi implements PmsApi {
     this.qcDefectCodeRows = const [],
     this.qcInspectionRows = const [],
     this.qcInspectionDetail,
+    this.poReceivingView,
+    this.goodsReceiptRows = const [],
+    this.putawayTaskRows = const [],
+    this.palletRows = const [],
+    this.palletLabelPayload,
+    this.transferRows = const [],
+    this.stockCountRows = const [],
+    this.stockCountDetailResult,
     this.failFirstWriteWith,
   });
 
@@ -59,12 +67,21 @@ class FakeApi implements PmsApi {
   List<QcDefectCode> qcDefectCodeRows;
   List<QcInspectionSummary> qcInspectionRows;
   QcInspectionDetail? qcInspectionDetail;
+  PoReceivingView? poReceivingView;
+  List<GoodsReceiptSummary> goodsReceiptRows;
+  List<PutawayTaskRow> putawayTaskRows;
+  List<PalletRow> palletRows;
+  PalletLabelPayload? palletLabelPayload;
+  List<TransferSummaryRow> transferRows;
+  List<StockCountSummaryRow> stockCountRows;
+  StockCountDetailRow? stockCountDetailResult;
   Object? failFirstWriteWith;
   int calls = 0;
   final List<String> adjustmentCommandIds = [];
   final List<RecordedCall> woCalls = [];
   final List<RecordedCall> downtimeCalls = [];
   final List<RecordedCall> qcCalls = [];
+  final List<RecordedCall> warehouseCalls = [];
 
   @override
   Future<Me> me() async {
@@ -98,6 +115,7 @@ class FakeApi implements PmsApi {
 
   @override
   Future<void> createAdjustmentDraft(Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
     adjustmentCommandIds.add(commandId);
   }
 
@@ -499,6 +517,163 @@ class FakeApi implements PmsApi {
       attachments: cur.attachments,
     );
     return qcInspectionDetail!;
+  }
+
+  @override
+  Future<PoReceivingView> poForReceiving(String poId) async {
+    calls++;
+    return poReceivingView!;
+  }
+
+  @override
+  Future<List<GoodsReceiptSummary>> goodsReceipts({String? status}) async {
+    calls++;
+    return goodsReceiptRows;
+  }
+
+  @override
+  Future<GoodsReceiptSummary> createGoodsReceipt(Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('receipt.create', '', commandId, body));
+    final created = GoodsReceiptSummary(
+      id: 'gr-${warehouseCalls.length}',
+      no: 'GR/FAC1/00${warehouseCalls.length}',
+      warehouseId: (body['warehouseId'] as String?) ?? 'w1',
+      status: 'DRAFT',
+      lineCount: (body['lines'] as List?)?.length ?? 1,
+    );
+    goodsReceiptRows = [...goodsReceiptRows, created];
+    return created;
+  }
+
+  @override
+  Future<void> postGoodsReceipt(String id, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('receipt.post', id, commandId));
+  }
+
+  @override
+  Future<List<PutawayTaskRow>> putawayTasks({String? status}) async {
+    calls++;
+    return putawayTaskRows;
+  }
+
+  @override
+  Future<PutawayTaskRow> createPutawayTask(Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('putaway.create', '', commandId, body));
+    final row = PutawayTaskRow(
+      id: 'put-${warehouseCalls.length}',
+      no: 'PUT/FAC1/00${warehouseCalls.length}',
+      warehouseId: 'w1',
+      palletId: body['palletId'] as String,
+      palletCode: '000123456789000001',
+      toBinId: body['toBinId'] as String,
+      status: 'OPEN',
+    );
+    putawayTaskRows = [...putawayTaskRows, row];
+    return row;
+  }
+
+  @override
+  Future<void> completePutawayTask(String id, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('putaway.complete', id, commandId));
+    putawayTaskRows = [
+      for (final t in putawayTaskRows)
+        if (t.id == id)
+          PutawayTaskRow(
+            id: t.id,
+            no: t.no,
+            warehouseId: t.warehouseId,
+            palletId: t.palletId,
+            palletCode: t.palletCode,
+            fromBinId: t.fromBinId,
+            toBinId: t.toBinId,
+            status: 'DONE',
+          )
+        else
+          t,
+    ];
+  }
+
+  @override
+  Future<List<PalletRow>> pallets({String? code}) async {
+    calls++;
+    if (code == null || code.isEmpty) return palletRows;
+    return palletRows.where((p) => p.code.contains(code)).toList();
+  }
+
+  @override
+  Future<PalletLabelPayload> printPalletLabel(String palletId, {int copies = 1, String? commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('pallet.label', palletId, commandId ?? '', {'copies': copies}));
+    return palletLabelPayload ??
+        const PalletLabelPayload(
+          code: '000123456789000001',
+          barcodeText: '(00)000123456789000001',
+          human: '000123456789000001',
+          copies: 1,
+          format: 'SSCC',
+        );
+  }
+
+  @override
+  Future<List<TransferSummaryRow>> transfers({String? status}) async {
+    calls++;
+    return transferRows;
+  }
+
+  @override
+  Future<TransferSummaryRow> createTransfer(Map<String, dynamic> body, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('transfer.create', '', commandId, body));
+    final row = TransferSummaryRow(
+      id: 'trf-${warehouseCalls.length}',
+      no: 'TRF/FAC1/00${warehouseCalls.length}',
+      fromWarehouseId: body['fromWarehouseId'] as String,
+      toWarehouseId: body['toWarehouseId'] as String,
+      status: 'DRAFT',
+      lineCount: (body['lines'] as List?)?.length ?? 1,
+      reason: body['reason'] as String?,
+    );
+    transferRows = [...transferRows, row];
+    return row;
+  }
+
+  @override
+  Future<void> postTransfer(String id, {required String commandId}) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('transfer.post', id, commandId));
+  }
+
+  @override
+  Future<List<StockCountSummaryRow>> stockCounts({String? status}) async {
+    calls++;
+    return stockCountRows;
+  }
+
+  @override
+  Future<StockCountDetailRow> stockCountDetail(String id) async {
+    calls++;
+    return stockCountDetailResult!;
+  }
+
+  @override
+  Future<StockCountDetailRow> recordStockCountLines(
+    String id,
+    List<Map<String, dynamic>> lines, {
+    required String commandId,
+  }) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('count.lines', id, commandId, {'lines': lines}));
+    return stockCountDetailResult!;
+  }
+
+  @override
+  Future<void> submitStockCount(String id) async {
+    _maybeFail();
+    warehouseCalls.add(RecordedCall('count.submit', id, ''));
   }
 
   @override

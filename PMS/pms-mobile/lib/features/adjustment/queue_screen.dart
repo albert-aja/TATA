@@ -40,6 +40,63 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     await _reload();
   }
 
+  Future<void> _editAndResend(Command c) async {
+    final jsonCtrl = TextEditingController(text: c.payload.entries.map((e) => '${e.key}=${e.value}').join('\n'));
+    final updated = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) {
+        final qtyCtrl = TextEditingController(text: '${c.payload['qtyDelta'] ?? c.payload['countedQty'] ?? ''}');
+        final noteCtrl = TextEditingController(text: '${c.payload['reason'] ?? c.payload['note'] ?? ''}');
+        return AlertDialog(
+          title: const Text('Edit & resend'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (c.error != null) Text(c.error!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              const SizedBox(height: 8),
+              if (c.payload.containsKey('qtyDelta') || c.payload.containsKey('countedQty'))
+                TextField(
+                  controller: qtyCtrl,
+                  decoration: const InputDecoration(labelText: 'Quantity'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                ),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(labelText: 'Reason / note'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final next = Map<String, dynamic>.from(c.payload);
+                final q = num.tryParse(qtyCtrl.text.trim());
+                if (q != null && next.containsKey('qtyDelta')) next['qtyDelta'] = q;
+                if (q != null && next.containsKey('countedQty')) next['countedQty'] = q;
+                if (noteCtrl.text.trim().isNotEmpty) {
+                  if (next.containsKey('reason')) {
+                    next['reason'] = noteCtrl.text.trim();
+                  } else {
+                    next['note'] = noteCtrl.text.trim();
+                  }
+                }
+                Navigator.pop(ctx, next);
+              },
+              child: const Text('Resend'),
+            ),
+          ],
+        );
+      },
+    );
+    jsonCtrl.dispose();
+    if (updated != null) {
+      await ref.read(queueProvider).updateAndRetry(c.commandId, updated);
+      await _drain();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -51,28 +108,54 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
           : ListView(
               children: [
                 for (final c in _items)
-                  ListTile(
-                    title: Text(c.type),
-                    subtitle: Text([
-                      _label(c),
-                      c.status.name.toUpperCase(),
-                      if (c.attempts > 0) 'tries ${c.attempts}',
-                      if (c.error != null) c.error!,
-                    ].where((s) => s.isNotEmpty).join(' · ')),
-                    trailing: c.status == CommandStatus.rejected || c.status == CommandStatus.done
-                        ? TextButton(
-                            onPressed: () async {
-                              await ref.read(queueProvider).discard(c.commandId);
-                              await _reload();
-                            },
-                            child: const Text('Discard'),
-                          )
-                        : null,
+                  Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c.type, style: Theme.of(context).textTheme.titleSmall),
+                          const SizedBox(height: 4),
+                          Text([
+                            _label(c),
+                            _statusLabel(c.status),
+                            if (c.attempts > 0) 'tries ${c.attempts}',
+                            if (c.error != null) c.error!,
+                          ].where((s) => s.isNotEmpty).join(' · ')),
+                          if (c.status == CommandStatus.rejected || c.status == CommandStatus.done)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                if (c.status == CommandStatus.rejected)
+                                  TextButton(
+                                    onPressed: () => _editAndResend(c),
+                                    child: const Text('Edit & resend'),
+                                  ),
+                                TextButton(
+                                  onPressed: () async {
+                                    await ref.read(queueProvider).discard(c.commandId);
+                                    await _reload();
+                                  },
+                                  child: const Text('Discard'),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
               ],
             ),
     );
   }
+
+  static String _statusLabel(CommandStatus status) => switch (status) {
+        CommandStatus.pending => 'Waiting to send',
+        CommandStatus.sending => 'Sending',
+        CommandStatus.done => 'Synchronized',
+        CommandStatus.rejected => 'Rejected by server',
+      };
 
   static String _label(Command c) => switch (c.type) {
         'adjustment.create' => 'Stock adjustment draft',
@@ -88,6 +171,15 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
         'qc.defect' => 'Log QC defect · ${c.payload['inspectionNo'] ?? ''}',
         'qc.attachment' => 'Upload QC photo · ${c.payload['fileName'] ?? c.payload['inspectionNo'] ?? ''}',
         'qc.complete' => 'Complete QC · ${c.payload['inspectionNo'] ?? ''}',
+        'receipt.create' => 'Create goods receipt draft',
+        'receipt.post' => 'Post goods receipt · ${c.payload['receiptNo'] ?? ''}',
+        'putaway.create' => 'Create putaway task · ${c.payload['palletCode'] ?? ''}',
+        'putaway.complete' => 'Complete putaway · ${c.payload['taskNo'] ?? ''}',
+        'pallet.label' => 'Print pallet label · ${c.payload['palletCode'] ?? ''}',
+        'transfer.create' => 'Create internal transfer',
+        'transfer.post' => 'Post transfer · ${c.payload['transferNo'] ?? ''}',
+        'count.lines' => 'Save stock count · ${c.payload['countNo'] ?? ''}',
+        'count.submit' => 'Submit stock count · ${c.payload['countNo'] ?? ''}',
         _ => c.type,
       };
 }
