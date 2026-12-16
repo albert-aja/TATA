@@ -31,13 +31,16 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({bool wipeQueue = true}) async {
     await ref.read(authGatewayProvider).signOut();
+    if (wipeQueue) {
+      await ref.read(commandStoreProvider).clear();
+    }
     state = const AuthState(AuthStatus.signedOut);
   }
 
-  /// Call when any API call returns 401.
-  Future<void> onUnauthorized() => signOut();
+  /// Call when any API call returns 401. Leaves queued offline work intact for re-authentication.
+  Future<void> onUnauthorized() => signOut(wipeQueue: false);
 }
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);

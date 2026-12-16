@@ -46,6 +46,8 @@ dependencies:
 
   material_ui: any
   image_picker: ^1.2.4
+  flutter_secure_storage: ^11.2.0
+  cryptography: ^2.9.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

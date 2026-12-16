@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'core/auth/auth_gateway.dart';
 import 'core/config/app_config.dart';
-import 'core/offline/command_store.dart';
+import 'core/offline/encrypted_command_store.dart';
 import 'core/providers.dart';
 import 'core/theme/app_theme.dart';
 
@@ -33,7 +33,11 @@ Future<void> main() async {
 
   await Supabase.initialize(url: AppConfig.supabaseUrl, publishableKey: AppConfig.supabaseAnonKey);
   final dir = await getApplicationSupportDirectory();
-  final store = FileCommandStore(File(p.join(dir.path, 'command_queue.json')));
+  final store = EncryptedCommandStore(
+    File(p.join(dir.path, 'command_queue.enc')),
+    SecureQueueKeyStore(),
+    legacyPlaintextFile: File(p.join(dir.path, 'command_queue.json')),
+  );
 
   final container = ProviderContainer(overrides: [
     authGatewayProvider.overrideWithValue(SupabaseAuthGateway()),

@@ -33,6 +33,8 @@ class CommandQueue {
 
   Future<void> discard(String commandId) => _store.delete(commandId);
 
+  Future<void> clear() => _store.clear();
+
   /// Updates payload and resets attempts/error so the operator can edit and resend a REJECTED command (doc 08 §4).
   Future<void> updateAndRetry(String commandId, Map<String, dynamic> newPayload) async {
     final all = await _store.all();
