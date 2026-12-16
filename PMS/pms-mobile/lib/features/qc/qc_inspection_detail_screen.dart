@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_controller.dart';
+import '../../core/media/photo_picker.dart';
 import '../../core/network/api_error.dart';
 import '../../core/network/models.dart';
 import '../../core/offline/command.dart';
@@ -224,10 +225,18 @@ class _QcInspectionDetailScreenState extends ConsumerState<QcInspectionDetailScr
     if (mounted && _error == null) _defectNote.clear();
   }
 
-  Future<void> _attachPhoto() async {
+  Future<void> _attachPhoto({PhotoSource source = PhotoSource.camera}) async {
     final detail = _detail;
     if (detail == null) return;
-    final photo = await ref.read(photoPickerProvider).pickPhoto();
+    final PickedPhoto? photo;
+    try {
+      photo = await ref.read(photoPickerProvider).pickPhoto(source: source);
+    } on PhotoCaptureException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
     if (photo == null || !mounted) return;
     await _enqueueAndDrain(
       'qc.attachment',
@@ -499,10 +508,24 @@ class _QcInspectionDetailScreenState extends ConsumerState<QcInspectionDetailScr
                 if (editable)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _attachPhoto,
-                      icon: const Icon(Icons.photo_camera),
-                      label: const Text('Attach photo'),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy ? null : () => _attachPhoto(source: PhotoSource.camera),
+                            icon: const Icon(Icons.photo_camera),
+                            label: const Text('Attach photo'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _busy ? null : () => _attachPhoto(source: PhotoSource.gallery),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('From gallery'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 if (editable) ...[

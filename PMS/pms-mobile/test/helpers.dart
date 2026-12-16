@@ -783,11 +783,17 @@ Future<InMemoryCommandStore> pumpApp(
 }
 
 class FakePhotoPicker implements PhotoPicker {
-  FakePhotoPicker(this.next);
+  FakePhotoPicker(this.next, {this.errorToThrow});
   PickedPhoto? next;
+  Object? errorToThrow;
+  PhotoSource? lastSource;
 
   @override
-  Future<PickedPhoto?> pickPhoto() async => next;
+  Future<PickedPhoto?> pickPhoto({PhotoSource source = PhotoSource.camera}) async {
+    lastSource = source;
+    if (errorToThrow != null) throw errorToThrow!;
+    return next;
+  }
 }
 
 const staff = Me(fullName: 'Ani', permissions: {'INV_VIEW'});

@@ -194,4 +194,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('CONDITIONAL'), findsOneWidget);
   });
+
+  testWidgets('From gallery picks with PhotoSource.gallery and capture errors show friendly message', (tester) async {
+    final api = _qcApi();
+    final galleryPicker = FakePhotoPicker(
+      PickedPhoto(
+        fileName: 'gallery-evidence.png',
+        contentType: 'image/png',
+        bytes: Uint8List.fromList([9, 8, 7]),
+      ),
+    );
+
+    await pumpApp(tester, api: api, signedInAs: qcInspector, photoPicker: galleryPicker);
+    await tester.tap(find.text('Quality inspections'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QCI-202612-0001 · INCOMING'));
+    await tester.pumpAndSettle();
+
+    final galleryBtn = find.text('From gallery');
+    await tester.ensureVisible(galleryBtn);
+    await tester.tap(galleryBtn);
+    await tester.pumpAndSettle();
+
+    expect(galleryPicker.lastSource, PhotoSource.gallery);
+    expect(api.qcCalls.where((c) => c.kind == 'attachment'), hasLength(1));
+
+    // Surface friendly error on permission failure without enqueuing
+    galleryPicker.errorToThrow = const PhotoCaptureException('Camera permission denied.');
+    final camBtn = find.text('Attach photo');
+    await tester.ensureVisible(camBtn);
+    await tester.tap(camBtn);
+    await tester.pumpAndSettle();
+
+    expect(galleryPicker.lastSource, PhotoSource.camera);
+    expect(find.text('Camera permission denied.'), findsWidgets);
+    expect(api.qcCalls.where((c) => c.kind == 'attachment'), hasLength(1));
+  });
 }
