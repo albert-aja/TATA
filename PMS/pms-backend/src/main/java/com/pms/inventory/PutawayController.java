@@ -1,5 +1,6 @@
 package com.pms.inventory;
 
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -40,7 +41,11 @@ class PutawayController {
     @PostMapping @PreAuthorize("hasAuthority('INV_PUTAWAY')")
     ResponseEntity<PutawayResponse> create(@RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody PutawayRequest req) {
         PutawayResponse res = service.create(req, key);
-        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+        ResponseEntity.BodyBuilder b = ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED);
+        if (res.duplicate()) {
+            b.header(IdempotencyService.HEADER_REPLAYED, "true");
+        }
+        return b.body(res);
     }
 
     @PostMapping("/{id}/cancel") @PreAuthorize("hasAuthority('INV_PUTAWAY')")

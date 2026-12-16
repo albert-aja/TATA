@@ -3,6 +3,7 @@ package com.pms.inventory;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.idempotency.Idempotency;
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.scope.LocationDirectory;
 import com.pms.platform.scope.ScopeCatalog;
 import com.pms.platform.scope.ScopeContext;
@@ -40,8 +41,9 @@ class PalletService {
     private final LocationDirectory locations;
     private final ScopeGuard scope;
     private final AuditService audit;
+    private final IdempotencyService idempotency;
 
-    PalletService(PalletRepository pallets, JdbcTemplate jdbc, PalletCodeStrategy codeStrategy, ScopeCatalog catalog, LocationDirectory locations, ScopeGuard scope, AuditService audit) {
+    PalletService(PalletRepository pallets, JdbcTemplate jdbc, PalletCodeStrategy codeStrategy, ScopeCatalog catalog, LocationDirectory locations, ScopeGuard scope, AuditService audit, IdempotencyService idempotency) {
         this.pallets = pallets;
         this.jdbc = jdbc;
         this.codeStrategy = codeStrategy;
@@ -49,6 +51,7 @@ class PalletService {
         this.locations = locations;
         this.scope = scope;
         this.audit = audit;
+        this.idempotency = idempotency;
     }
 
     // ------------------------------------------------------------ queries
@@ -91,8 +94,9 @@ class PalletService {
             if (existing.isPresent()) {
                 Pallet e = existing.get();
                 if (!currentStaff().equals(e.getCreatedBy()) || !e.getWarehouseId().equals(req.warehouseId()) || !java.util.Objects.equals(e.getBinId(), req.binId())) {
-                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
                 }
+                idempotency.checkOrRecordFingerprint("pallet.create", commandId, req, "pallet", e.getId(), 201, toResponse(e));
                 return toResponse(e).asDuplicate();
             }
         }
@@ -106,8 +110,10 @@ class PalletService {
         p.setBinId(req.binId());
         p.setCommandId(commandId);
         p = pallets.saveAndFlush(p);
-        audit.record("PALLET_CREATED", "pallet", p.getId(), factoryId, null, toResponse(p));
-        return toResponse(p);
+        PalletResponse created = toResponse(p);
+        idempotency.checkOrRecordFingerprint("pallet.create", commandId, req, "pallet", p.getId(), 201, created);
+        audit.record("PALLET_CREATED", "pallet", p.getId(), factoryId, null, created);
+        return created;
     }
 
     PalletResponse close(UUID id) {

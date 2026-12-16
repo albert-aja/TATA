@@ -1,5 +1,6 @@
 package com.pms.inventory;
 
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -43,7 +44,11 @@ class PalletController {
     @PostMapping @PreAuthorize("hasAuthority('INV_PALLET')")
     ResponseEntity<PalletResponse> create(@RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody PalletRequest req) {
         PalletResponse res = service.create(req, key);
-        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+        ResponseEntity.BodyBuilder b = ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED);
+        if (res.duplicate()) {
+            b.header(IdempotencyService.HEADER_REPLAYED, "true");
+        }
+        return b.body(res);
     }
 
     @PutMapping("/{id}/contents") @PreAuthorize("hasAuthority('INV_PALLET')")

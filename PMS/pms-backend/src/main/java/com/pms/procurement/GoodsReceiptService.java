@@ -12,6 +12,7 @@ import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.idempotency.Idempotency;
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.qc.IncomingQcGate;
 import com.pms.platform.scope.FactoryDirectory;
@@ -68,11 +69,12 @@ class GoodsReceiptService {
     private final AuditService audit;
     private final Clock clock;
     private final ObjectProvider<IncomingQcGate> incomingQcGate;
+    private final IdempotencyService idempotency;
 
     GoodsReceiptService(GoodsReceiptRepository receipts, PurchaseOrderService orders, SupplierQuery suppliers, JdbcTemplate jdbc, ItemQuery items, UomService uoms,
                         ScopeCatalog catalog, LocationDirectory locations, FactoryDirectory factories, NumberingService numbering,
                         InventoryPostingService posting, ScopeGuard scope, AuditService audit, Clock clock,
-                        ObjectProvider<IncomingQcGate> incomingQcGate) {
+                        ObjectProvider<IncomingQcGate> incomingQcGate, IdempotencyService idempotency) {
         this.receipts = receipts;
         this.orders = orders;
         this.suppliers = suppliers;
@@ -88,6 +90,7 @@ class GoodsReceiptService {
         this.audit = audit;
         this.clock = clock;
         this.incomingQcGate = incomingQcGate;
+        this.idempotency = idempotency;
     }
 
     // ------------------------------------------------------------ queries
@@ -131,8 +134,9 @@ class GoodsReceiptService {
             if (existing.isPresent()) {
                 GoodsReceipt e = existing.get();
                 if (!currentStaff().equals(e.getCreatedBy()) || !e.getWarehouseId().equals(req.warehouseId()) || !java.util.Objects.equals(e.getPoId(), req.poId())) {
-                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
                 }
+                idempotency.checkOrRecordFingerprint("grn.create", commandId, req, "goods_receipt", e.getId(), 201, toResponse(e));
                 return toResponse(e).asDuplicate();
             }
         }
@@ -150,8 +154,10 @@ class GoodsReceiptService {
         g.setCommandId(commandId);
         g = receipts.saveAndFlush(g);
         insertLines(g.getId(), lines);
-        audit.record("GOODS_RECEIPT_CREATED", "goods_receipt", g.getId(), factoryId, null, toResponse(g));
-        return toResponse(g);
+        ReceiptResponse created = toResponse(g);
+        idempotency.checkOrRecordFingerprint("grn.create", commandId, req, "goods_receipt", g.getId(), 201, created);
+        audit.record("GOODS_RECEIPT_CREATED", "goods_receipt", g.getId(), factoryId, null, created);
+        return created;
     }
 
     ReceiptResponse update(UUID id, ReceiptRequest req) {

@@ -32,6 +32,7 @@ class GlobalExceptionHandlerTest {
         @org.springframework.web.bind.annotation.PostMapping("/t/body") void body(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> b) { }
         record ValidReq(@NotBlank String code) {}
         @org.springframework.web.bind.annotation.PostMapping("/t/valid") void valid(@Valid @org.springframework.web.bind.annotation.RequestBody ValidReq r) { }
+        @GetMapping("/t/idem") void idem(@org.springframework.web.bind.annotation.RequestHeader("Idempotency-Key") java.util.UUID key) { }
     }
 
     MockMvc mvc;
@@ -118,5 +119,14 @@ class GlobalExceptionHandlerTest {
            .andExpect(jsonPath("$.correlationId").value("cid-val-1"))
            .andExpect(jsonPath("$.fieldErrors[0].field").value("code"))
            .andExpect(jsonPath("$.fieldErrors[0].code").value("NotBlank"));
+    }
+
+    @Test void missingOrInvalidIdempotencyKeyReturnsExactCodes() throws Exception {
+        mvc.perform(get("/t/idem"))
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+        mvc.perform(get("/t/idem").header("Idempotency-Key", "not-a-uuid"))
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_INVALID"));
     }
 }

@@ -86,8 +86,15 @@ public class GlobalExceptionHandler {
     }
 
     /** Client mistakes in the HTTP request itself are 4xx, never a server error. */
-    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
-            MissingServletRequestParameterException.class})
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest req) {
+        if ("Idempotency-Key".equalsIgnoreCase(ex.getName())) {
+            return build(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_INVALID", "Invalid Idempotency-Key header (expected UUID)", req, false, null);
+        }
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed request", req, false, null);
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class})
     ResponseEntity<ApiError> badRequest(Exception ex, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed request", req, false, null);
     }

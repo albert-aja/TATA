@@ -8,6 +8,7 @@ import com.pms.item.UomService;
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.audit.AuditablePrincipal;
 import com.pms.platform.idempotency.Idempotency;
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.ScopeContext;
@@ -52,10 +53,11 @@ class PurchaseOrderService {
     private final AuditService audit;
     private final Clock clock;
     private final ApprovalService approvals;
+    private final IdempotencyService idempotency;
 
     PurchaseOrderService(PurchaseOrderRepository orders, JdbcTemplate jdbc, ItemQuery items, UomService uoms, SupplierQuery suppliers,
                          FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock,
-                         ApprovalService approvals) {
+                         ApprovalService approvals, IdempotencyService idempotency) {
         this.orders = orders;
         this.jdbc = jdbc;
         this.items = items;
@@ -67,6 +69,7 @@ class PurchaseOrderService {
         this.audit = audit;
         this.clock = clock;
         this.approvals = approvals;
+        this.idempotency = idempotency;
     }
 
     // ------------------------------------------------------------ queries
@@ -106,8 +109,9 @@ class PurchaseOrderService {
             if (existing.isPresent()) {
                 PurchaseOrder e = existing.get();
                 if (!currentStaff().equals(e.getCreatedBy()) || !e.getFactoryId().equals(req.factoryId()) || !e.getSupplierId().equals(req.supplierId())) {
-                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
                 }
+                idempotency.checkOrRecordFingerprint("po.create", commandId, req, "purchase_order", e.getId(), 201, toResponse(e));
                 return toResponse(e).asDuplicate();
             }
         }
@@ -119,8 +123,10 @@ class PurchaseOrderService {
         p.setCommandId(commandId);
         p = orders.saveAndFlush(p);
         insertLines(p.getId(), req.lines());
-        audit.record("PO_CREATED", "purchase_order", p.getId(), p.getFactoryId(), null, toResponse(p));
-        return toResponse(p);
+        PoResponse created = toResponse(p);
+        idempotency.checkOrRecordFingerprint("po.create", commandId, req, "purchase_order", p.getId(), 201, created);
+        audit.record("PO_CREATED", "purchase_order", p.getId(), p.getFactoryId(), null, created);
+        return created;
     }
 
     PoResponse update(UUID id, PoRequest req) {

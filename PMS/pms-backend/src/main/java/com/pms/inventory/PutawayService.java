@@ -2,6 +2,7 @@ package com.pms.inventory;
 
 import com.pms.platform.audit.AuditService;
 import com.pms.platform.idempotency.Idempotency;
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.numbering.NumberingService;
 import com.pms.platform.scope.FactoryDirectory;
 import com.pms.platform.scope.LocationDirectory;
@@ -44,9 +45,11 @@ class PutawayService {
     private final ScopeGuard scope;
     private final AuditService audit;
     private final Clock clock;
+    private final IdempotencyService idempotency;
 
     PutawayService(PutawayTaskRepository tasks, PalletService pallets, InventoryPostingService posting, JdbcTemplate jdbc, LocationDirectory locations,
-                   FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock) {
+                   FactoryDirectory factories, NumberingService numbering, ScopeGuard scope, AuditService audit, Clock clock,
+                   IdempotencyService idempotency) {
         this.tasks = tasks;
         this.pallets = pallets;
         this.posting = posting;
@@ -57,6 +60,7 @@ class PutawayService {
         this.scope = scope;
         this.audit = audit;
         this.clock = clock;
+        this.idempotency = idempotency;
     }
 
     // ------------------------------------------------------------ queries
@@ -98,8 +102,9 @@ class PutawayService {
             if (existing.isPresent()) {
                 PutawayTask e = existing.get();
                 if (!PalletService.currentStaff().equals(e.getCreatedBy()) || !e.getPalletId().equals(req.palletId()) || !e.getToBinId().equals(req.toBinId())) {
-                    throw new ConflictException("This Idempotency-Key was already used for a different request");
+                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request");
                 }
+                idempotency.checkOrRecordFingerprint("putaway.create", commandId, req, "putaway_task", e.getId(), 201, toResponse(e));
                 return toResponse(e).asDuplicate();
             }
         }
@@ -125,8 +130,10 @@ class PutawayService {
         t.setToBinId(req.toBinId());
         t.setCommandId(commandId);
         t = tasks.saveAndFlush(t);
-        audit.record("PUTAWAY_CREATED", "putaway_task", t.getId(), t.getFactoryId(), null, toResponse(t));
-        return toResponse(t);
+        PutawayResponse created = toResponse(t);
+        idempotency.checkOrRecordFingerprint("putaway.create", commandId, req, "putaway_task", t.getId(), 201, created);
+        audit.record("PUTAWAY_CREATED", "putaway_task", t.getId(), t.getFactoryId(), null, created);
+        return created;
     }
 
     PutawayResponse cancel(UUID id) {

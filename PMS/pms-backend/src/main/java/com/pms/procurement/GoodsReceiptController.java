@@ -1,5 +1,6 @@
 package com.pms.procurement;
 
+import com.pms.platform.idempotency.IdempotencyService;
 import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -44,7 +45,11 @@ class GoodsReceiptController {
     @PostMapping @PreAuthorize("hasAuthority('INV_RECEIVE')")
     ResponseEntity<ReceiptResponse> create(@RequestHeader(value = "Idempotency-Key", required = false) UUID key, @Valid @RequestBody ReceiptRequest req) {
         ReceiptResponse res = service.create(req, key);
-        return ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
+        ResponseEntity.BodyBuilder b = ResponseEntity.status(res.duplicate() ? HttpStatus.OK : HttpStatus.CREATED);
+        if (res.duplicate()) {
+            b.header(IdempotencyService.HEADER_REPLAYED, "true");
+        }
+        return b.body(res);
     }
 
     @PutMapping("/{id}") @PreAuthorize("hasAuthority('INV_RECEIVE')")
