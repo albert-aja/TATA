@@ -141,11 +141,11 @@ Approved by the product owner on 2026-12-12 and kept unchanged. "Provisional" me
 | M-5 | **MDM requirements and options evaluated** (vendor selection may still wait) | **Final pilot acceptance** | P-4 | Open | 13 §8, 14 C11 |
 | M-6 | **Hardware validation signed** in the real factory | Any fleet purchase; UAT on real devices | P-6 quotation and cap, pilot factory (P-3) | Open | 13 §6–7, 14 C2 |
 | M-7 | **Pilot items confirmed** | Import rehearsal, final labels, UAT scripts | P-3 | Open | 12 §5 |
-| M-8 | Encrypted mobile queue | Any real stock data on a device | A7 | Not started | 11 §4.4 |
-| M-9 | Idempotency on every stock-affecting endpoint | 2d-flows on real devices | A1 | Partly (merged: goods receipt, PO, pallets, putaway, work-order execution; adjustments missing) | 08 §1 |
+| M-8 | Encrypted mobile queue | Any real stock data on a device | A7 | **Implemented on `main`** (`EncryptedCommandStore`, `SecureQueueKeyStore`; device smoke check deferred) | 11 §4.4 |
+| M-9 | Idempotency on every stock-affecting endpoint | 2d-flows on real devices | A1 | **Implemented on `main`** (`V30`, `IdempotencyService`, `AdjustmentController` retrofit, full-payload fingerprints; `*IT` await Docker) | 08 §1 |
 | M-10 | Backup restore drill passed | Go-live | CI/CD, staging | Not started | 11 §2 |
 | M-11 | Opening stock tied out; go/no-go criteria met | Go-live | C1, C4 | Not started | 12 §3, §4.5 |
-| M-12 | **No pallet label with an SSCC leaves the factory unless the company prefix is a registered GS1 prefix**; otherwise the `INTERNAL` strategy is used | The first pallet label printed for real use | B4c, decision H-1 | Open (the code default is wrong, F-1) | 13 §1, 14 B4c |
+| M-12 | **No pallet label with an SSCC leaves the factory unless the company prefix is a registered GS1 prefix**; otherwise the `INTERNAL` strategy is used | The first pallet label printed for real use | B4c, decision H-1 | **Implemented on `main`** (`V28`, `PalletCodeStrategy` `INTERNAL` default, fail-fast under `SSCC18` without registered prefix) | 13 §1, 14 B4c |
 
 Order that follows from these gates: A8/C3a internal validation → feature-complete release candidate → **external penetration test (M-1)** → fixes and retest → **UAT** → go/no-go → go-live. A feature added after the external test triggers a targeted retest of that area.
 

@@ -39,11 +39,11 @@ Architecture set for introducing the Production Management System (PMS) next to 
 ```
 <root>/        (to be renamed to the company name)
 ├─ SMS/        existing system: core-backend, sms-web, workerapp-mobile, ecommerce-web, ecommerce-mobile, compose
-├─ PMS/        new system (placeholder until Phase 1)
+├─ PMS/        standalone system: pms-backend, pms-web, pms-mobile, ops, docker-compose
 ├─ contracts/  shared OpenAPI + event schemas (specs only)
 └─ docs/       this architecture set + infrastructure guide
 ```
 
-## Implementation status (verified 2026-12-12)
+## Implementation status (verified 2026-12-16)
 
-PMS application code exists: `PMS/pms-backend` (Phases 1, 2a, 2b implemented and tested on `main`), `PMS/pms-web` (Phase 1–2b pages). In development on branches: Phase 2c1 (procurement and goods receipt) and the Phase 2d mobile shell (`PMS/pms-mobile`). Nothing is production-ready. SMS is unchanged apart from its move into `SMS/`. The exact status of every item, with evidence, is in [14-revised-roadmap.md](14-revised-roadmap.md) §2; "Phase" always means a **delivery** phase (0–7), while documents 01–05 are analysis **steps**.
+PMS Phases 1–6 (including 2a–2d, B4b, B4c, 3a–3e, 4a–4e, 5a–5d, 6a–6d) plus foundational items **A1** (Idempotency), **A2** (API Standards), **A3** (Event Contracts & CI validation), **A4** (Shared Approval Foundation), **A5** (Doc Reconciliation), and **A7** (Encrypted Mobile Queue) are **implemented on `main`** (`PMS/pms-backend`, `PMS/pms-web`, `PMS/pms-mobile`). Integration tests (`*IT`/`*IntegrationTest`) and `SsccTest` await Docker Desktop; physical Android device verification and Set C pilot readiness execute at deployment. The exact status of every item, with evidence, is in [14-revised-roadmap.md](14-revised-roadmap.md) §2 & §4; "Phase" always means a **delivery** phase (0–7), while documents 01–05 are analysis **steps**.
