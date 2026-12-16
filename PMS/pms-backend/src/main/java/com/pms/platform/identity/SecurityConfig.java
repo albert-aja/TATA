@@ -40,7 +40,8 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                            AuthenticationManagerResolver<HttpServletRequest> resolver) throws Exception {
+                                            AuthenticationManagerResolver<HttpServletRequest> resolver,
+                                            ApiAuthenticationEntryPoint entryPoint) throws Exception {
         http.cors(c -> { })
             .csrf(c -> c.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -58,7 +59,10 @@ class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html").permitAll()
                 .anyRequest().authenticated())
-            .oauth2ResourceServer(o -> o.authenticationManagerResolver(resolver));
+            .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
+            .oauth2ResourceServer(o -> o
+                .authenticationManagerResolver(resolver)
+                .authenticationEntryPoint(entryPoint));
         return http.build();
     }
 
@@ -68,8 +72,8 @@ class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id"));
-        config.setExposedHeaders(List.of("X-Total-Count", "X-Correlation-Id", "Content-Disposition"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id", "X-App-Version", "X-App-Platform"));
+        config.setExposedHeaders(List.of("X-Total-Count", "X-Next-Cursor", "X-Correlation-Id", "Content-Disposition"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

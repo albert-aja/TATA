@@ -2,10 +2,12 @@ package com.pms.platform.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -72,9 +74,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiError> invalid(MethodArgumentNotValidException ex, HttpServletRequest req) {
-        String msg = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> e.getField() + ": " + e.getDefaultMessage()).collect(Collectors.joining("; "));
-        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", msg, req, false, null);
+        List<ApiError.FieldError> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(e -> new ApiError.FieldError(
+                        e.getField(),
+                        e.getCode() != null ? e.getCode() : "INVALID",
+                        e.getDefaultMessage() != null ? e.getDefaultMessage() : "Invalid value"))
+                .toList();
+        String msg = fieldErrors.stream()
+                .map(e -> e.field() + ": " + e.message()).collect(Collectors.joining("; "));
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", msg, req, false, null, fieldErrors);
     }
 
     /** Client mistakes in the HTTP request itself are 4xx, never a server error. */
@@ -112,7 +120,14 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String code, String message, HttpServletRequest req, boolean retryable, Map<String, Object> details) {
+        return build(status, code, message, req, retryable, details, List.of());
+    }
+
+    private ResponseEntity<ApiError> build(HttpStatus status, String code, String message, HttpServletRequest req,
+                                           boolean retryable, Map<String, Object> details, List<ApiError.FieldError> fieldErrors) {
+        String cid = MDC.get(CorrelationIdFilter.MDC_KEY);
         return ResponseEntity.status(status).body(new ApiError(
-                Instant.now(), status.value(), status.getReasonPhrase(), code, message, req.getRequestURI(), retryable, details));
+                Instant.now(), status.value(), status.getReasonPhrase(), code, message, req.getRequestURI(),
+                cid, fieldErrors, retryable, details));
     }
 }

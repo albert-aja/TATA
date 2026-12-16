@@ -1,5 +1,6 @@
 package com.pms.procurement;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -27,9 +28,10 @@ class PurchaseOrderController {
     }
 
     @GetMapping @PreAuthorize("hasAuthority('PROC_VIEW')")
-    List<PoSummary> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID factoryId,
-                         @RequestParam(required = false) UUID supplierId, @RequestParam(defaultValue = "200") int limit) {
-        return service.list(status, factoryId, supplierId, limit);
+    ResponseEntity<List<PoSummary>> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID factoryId,
+                                         @RequestParam(required = false) UUID supplierId,
+                                         @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(status, factoryId, supplierId, 1000), page, size);
     }
 
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('PROC_VIEW')")

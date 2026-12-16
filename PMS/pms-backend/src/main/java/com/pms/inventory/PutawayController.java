@@ -1,5 +1,6 @@
 package com.pms.inventory;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -26,9 +27,10 @@ class PutawayController {
     }
 
     @GetMapping @PreAuthorize("hasAuthority('INV_VIEW')")
-    List<PutawaySummary> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID warehouseId,
-                              @RequestParam(required = false) UUID palletId, @RequestParam(defaultValue = "200") int limit) {
-        return service.list(status, warehouseId, palletId, limit);
+    ResponseEntity<List<PutawaySummary>> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID warehouseId,
+                                              @RequestParam(required = false) UUID palletId,
+                                              @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(status, warehouseId, palletId, 1000), page, size);
     }
 
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('INV_VIEW')")

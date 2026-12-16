@@ -1,9 +1,11 @@
 package com.pms.item;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,8 +28,11 @@ class ItemController {
     }
 
     @GetMapping @PreAuthorize("hasAuthority('ITEM_VIEW')")
-    List<ItemResponse> list(@RequestParam(required = false) String kind, @RequestParam(required = false) String q,
-                            @RequestParam(required = false) String status) { return service.list(kind, q, status); }
+    ResponseEntity<List<ItemResponse>> list(@RequestParam(required = false) String kind, @RequestParam(required = false) String q,
+                                            @RequestParam(required = false) String status,
+                                            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(kind, q, status), page, size);
+    }
 
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('ITEM_VIEW')")
     ItemResponse get(@PathVariable UUID id) { return service.get(id); }

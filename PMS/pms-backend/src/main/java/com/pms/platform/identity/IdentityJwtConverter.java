@@ -43,7 +43,7 @@ public class IdentityJwtConverter implements Converter<Jwt, AbstractAuthenticati
         }
         StaffProfile profile = profiles.findByIdentityIssuerAndAuthSubject(identity.issuer(), identity.subject())
                 .filter(p -> p.getStatus() == StaffStatus.ACTIVE)
-                .orElseThrow(() -> new BadCredentialsException("No active staff profile"));
+                .orElseThrow(() -> new NotAPmsStaffException("No active staff profile"));
 
         ScopeContext scope = scopeService.contextFor(profile.getId());
         Set<String> permissions = scope.permissions();

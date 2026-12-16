@@ -1,5 +1,6 @@
 package com.pms.inventory;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -29,9 +30,10 @@ class PalletController {
     }
 
     @GetMapping @PreAuthorize("hasAuthority('INV_VIEW')")
-    List<PalletSummary> list(@RequestParam(required = false) UUID warehouseId, @RequestParam(required = false) String status,
-                             @RequestParam(required = false) String code, @RequestParam(defaultValue = "200") int limit) {
-        return service.list(warehouseId, status, code, limit);
+    ResponseEntity<List<PalletSummary>> list(@RequestParam(required = false) UUID warehouseId, @RequestParam(required = false) String status,
+                                             @RequestParam(required = false) String code,
+                                             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(warehouseId, status, code, 1000), page, size);
     }
 
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('INV_VIEW')")

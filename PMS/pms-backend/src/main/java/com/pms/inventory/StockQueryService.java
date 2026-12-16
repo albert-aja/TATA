@@ -57,6 +57,11 @@ class StockQueryService {
     }
 
     List<LedgerRow> ledger(UUID factoryId, UUID warehouseId, UUID itemId, Instant from, Instant to, Integer limit) {
+        return ledger(factoryId, warehouseId, itemId, from, to, limit, null);
+    }
+
+    List<LedgerRow> ledger(UUID factoryId, UUID warehouseId, UUID itemId, Instant from, Instant to,
+                           Integer limit, String after) {
         MapSqlParameterSource p = new MapSqlParameterSource();
         List<String> where = new ArrayList<>(List.of(scopeSql("l", p)));
         filter(where, p, "l.factory_id", "factoryId", factoryId);
@@ -70,14 +75,26 @@ class StockQueryService {
             where.add("l.occurred_at <= :to");
             p.addValue("to", Timestamp.from(to));
         }
-        p.addValue("limit", clamp(limit));
+        if (after != null && !after.isBlank()) {
+            String[] parts = after.split("\\|", 2);
+            if (parts.length != 2) {
+                throw new IllegalArgumentException("Invalid cursor");
+            }
+            Instant afterAt = Instant.parse(parts[0]);
+            UUID afterId = UUID.fromString(parts[1]);
+            where.add("(l.occurred_at < :afterAt or (l.occurred_at = :afterAt and l.id < :afterId))");
+            p.addValue("afterAt", Timestamp.from(afterAt));
+            p.addValue("afterId", afterId);
+        }
+        int safeLimit = com.pms.platform.web.Pagination.clampSize(limit);
+        p.addValue("limit", safeLimit + 1);
         return jdbc.query("""
                 select l.id, l.occurred_at, l.warehouse_id, l.bin_id, l.item_id, i.code item_code, l.lot_id, lot.lot_no, l.inventory_class, l.movement_kind,
                        l.qty_delta, l.uom, l.qty_delta_base, l.source_doc_type, l.source_doc_id, l.reverses_ledger_id,
                        (select coalesce(array_agg(u.serial_no order by u.serial_no), '{}') from inv.stock_ledger_serial ls
                           join inv.serial_unit u on u.id = ls.serial_unit_id where ls.ledger_id = l.id) as serials
                   from inv.stock_ledger l join item.item i on i.id = l.item_id left join inv.lot lot on lot.id = l.lot_id
-                 where""" + " " + String.join(" and ", where) + " order by l.occurred_at desc, l.id limit :limit", p,
+                 where""" + " " + String.join(" and ", where) + " order by l.occurred_at desc, l.id desc limit :limit", p,
                 (rs, n) -> new LedgerRow(uuid(rs, "id"), instant(rs, "occurred_at"), uuid(rs, "warehouse_id"), uuid(rs, "bin_id"), uuid(rs, "item_id"),
                         rs.getString("item_code"), uuid(rs, "lot_id"), rs.getString("lot_no"), rs.getString("inventory_class"), rs.getString("movement_kind"),
                         rs.getBigDecimal("qty_delta"), rs.getString("uom"), rs.getBigDecimal("qty_delta_base"), rs.getString("source_doc_type"),

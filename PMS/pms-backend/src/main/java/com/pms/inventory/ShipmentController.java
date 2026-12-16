@@ -1,9 +1,11 @@
 package com.pms.inventory;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -57,11 +59,13 @@ class ShipmentController {
     // ------------------------------------------------------------ Shipments
     @GetMapping("/shipments")
     @PreAuthorize("hasAuthority('SHIP_VIEW')")
-    List<ShipmentSummaryResponse> list(@RequestParam(required = false) UUID factoryId,
-                                       @RequestParam(required = false) UUID warehouseId,
-                                       @RequestParam(required = false) String status,
-                                       @RequestParam(required = false) String transferType) {
-        return service.list(factoryId, warehouseId, status, transferType);
+    ResponseEntity<List<ShipmentSummaryResponse>> list(@RequestParam(required = false) UUID factoryId,
+                                                       @RequestParam(required = false) UUID warehouseId,
+                                                       @RequestParam(required = false) String status,
+                                                       @RequestParam(required = false) String transferType,
+                                                       @RequestParam(defaultValue = "0") int page,
+                                                       @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(factoryId, warehouseId, status, transferType), page, size);
     }
 
     @GetMapping("/shipments/{id}")

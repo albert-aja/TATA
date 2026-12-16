@@ -1,9 +1,11 @@
 package com.pms.inventory;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,8 +28,9 @@ class AdjustmentController {
     }
 
     @GetMapping @PreAuthorize("hasAuthority('INV_VIEW')")
-    List<AdjustmentSummary> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID warehouseId) {
-        return service.list(status, warehouseId);
+    ResponseEntity<List<AdjustmentSummary>> list(@RequestParam(required = false) String status, @RequestParam(required = false) UUID warehouseId,
+                                                 @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(status, warehouseId), page, size);
     }
 
     @GetMapping("/{id}") @PreAuthorize("hasAuthority('INV_VIEW')")

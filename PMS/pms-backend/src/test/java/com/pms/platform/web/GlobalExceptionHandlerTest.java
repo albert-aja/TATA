@@ -4,8 +4,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -26,6 +30,8 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/t/crash") void crash() { throw new IllegalStateException("secret internals"); }
         @GetMapping("/t/uuid/{id}") void uuid(@org.springframework.web.bind.annotation.PathVariable java.util.UUID id) { }
         @org.springframework.web.bind.annotation.PostMapping("/t/body") void body(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> b) { }
+        record ValidReq(@NotBlank String code) {}
+        @org.springframework.web.bind.annotation.PostMapping("/t/valid") void valid(@Valid @org.springframework.web.bind.annotation.RequestBody ValidReq r) { }
     }
 
     MockMvc mvc;
@@ -33,6 +39,11 @@ class GlobalExceptionHandlerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new Boom()).setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @AfterEach
+    void clearMdc() {
+        MDC.clear();
     }
 
     @Test void notFoundIs404() throws Exception {
@@ -96,5 +107,16 @@ class GlobalExceptionHandlerTest {
     @Test void unsupportedMediaTypeIs415() throws Exception {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/t/body")
                 .contentType("text/plain").content("x")).andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test void validationPopulatesFieldErrorsAndCorrelationId() throws Exception {
+        MDC.put(CorrelationIdFilter.MDC_KEY, "cid-val-1");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/t/valid")
+                .contentType("application/json").content("{\"code\":\"\"}"))
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+           .andExpect(jsonPath("$.correlationId").value("cid-val-1"))
+           .andExpect(jsonPath("$.fieldErrors[0].field").value("code"))
+           .andExpect(jsonPath("$.fieldErrors[0].code").value("NotBlank"));
     }
 }

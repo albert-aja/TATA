@@ -4,9 +4,11 @@ import com.pms.approval.ApprovalDtos.ApprovalDecisionRequest;
 import com.pms.approval.ApprovalDtos.ApprovalRejectRequest;
 import com.pms.approval.ApprovalDtos.ApprovalRequestResponse;
 import com.pms.approval.ApprovalDtos.ApprovalRequestSummary;
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,19 +31,21 @@ class ApprovalController {
 
     @GetMapping("/inbox")
     @PreAuthorize("hasAuthority('APPROVAL_VIEW')")
-    List<ApprovalRequestSummary> inbox(@RequestParam(required = false) String docType,
-                                       @RequestParam(required = false) UUID factoryId,
-                                       @RequestParam(defaultValue = "200") int limit) {
-        return approvals.inbox(docType, factoryId, limit);
+    ResponseEntity<List<ApprovalRequestSummary>> inbox(@RequestParam(required = false) String docType,
+                                                       @RequestParam(required = false) UUID factoryId,
+                                                       @RequestParam(defaultValue = "0") int page,
+                                                       @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(approvals.inbox(docType, factoryId, 1000), page, size);
     }
 
     @GetMapping
     @PreAuthorize("hasAuthority('APPROVAL_VIEW')")
-    List<ApprovalRequestSummary> list(@RequestParam(required = false) String docType,
-                                      @RequestParam(required = false) UUID docId,
-                                      @RequestParam(required = false) String status,
-                                      @RequestParam(defaultValue = "200") int limit) {
-        return approvals.list(docType, docId, status, limit);
+    ResponseEntity<List<ApprovalRequestSummary>> list(@RequestParam(required = false) String docType,
+                                                      @RequestParam(required = false) UUID docId,
+                                                      @RequestParam(required = false) String status,
+                                                      @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(approvals.list(docType, docId, status, 1000), page, size);
     }
 
     @GetMapping("/{id}")

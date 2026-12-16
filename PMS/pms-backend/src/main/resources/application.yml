@@ -25,6 +25,9 @@ server:
   shutdown: graceful
 
 pms:
+  api:
+    min-mobile-version: ${PMS_MIN_MOBILE_VERSION:}
+    min-web-version: ${PMS_MIN_WEB_VERSION:}
   web:
     # Comma-separated browser origins allowed to call the API (never '*')
     allowed-origin: ${PMS_WEB_ORIGIN:http://localhost:5174}

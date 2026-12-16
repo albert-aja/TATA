@@ -1,5 +1,6 @@
 package com.pms.inventory;
 
+import com.pms.platform.web.Pagination;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -27,10 +28,11 @@ class TransferController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('INV_VIEW')")
-    List<TransferSummary> list(@RequestParam(required = false) String status,
-                               @RequestParam(required = false) UUID warehouseId,
-                               @RequestParam(defaultValue = "200") int limit) {
-        return service.list(status, warehouseId, limit);
+    ResponseEntity<List<TransferSummary>> list(@RequestParam(required = false) String status,
+                                               @RequestParam(required = false) UUID warehouseId,
+                                               @RequestParam(defaultValue = "0") int page,
+                                               @RequestParam(defaultValue = "50") int size) {
+        return Pagination.paged(service.list(status, warehouseId, 1000), page, size);
     }
 
     @GetMapping("/{id}")
