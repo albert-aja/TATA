@@ -894,6 +894,18 @@ class AppText {
       isEnglish(context) ? 'Fits Room' : 'Muat di Ruangan';
   static String roomTooTight(BuildContext? context) =>
       isEnglish(context) ? 'Space Too Tight' : 'Ruangan Terlalu Sempit';
+  static String arRoomStagingTitle(BuildContext? context) =>
+      isEnglish(context) ? 'Multi-Item AR Room Studio' : 'Studio AR Multi-Item';
+  static String stageMultiItemSet(BuildContext? context) =>
+      isEnglish(context) ? 'Stage Room Set' : 'Susun Set Ruangan';
+  static String collisionDetected(BuildContext? context) =>
+      isEnglish(context) ? 'Collision Detected' : 'Terdeteksi Tabrakan Furnitur';
+  static String layoutOptimal(BuildContext? context) =>
+      isEnglish(context) ? 'Optimal & Collision-Free' : 'Tata Letak Optimal & Aman';
+  static String autoArrangeRoom(BuildContext? context) =>
+      isEnglish(context) ? 'Auto-Arrange' : 'Atur Otomatis';
+  static String addBundleToCart(BuildContext? context) =>
+      isEnglish(context) ? 'Add Set Bundle to Cart' : 'Tambah Paket ke Keranjang';
 }
 
 bool isEnglish(BuildContext? context) =>

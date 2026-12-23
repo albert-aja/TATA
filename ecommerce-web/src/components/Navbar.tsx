@@ -1,7 +1,7 @@
 import { LanguageSwitcher, useI18n } from '../i18n';
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { ShoppingCart, Search, Package, User, ChevronDown, Heart, Home, LayoutGrid, Sparkles } from 'lucide-react';
+import { ShoppingCart, Search, Package, User, ChevronDown, Heart, Home, LayoutGrid, Sparkles, Layers } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
@@ -62,6 +62,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart }) => {
               `hidden rounded-lg px-3 py-2 text-sm font-semibold lg:flex items-center gap-1.5 ${isActive ? 'text-indigo-600 bg-indigo-50' : 'text-slate-600 hover:text-slate-900'}`}>
               <Sparkles className="w-4 h-4 text-indigo-500" />
               <span>{t("Simulasi Paket")}</span>
+            </NavLink>
+            <NavLink to="/room-staging" className={({ isActive }) =>
+              `hidden rounded-lg px-3 py-2 text-sm font-semibold lg:flex items-center gap-1.5 ${isActive ? 'text-emerald-700 bg-emerald-50' : 'text-slate-600 hover:text-slate-900'}`}>
+              <Layers className="w-4 h-4 text-emerald-600" />
+              <span>{t("Studio AR")}</span>
             </NavLink>
             <Link to="/track" aria-label={t("Lacak pesanan")} className="hidden rounded-xl p-3 text-slate-500 hover:bg-slate-50 md:block">
               <Package className="h-5 w-5" />

@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/app_text.dart';
 import '../core/app_theme.dart';
 import '../models/product_model.dart';
+import 'ar_room_staging_screen.dart';
 
 class ArFurniturePreviewScreen extends StatefulWidget {
   final ProductSummary product;
@@ -238,6 +239,20 @@ class _ArFurniturePreviewScreenState extends State<ArFurniturePreviewScreen> {
       appBar: AppBar(
         title: Text(AppText.arRoomPreview(context)),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.layers_outlined),
+            tooltip: AppText.stageMultiItemSet(context),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ArRoomStagingScreen(
+                    initialProduct: widget.product,
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.share_outlined),
             tooltip: 'Bagikan AR',

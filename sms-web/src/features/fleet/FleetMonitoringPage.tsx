@@ -43,8 +43,10 @@ import DownloadIcon from "@mui/icons-material/Download";
 import BuildCircleIcon from "@mui/icons-material/BuildCircle";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import SensorsIcon from "@mui/icons-material/Sensors";
 import { useSnackbar } from "notistack";
 import FleetLiveMap from "./FleetLiveMap";
+import FleetIntelligencePanel from "./FleetIntelligencePanel";
 import LocationMap from "../../components/LocationMap";
 import VehicleFormDialog from "./VehicleFormDialog";
 import {
@@ -564,6 +566,7 @@ export default function FleetMonitoringPage() {
           <Tab label={t("Vehicle Fleet Registry")} icon={<LocalShippingIcon fontSize="small" />} iconPosition="start" />
           <Tab label={t("Scheduled Breaks & Privacy Audit")} icon={<SecurityIcon fontSize="small" />} iconPosition="start" />
           <Tab label={t("Fleet Analytics & Productivity")} icon={<AssessmentIcon fontSize="small" />} iconPosition="start" />
+          <Tab label={t("Fleet Intelligence & Telematics")} icon={<SensorsIcon fontSize="small" />} iconPosition="start" />
         </Tabs>
 
         {/* TAB 0: LIVE FLEET MONITOR */}
@@ -1755,6 +1758,9 @@ export default function FleetMonitoringPage() {
             ) : null}
           </Box>
         )}
+
+        {/* TAB 5: FLEET INTELLIGENCE & TELEMATICS (Q.12) */}
+        {currentTab === 5 && <FleetIntelligencePanel vehicles={vehicles} />}
 
       </Paper>
 

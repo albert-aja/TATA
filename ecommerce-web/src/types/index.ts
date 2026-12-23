@@ -377,3 +377,82 @@ export interface SubmitReviewPayload {
   content: string;
 }
 
+export type StagedFurnitureType =
+  | "SOFA"
+  | "COFFEE_TABLE"
+  | "CREDENZA"
+  | "ARMCHAIR"
+  | "DINING_SET"
+  | "WARDROBE"
+  | "FURNITURE_GENERAL";
+
+export interface StagedFurnitureItem {
+  instanceId: string;
+  productId: string;
+  variantId: string;
+  name: string;
+  furnitureType: StagedFurnitureType | string;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  xCm: number;
+  zCm: number;
+  rotationDeg: number;
+  colorHex: string;
+  colorName: string;
+  unitPrice: number;
+}
+
+export interface RoomSetPreset {
+  presetCode: string;
+  name: string;
+  description: string;
+  roomType: string;
+  recommendedRoomWidthCm: number;
+  recommendedRoomDepthCm: number;
+  bundleDiscountPercent: number;
+  totalNormalPrice: number;
+  bundlePrice: number;
+  items: StagedFurnitureItem[];
+}
+
+export interface CollisionPair {
+  itemAInstanceId: string;
+  itemAName: string;
+  itemBInstanceId: string;
+  itemBName: string;
+  overlapWidthCm: number;
+  overlapDepthCm: number;
+  overlapAreaCm2: number;
+  severity: "COLLISION" | "TIGHT_CLEARANCE" | string;
+}
+
+export interface BoundaryViolation {
+  instanceId: string;
+  itemName: string;
+  overflowLeftCm: number;
+  overflowRightCm: number;
+  overflowTopCm: number;
+  overflowBottomCm: number;
+}
+
+export interface BundlePricingSummary {
+  itemCount: number;
+  subtotal: number;
+  bundleDiscountPercent: number;
+  discountAmount: number;
+  bundleTotal: number;
+}
+
+export interface RoomStagingValidationResponse {
+  valid: boolean;
+  status: "OPTIMAL" | "TIGHT" | "COLLISION" | "OUT_OF_BOUNDS" | string;
+  roomAreaM2: number;
+  occupiedAreaM2: number;
+  floorCoveragePercent: number;
+  collisions: CollisionPair[];
+  boundaryViolations: BoundaryViolation[];
+  bundlePricing: BundlePricingSummary;
+}
+
+

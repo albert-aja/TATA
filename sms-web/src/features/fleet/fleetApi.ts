@@ -806,4 +806,265 @@ export const fleetApi = {
     return res.data;
   },
 
+  // --- Fleet Intelligence & Telematics Suite (Q.12) ---
+
+  listTelematicsDevices: async (): Promise<TelematicsDeviceDto[]> => {
+    const res = await axios.get<TelematicsDeviceDto[]>(`${API_BASE}/intelligence/telematics/devices`);
+    return res.data;
+  },
+
+  registerTelematicsDevice: async (
+    data: RegisterTelematicsDeviceRequest
+  ): Promise<TelematicsDeviceDto> => {
+    const res = await axios.post<TelematicsDeviceDto>(
+      `${API_BASE}/intelligence/telematics/devices`,
+      data
+    );
+    return res.data;
+  },
+
+  ingestTelematicsPacket: async (
+    data: TelematicsPacketRequest
+  ): Promise<TelematicsIngestResultDto> => {
+    const res = await axios.post<TelematicsIngestResultDto>(
+      `${API_BASE}/intelligence/telematics/ingest`,
+      data
+    );
+    return res.data;
+  },
+
+  listEtaNotifications: async (): Promise<CustomerEtaNotificationDto[]> => {
+    const res = await axios.get<CustomerEtaNotificationDto[]>(`${API_BASE}/intelligence/eta`);
+    return res.data;
+  },
+
+  scheduleCustomerEta: async (
+    data: ScheduleCustomerEtaRequest
+  ): Promise<CustomerEtaNotificationDto> => {
+    const res = await axios.post<CustomerEtaNotificationDto>(`${API_BASE}/intelligence/eta`, data);
+    return res.data;
+  },
+
+  listGeofenceZones: async (): Promise<GeofenceZoneDto[]> => {
+    const res = await axios.get<GeofenceZoneDto[]>(`${API_BASE}/intelligence/geofences`);
+    return res.data;
+  },
+
+  createGeofenceZone: async (data: CreateGeofenceZoneRequest): Promise<GeofenceZoneDto> => {
+    const res = await axios.post<GeofenceZoneDto>(`${API_BASE}/intelligence/geofences`, data);
+    return res.data;
+  },
+
+  toggleGeofenceZone: async (zoneId: string, active: boolean): Promise<GeofenceZoneDto> => {
+    const res = await axios.patch<GeofenceZoneDto>(
+      `${API_BASE}/intelligence/geofences/${zoneId}/toggle`,
+      null,
+      { params: { active } }
+    );
+    return res.data;
+  },
+
+  listGeofenceBreaches: async (): Promise<GeofenceBreachEventDto[]> => {
+    const res = await axios.get<GeofenceBreachEventDto[]>(`${API_BASE}/intelligence/geofences/breaches`);
+    return res.data;
+  },
+
+  acknowledgeGeofenceBreach: async (breachId: string): Promise<GeofenceBreachEventDto> => {
+    const res = await axios.patch<GeofenceBreachEventDto>(
+      `${API_BASE}/intelligence/geofences/breaches/${breachId}/ack`
+    );
+    return res.data;
+  },
+
+  optimizeDeliveryRoute: async (
+    data: RouteOptimizationRequest
+  ): Promise<OptimizedRouteResultDto> => {
+    const res = await axios.post<OptimizedRouteResultDto>(
+      `${API_BASE}/intelligence/routes/optimize`,
+      data
+    );
+    return res.data;
+  },
+
+  getPredictiveMaintenanceScores: async (): Promise<PredictiveMaintenanceScoreDto[]> => {
+    const res = await axios.get<PredictiveMaintenanceScoreDto[]>(
+      `${API_BASE}/intelligence/predictive-maintenance`
+    );
+    return res.data;
+  },
 };
+
+export interface RegisterTelematicsDeviceRequest {
+  vehicleId: string;
+  deviceImei: string;
+  hardwareModel: string;
+  simIccid?: string;
+  firmwareVersion?: string;
+}
+
+export interface TelematicsPacketRequest {
+  deviceImei: string;
+  latitude: number;
+  longitude: number;
+  speedKmh: number;
+  ignitionOn: boolean;
+  engineRpm?: number;
+  coolantTempC?: number;
+  batteryVoltage?: number;
+  fuelLevelPct?: number;
+  odometerKm?: number;
+  dtcFaultCodes?: string;
+}
+
+export interface TelematicsDeviceDto {
+  id: string;
+  vehicleId: string;
+  registrationNumber: string;
+  brandModel: string;
+  deviceImei: string;
+  hardwareModel: string;
+  simIccid?: string;
+  firmwareVersion?: string;
+  status: string;
+  ignitionOn: boolean;
+  engineRpm?: number;
+  coolantTempC?: number;
+  batteryVoltage?: number;
+  fuelLevelPct?: number;
+  odometerKm?: number;
+  lastLatitude?: number;
+  lastLongitude?: number;
+  lastSpeedKmh?: number;
+  activeDtcCodes?: string;
+  lastHeartbeatAt?: string;
+}
+
+export interface TelematicsIngestResultDto {
+  device: TelematicsDeviceDto;
+  triggeredBreaches: GeofenceBreachEventDto[];
+  updatedEtaNotifications: CustomerEtaNotificationDto[];
+}
+
+export interface ScheduleCustomerEtaRequest {
+  vehicleId: string;
+  deliveryOrderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  destinationLat: number;
+  destinationLng: number;
+  triggerThresholdMin?: number;
+  channel?: string;
+}
+
+export interface CustomerEtaNotificationDto {
+  id: string;
+  vehicleId: string;
+  registrationNumber: string;
+  deliveryOrderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  destinationLat: number;
+  destinationLng: number;
+  distanceRemainingKm: number;
+  estimatedMinutes: number;
+  etaTimestamp?: string;
+  triggerThresholdMin: number;
+  status: "SCHEDULED" | "SENT" | "ARRIVED" | "CANCELLED" | string;
+  channel: string;
+  messagePreview?: string;
+  sentAt?: string;
+}
+
+export interface CreateGeofenceZoneRequest {
+  name: string;
+  zoneType: string;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  speedLimitKmh?: number;
+  alertOnEnter?: boolean;
+  alertOnExit?: boolean;
+}
+
+export interface GeofenceZoneDto {
+  id: string;
+  name: string;
+  zoneType: string;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  speedLimitKmh?: number;
+  active: boolean;
+  alertOnEnter: boolean;
+  alertOnExit: boolean;
+}
+
+export interface GeofenceBreachEventDto {
+  id: string;
+  geofenceId: string;
+  geofenceName: string;
+  vehicleId: string;
+  registrationNumber: string;
+  eventType: string;
+  latitude: number;
+  longitude: number;
+  speedKmh: number;
+  distanceFromCenterM: number;
+  acknowledged: boolean;
+  occurredAt: string;
+}
+
+export interface RouteStopInput {
+  stopId: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  priority?: number;
+}
+
+export interface RouteOptimizationRequest {
+  depotLat: number;
+  depotLng: number;
+  averageSpeedKmh?: number;
+  serviceMinutesPerStop?: number;
+  stops: RouteStopInput[];
+}
+
+export interface OptimizedRouteStopDto {
+  sequence: number;
+  stopId: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  legDistanceKm: number;
+  cumulativeDistanceKm: number;
+  estimatedArrivalMinutes: number;
+}
+
+export interface OptimizedRouteResultDto {
+  algorithm: string;
+  stopCount: number;
+  baselineDistanceKm: number;
+  optimizedDistanceKm: number;
+  distanceSavedKm: number;
+  distanceSavedPercent: number;
+  estimatedFuelSavedLiters: number;
+  totalEstimatedMinutes: number;
+  orderedStops: OptimizedRouteStopDto[];
+}
+
+export interface PredictiveMaintenanceScoreDto {
+  vehicleId: string;
+  registrationNumber: string;
+  brandModel: string;
+  vehicleStatus: string;
+  healthScore: number;
+  riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | string;
+  predictedFailureWindowDays: number;
+  recommendedAction: string;
+  riskFactors: string[];
+  odometerKm?: number;
+  coolantTempC?: number;
+  batteryVoltage?: number;
+  activeDtcCodes?: string;
+}

@@ -102,4 +102,33 @@ class StorefrontArModelTest {
         assertThat(arModel.furnitureType()).isNull();
         assertThat(arModel.modelGlbUrl()).isNull();
     }
+
+    @Test
+    @DisplayName("Should populate 3D / AR model for Coffee Table and Credenza")
+    void testResolveArModelForCoffeeTableAndCredenza() {
+        ProductCategory furnitureCat = new ProductCategory();
+        furnitureCat.setName("Furniture & Living");
+
+        Product coffeeTable = new Product();
+        coffeeTable.setName("Meja Tamu Coffee Table Minimalis Oak");
+        coffeeTable.setCode("FURN-CT-01");
+        coffeeTable.setCategory(furnitureCat);
+
+        ArModelDto ctModel = catalogService.resolveArModel(coffeeTable);
+        assertThat(ctModel.isSupported()).isTrue();
+        assertThat(ctModel.furnitureType()).isEqualTo("COFFEE_TABLE");
+        assertThat(ctModel.widthCm()).isEqualTo(120);
+        assertThat(ctModel.depthCm()).isEqualTo(60);
+
+        Product credenza = new Product();
+        credenza.setName("Credenza Rak TV Minimalis Walnut");
+        credenza.setCode("FURN-CR-01");
+        credenza.setCategory(furnitureCat);
+
+        ArModelDto crModel = catalogService.resolveArModel(credenza);
+        assertThat(crModel.isSupported()).isTrue();
+        assertThat(crModel.furnitureType()).isEqualTo("CREDENZA");
+        assertThat(crModel.widthCm()).isEqualTo(180);
+        assertThat(crModel.depthCm()).isEqualTo(45);
+    }
 }

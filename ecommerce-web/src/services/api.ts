@@ -23,7 +23,14 @@ import {
   ProductReviewSummary,
   ReviewEligibility,
   SubmitReviewPayload,
+  RoomSetPreset,
+  RoomStagingValidationResponse,
+  StagedFurnitureItem,
 } from '../types';
+import {
+  DEFAULT_ROOM_SET_PRESETS,
+  evaluateRoomStaging,
+} from '../lib/arRoomStaging';
 
 const resolveApiBaseUrl = (): string => {
   if (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_BASE_URL) {
@@ -863,6 +870,34 @@ export const storefrontApi = {
         _mockReviews[payload.productId].unshift(newItem);
       }
       return newItem;
+    }
+  },
+
+  async getArRoomSetPresets(): Promise<RoomSetPreset[]> {
+    try {
+      const res = await PUBLIC_API.get<RoomSetPreset[]>('/ar-staging/presets');
+      return Array.isArray(res.data) && res.data.length > 0 ? res.data : DEFAULT_ROOM_SET_PRESETS;
+    } catch {
+      return DEFAULT_ROOM_SET_PRESETS;
+    }
+  },
+
+  async validateArRoomStaging(
+    roomWidthCm: number,
+    roomDepthCm: number,
+    items: StagedFurnitureItem[],
+    minWalkwayCm = 30
+  ): Promise<RoomStagingValidationResponse> {
+    try {
+      const res = await PUBLIC_API.post<RoomStagingValidationResponse>('/ar-staging/validate', {
+        roomWidthCm,
+        roomDepthCm,
+        minWalkwayCm,
+        items,
+      });
+      return res.data;
+    } catch {
+      return evaluateRoomStaging(roomWidthCm, roomDepthCm, items, minWalkwayCm);
     }
   },
 };

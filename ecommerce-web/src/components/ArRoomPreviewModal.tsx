@@ -916,6 +916,13 @@ export const ArRoomPreviewModal: React.FC<ArRoomPreviewModalProps> = ({
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <a
+              href={`/room-staging?productId=${encodeURIComponent(product.id)}&productName=${encodeURIComponent(product.name)}&furnitureType=${encodeURIComponent(arModel.furnitureType)}&widthCm=${arModel.widthCm}&depthCm=${arModel.depthCm}&heightCm=${arModel.heightCm}&price=${product.minPrice}`}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition text-center"
+            >
+              {t('Susun Set Multi-Item')}
+            </a>
+
+            <a
               href={`https://wa.me/6281234567890?text=${encodeURIComponent(
                 `${t('Halo SMS Mart, saya ingin bertanya tentang kesesuaian ukuran furnitur ')}${product.name} (${arModel.widthCm}x${arModel.depthCm}x${arModel.heightCm} cm).`
               )}`}

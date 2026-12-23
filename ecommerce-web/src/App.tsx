@@ -19,6 +19,7 @@ import { WishlistPage } from './pages/WishlistPage';
 import { I18nProvider } from './i18n';
 import { SharedWishlistPage } from './pages/SharedWishlistPage';
 import { BundleSimulatorPage } from './pages/BundleSimulatorPage';
+import { ArRoomStagingPage } from './pages/ArRoomStagingPage';
 
 export const App: React.FC = () => {
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
@@ -39,6 +40,7 @@ export const App: React.FC = () => {
                   <Route path="/wishlist" element={<WishlistPage />} />
                   <Route path="/wishlist/share/:token" element={<SharedWishlistPage />} />
                   <Route path="/bundle-simulator" element={<BundleSimulatorPage />} />
+                  <Route path="/room-staging" element={<ArRoomStagingPage />} />
                   <Route path="/cart" element={<CartPage />} />
                   <Route path="/checkout" element={<CheckoutPage />} />
                   <Route path="/order-success/:orderNumber" element={<OrderSuccessPage />} />

@@ -278,6 +278,8 @@ public class StorefrontCatalogService {
         boolean isFurniture = catName.contains("furniture") || catName.contains("mebel")
                 || prodName.contains("sofa") || prodName.contains("wardrobe") || prodName.contains("lemari")
                 || prodName.contains("meja makan") || prodName.contains("dining") || prodName.contains("kursi")
+                || prodName.contains("meja tamu") || prodName.contains("coffee table")
+                || prodName.contains("credenza") || prodName.contains("rak tv") || prodName.contains("bufet")
                 || prodName.contains("bed") || prodName.contains("kasur") || prodName.contains("rak") || prodName.contains("cabinet");
 
         if (!isFurniture) {
@@ -340,6 +342,36 @@ public class StorefrontCatalogService {
                     new ArModelDto.ArHotspotDto("Top Table Tahan Gores & Panas", "Batu sintered stone tahan suhu mangkuk panas s/d 200°C", 0.0, 0.75, 0.0),
                     new ArModelDto.ArHotspotDto("Kaki Meja Metal Heavy-Duty", "Baja profil kotak kokoh stabil tanpa goyang", -0.7, 0.3, -0.3),
                     new ArModelDto.ArHotspotDto("Kursi Ergonomis Busa Rebound", "Sandaran melengkung nyaman menopang punggung", 0.6, 0.5, 0.4)
+            );
+        } else if (prodName.contains("coffee table") || prodName.contains("meja tamu") || prodName.contains("meja kopi")) {
+            type = "COFFEE_TABLE";
+            widthCm = 120;
+            depthCm = 60;
+            heightCm = 42;
+            room = "LIVING_ROOM";
+            colorVariants = List.of(
+                    new ArModelDto.ArColorVariantDto("Warm Oak", "#B45309", "Natural Oak Veneer"),
+                    new ArModelDto.ArColorVariantDto("Walnut Solid", "#78350F", "Walnut Wood Finish"),
+                    new ArModelDto.ArColorVariantDto("Carrara Marble", "#E5E7EB", "Sintered Stone Top")
+            );
+            hotspots = List.of(
+                    new ArModelDto.ArHotspotDto("Rak Bawah Terbuka", "Ruang penyimpanan majalah & remote rapi", 0.0, 0.2, 0.0),
+                    new ArModelDto.ArHotspotDto("Sudut Rounded Aman", "Desain tepi melengkung ramah keluarga", 0.5, 0.4, 0.25)
+            );
+        } else if (prodName.contains("credenza") || prodName.contains("rak tv") || prodName.contains("bufet") || prodName.contains("tv stand")) {
+            type = "CREDENZA";
+            widthCm = 180;
+            depthCm = 45;
+            heightCm = 65;
+            room = "LIVING_ROOM";
+            colorVariants = List.of(
+                    new ArModelDto.ArColorVariantDto("Walnut Solid", "#78350F", "Natural Walnut Veneer"),
+                    new ArModelDto.ArColorVariantDto("Warm Oak", "#B45309", "Scandinavian Oak"),
+                    new ArModelDto.ArColorVariantDto("Matte Charcoal", "#1F2937", "Powder Coated Trim")
+            );
+            hotspots = List.of(
+                    new ArModelDto.ArHotspotDto("Lubang Manajemen Kabel", "Jalur kabel tersembunyi untuk TV & konsol", 0.0, 0.4, -0.2),
+                    new ArModelDto.ArHotspotDto("Laci Push-to-Open", "Kompartemen penyimpanan tanpa handle menonjol", -0.6, 0.3, 0.2)
             );
         } else {
             type = "FURNITURE_GENERAL";

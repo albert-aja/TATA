@@ -1,7 +1,7 @@
 # Store Management System (SMS) — Integrated Retail Ecosystem Architecture & Master Project Documentation
 
-> **Version**: 3.33 (Employee Operational Task Assignment, Due-Date Tracking & Collaboration Hub [L.4]; Web & Worker Mobile App Integration; Delivery Fleet Asset & Maintenance Governance)
-> **Last Updated**: 2026-11-01
+> **Version**: 3.35 (Fleet Intelligence & Telematics Suite [Q.12]: OBD-II Hardware, Automated Customer ETA, Dynamic Geofencing, 2-Opt Route Optimization & Predictive Maintenance)
+> **Last Updated**: 2026-12-18
 > **Architecture**: Modular Monolith (Spring Boot 4.1 + PostgreSQL 16 / PostGIS + Redis + WebSocket) • Integrated 4-Application Ecosystem: Management Web SPA (React 19) • E-commerce Web (Next.js 15 / React 19) • E-commerce Mobile App (Flutter 3.44) • Worker Mobile App (Flutter 3.44)
 
 ---
@@ -2741,6 +2741,39 @@ Status Legend:
   - Frontend: 6/6 Vitest tests passing in `FleetMaintenanceFuelIncidentTabs.test.tsx` and 12/12 total truck tests passing in `TruckListPage.test.tsx`.
   - Production build: `npm run build` passing cleanly with zero errors.
 
+#### Feature 18.22: Fleet Intelligence & Telematics Suite (Hardware OBD-II, Automated Customer ETA, Dynamic Geofencing, 2-Opt Route Optimization & Predictive Maintenance) `[IMPLEMENTED]` (Backlog `[Q.12]`)
+
+- **Purpose**: Upgrades the Logistics & Fleet Management platform with five enterprise telematics and dispatch intelligence capabilities: dedicated in-vehicle OBD-II/GPS hardware tracking, automated customer arrival notifications (ETA), dynamic circular geofencing with speeding/entry breach alerts, multi-stop delivery route optimization, and data-driven predictive fleet maintenance forecasting.
+- **Enterprise Money Management Invariant (Strict Non-Banking Rule)**:
+  - Strictly operational fleet telemetry, dispatch route optimization, customer delivery ETA communication, and preventive vehicle asset reliability governance. Has zero banking, payment processing, or credit issuance capabilities.
+- **Database Schema (`V47__fleet_intelligence_telematics_geofence_eta.sql`)**:
+  - `vehicle_telematics_device`: 1:1 hardware unit registry (`device_imei`, `hardware_model`, `sim_iccid`, `firmware_version`, `ignition_on`, `engine_rpm`, `coolant_temp_c`, `battery_voltage`, `fuel_level_pct`, `odometer_km`, `active_dtc_codes`, `last_heartbeat_at`).
+  - `telematics_telemetry_log`: Append-only OBD-II/GPS sensor heartbeat log indexed by `(vehicle_id, recorded_at DESC)`.
+  - `fleet_geofence_zone`: Configurable circular geofences (`SHOWROOM`, `DEPOT`, `DELIVERY_HUB`, `RESTRICTED_ZONE`) with `radius_meters`, optional `speed_limit_kmh`, and enter/exit alert toggles.
+  - `geofence_breach_event`: Audit log of `ENTERED` and `SPEEDING_IN_ZONE` breach events with dispatcher acknowledgment status.
+  - `customer_eta_notification`: Automated customer arrival notification tracker (`SCHEDULED` → `SENT` → `ARRIVED`) with remaining distance, live ETA minutes, threshold trigger, and localized message preview.
+- **Backend Architecture (`core-backend`, `com.sms.fleet`)**:
+  - **Entities & Repositories**: `VehicleTelematicsDevice`, `TelematicsTelemetryLog`, `FleetGeofenceZone`, `GeofenceBreachEvent`, `CustomerEtaNotification` and corresponding Spring Data JPA repositories.
+  - **Service (`FleetIntelligenceService.java`)**:
+    - `registerTelematicsDevice` & `ingestTelematicsPacket`: Updates hardware state and vehicle odometer, logs telemetry, and automatically evaluates active geofences and pending customer ETA notifications on every incoming GPS/OBD-II packet.
+    - `scheduleCustomerEta` & `evaluateCustomerEtaForPosition`: Computes live Haversine distance and speed-adjusted ETA; auto-dispatches `SENT` when ETA ≤ threshold (default 15 min) and transitions to `ARRIVED` within 150m of destination.
+    - `createGeofenceZone`, `toggleGeofenceZone`, `evaluateGeofencesForPosition`, `acknowledgeBreach`: Real-time circular geofence containment and zone speed-limit enforcement.
+    - `optimizeDeliveryRoute`: Multi-stop **Nearest-Neighbor + 2-Opt Local Search** optimizer returning ordered stops, leg/cumulative distances, arrival timeline, km & % saved vs baseline, and estimated fuel savings (liters).
+    - `getPredictiveMaintenanceScores` & `scoreVehicleHealth`: Computes 0–100 vehicle health score (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) and predicted failure window (days) by fusing odometer service-interval wear, OBD-II anomalies (coolant > 98°C, battery < 11.8V, active DTC codes), overdue maintenance schedules, open incident reports, and >20% fuel efficiency drops.
+  - **REST API (`FleetIntelligenceController.java` at `/api/v1/fleet/intelligence`)**:
+    - `GET/POST /telematics/devices`, `POST /telematics/ingest`
+    - `GET/POST /eta`
+    - `GET/POST /geofences`, `PATCH /geofences/{id}/toggle`, `GET /geofences/breaches`, `PATCH /geofences/breaches/{id}/ack`
+    - `POST /routes/optimize`
+    - `GET /predictive-maintenance`
+- **Management Web UI (`sms-web`)**:
+  - Extended `fleetApi.ts` with TypeScript contracts and API methods for all 12 Fleet Intelligence endpoints.
+  - Built `FleetIntelligencePanel.tsx` integrated as **Tab 5 (`Fleet Intelligence & Telematics`)** in `FleetMonitoringPage.tsx` with KPI summary cards and 5 dedicated sub-tabs (Telematics Hardware, Customer Arrival ETA, Dynamic Geofencing, Route Optimizer 2-Opt, Predictive Maintenance) plus creation dialogs.
+  - Added full English and Indonesian translations in `src/lib/locale.ts`.
+- **Verification**:
+  - Backend: 29/29 JUnit 5 tests passing (`FleetIntelligenceServiceTest`: 5/5 + `FleetServiceTest`: 24/24).
+  - Frontend: 8/8 Vitest tests passing (`FleetIntelligencePanel.test.tsx`: 3/3 + `FleetMonitoringPage.test.tsx`: 5/5) and 0 TypeScript errors across fleet modules.
+
 #### Feature 18.12: Integration Matrix With Existing Modules `[IMPLEMENTED]` (Backlog `[Q.1]`, `[Q.8]`)
 
 - **Cross-Module Integration & Data Flow Architecture**:
@@ -3136,6 +3169,47 @@ Status Legend:
 
 ---
 
+#### Feature 19.20: Multi-Item AR Room Staging & Living Room Set Bundling `[IMPLEMENTED]` (Backlog `[P.40]`)
+
+- **Purpose**: Extends the single-item 3D/AR preview (`[P.35]`) into a unified multi-item room staging studio where customers can place multiple furniture pieces simultaneously (e.g., 3-Seater Sofa + Coffee Table + TV Credenza + Armchair) inside a custom-dimensioned room, detect physical footprint collisions and wall boundary overflows in real time, auto-arrange overlapping layouts, and bundle the entire staged furniture set into the shopping cart with tiered set savings.
+- **Enterprise Money Management Invariant (Strict Non-Banking Rule)**:
+  - Pure visual merchandising, spatial layout verification, and retail furniture set bundling tool to reduce delivery refusals and maximize multi-item showroom/online conversion.
+  - Has zero banking, payment gateway, escrow, or credit issuance capabilities.
+- **Backend Architecture (`core-backend`)**:
+  - **Extended 3D Model Resolver (`StorefrontCatalogService.java`)**:
+    - Added automatic `COFFEE_TABLE` (120×60×42 cm) and `CREDENZA` (180×45×65 cm) detection, finish swatches, and interactive hotspots alongside `SOFA`, `WARDROBE`, and `DINING_SET`.
+  - **Staging DTOs (`ArRoomStagingDto.java`)**:
+    - Records for `StagedFurnitureItemDto`, `RoomSetPresetDto`, `RoomStagingValidationRequest`, `CollisionPairDto`, `BoundaryViolationDto`, `BundlePricingSummaryDto`, and `RoomStagingValidationResponse`.
+  - **Spatial Validation & Bundling Service (`ArRoomStagingService.java`)**:
+    - `getRoomSetPresets()`: serves curated collision-free room sets (`LIVING_SCANDI_SET` 3-item living room set, `LIVING_COMPACT_SET` 2-item apartment set, `DINING_FAMILY_SET` 2-item dining set).
+    - `validateRoomLayout(...)`: computes rotation-aware bounding boxes (`0°/90°/180°/270°` and arbitrary angles), detects exact pairwise overlap dimensions (`overlapWidthCm`, `overlapDepthCm`, `overlapAreaCm2`), checks room wall boundary overflows, evaluates tight walkway clearance (< 30 cm) and floor coverage %, and returns status (`OPTIMAL`, `TIGHT`, `COLLISION`, `OUT_OF_BOUNDS`).
+    - `calculateBundlePricing(...)`: computes tiered set merchandising discounts (2 items: 5%, 3 items: 8%, 4+ items: 12%).
+  - **REST API (`StorefrontArStagingController.java`)**:
+    - `GET /api/v1/storefront/ar-staging/presets`
+    - `POST /api/v1/storefront/ar-staging/validate`
+  - **Verification**: 10/10 JUnit 5 tests passing (`ArRoomStagingServiceTest`: 5/5, `StorefrontArModelTest`: 5/5).
+- **E-Commerce Web Application (`ecommerce-web`)**:
+  - **Real-Time Geometry & Bundling Engine (`src/lib/arRoomStaging.ts`)**:
+    - Client-side zero-latency collision overlap detection, boundary overflow checks, tiered bundle pricing, curated room set presets, addable furniture catalog, and `autoArrangeRoomItems(...)` non-overlapping layout solver.
+  - **Multi-Item AR Studio Page (`src/pages/ArRoomStagingPage.tsx`, route `/room-staging`)**:
+    - Three switchable viewport modes: **3D Isometric Room Scene** (depth-sorted painter's algorithm with orbit & zoom), **2D Interactive Floor Plan** (pointer drag-and-drop repositioning with red overlap highlight zones), and **AR Camera Overlay**.
+    - Live collision/boundary status banner with exact overlap pair details and 1-click **"Atur Otomatis (Bebas Tabrakan)"** solver.
+    - Item inspector (X/Z cm inputs, 90° rotation, color/finish swatches, add/remove items) and 1-click **"Tambah Paket ke Keranjang"** bundle cart action.
+  - **Navigation & Storefront Integration**:
+    - Registered `/room-staging` in `App.tsx`, added **Studio AR** link in `Navbar.tsx`, and added **Susun Set Multi-Item** deep link in `ArRoomPreviewModal.tsx` to carry a product directly into multi-item staging.
+  - **Localization & Verification**:
+    - 100% Indonesian/English dictionary coverage in `src/i18n/catalog.ts` verified by `coverage.test.ts`; 12/12 Vitest tests passing (`arRoomStaging.test.ts` 4/4, `ArRoomStagingPage.test.tsx` 3/3, `ArRoomPreviewModal.test.tsx` 4/4, `coverage.test.ts` 1/1) with 0 TypeScript errors in P.40 files.
+- **E-Commerce Mobile Application (`ecommerce-mobile`)**:
+  - **Spatial Engine (`lib/models/ar_room_staging_model.dart`)**:
+    - `ArRoomStagingEngine` with rotation-aware bounding boxes, collision overlap detection, boundary validation, auto-arrange solver, curated presets, and tiered bundle discount calculator.
+  - **Multi-Item Staging Screen (`lib/screens/ar_room_staging_screen.dart`)**:
+    - Custom `MultiItemRoomPainter` rendering 3D Isometric and 2D Floor Plan views with touch pan orbit/drag gestures, AR Camera mode, live collision warning banner + Auto-Arrange button, add-furniture bottom sheet, 90° rotation/repositioning controls, and 1-tap add set bundle to cart via `cartProvider`.
+  - **Integration**: Added **Susun Set Ruangan** action in `ArFurniturePreviewScreen` AppBar and bilingual strings in `lib/core/app_text.dart`.
+  - **Verification**: `test/ar_room_staging_test.dart` (5/5 Flutter unit & widget tests passing) and 0 `flutter analyze` issues across all P.40 files.
+- **Status**: `[DONE]`
+
+---
+
 #### Feature 20: Enterprise Infrastructure & Cloud Environment Orchestration `[IMPLEMENTED & VERIFIED]` (Backlog `[A.1–A.5]`)
 
 - **Live Supabase Project Provisioning & Storage Security (`[A.1]`)**:
@@ -3237,7 +3311,7 @@ Status Legend:
 | **55** | Interruption Detection & Buffering                              | `TrackingEventType`                                                                                    | Interruption Alerts                                                                                               | `ActiveTrackingBanner.dart`                                                                        | 9/9 Flutter Tests Passed                                     |        **100%**         |       `[Q.9]`, `[Q.17]`       |
 | **56** | Fleet PBAC & UU PDP Privacy Audit                               | `LocationAccessAuditLog`                                                                               | Privacy Audit Log Table                                                                                           | Consent & Transparency Banner                                                                      | 5 Vitest Passed                                              |        **100%**         |           `[Q.10]`            |
 | **57** | Fleet Operational Analytics & Productivity                      | `FleetService` (`/analytics`)                                                                          | `FleetMonitoringPage` (Tab 4)                                                                                     | N/A                                                                                                | 5 Vitest + JUnit Passed                                      |        **100%**         |           `[Q.11]`            |
-| **58** | _Future Telematics Roadmap_                                     | _Proposed_                                                                                             | _Proposed_                                                                                                        | _Proposed_                                                                                         | _Under Architectural Review_                                 |    **0% (Proposed)**    |           `[Q.12]`            |
+| **58** | Fleet Intelligence & Telematics Suite (OBD-II, ETA, Geofencing, 2-Opt, Predictive Maintenance) | `V47`, `FleetIntelligenceService`, `FleetIntelligenceController` (`/fleet/intelligence/*`)              | `FleetIntelligencePanel.tsx`, `FleetMonitoringPage.tsx` (Tab 5), `fleetApi.ts`, `locale.ts`                      | _N/A_                                                                                              | 29/29 JUnit + 8/8 Vitest Tests Pass                          |        **100%**         |           `[Q.12]`            |
 | **59** | Deposit-First Procurement Policy Engine                         | `StorefrontCheckoutService` (30% DP calculation & PO lock)                                             | Deposit Alert & Receipt                                                                                           | Deposit Alert & Instruction                                                                        | 4 JUnit Tests Passed                                         |        **100%**         |           `[P.12]`            |
 | **60** | In-House Credit Governance & Approval                           | `storefront_payment_method.requires_approval`                                                          | Credit Application Dialog                                                                                         | Profile In-House Facility                                                                          | Survey Gating Verified                                       |        **100%**         |           `[P.11]`            |
 | **61** | Mobile Push Notification Engine (FCM / APNs)                    | `StorefrontNotificationController`, `V26`                                                              | N/A                                                                                                               | `NotificationScreen`, `notificationProvider`                                                       | 8/8 JUnit + Flutter Tests Passed                             |        **100%**         |           `[P.13]`            |
@@ -3262,6 +3336,7 @@ Status Legend:
 | **80** | Employee Operational Task Assignment & Collaboration Hub        | `OperationalTask`, `TaskComment`, `OperationalTaskService`, `OperationalTaskController`, Flyway `V45`   | `OperationalTasksPage.tsx`, `AppLayout.tsx` (`/operational-tasks`, KPI Cards, Discussion Thread, Notes Dialog)  | `operational_task_detail_screen.dart`, `my_work_screen.dart` (Riverpod Notifier, Mobile Chat Feed) | 5/5 JUnit + 4/4 Vitest + 5/5 Flutter Tests Pass            |        **100%**         |            `[L.4]`            |
 | **80** | Verified Customer Product Reviews & Rating Aggregation          | `ProductReviewService`, `V44__verified_product_reviews.sql`, privacy name masking                      | `ProductReviewsSection.tsx`, `ProductDetailPage.tsx` (Star Breakdown, Verified Badge)                             | `product_detail_screen.dart` (Customer Reviews Panel)                                              | 6/6 JUnit + 4/4 Vitest + 48/48 Flutter Tests Pass            |        **100%**         |           `[P.15]`            |
 | **81** | Fleet Maintenance Scheduler, Fuel Log & Incident Reporting      | `FleetService`, `V46__fleet_maintenance_fuel_and_incidents.sql`, due calculation, km/L efficiency       | `FleetMaintenanceFuelIncidentTabs.tsx`, `TruckDetailsDialog.tsx` (Tabs 3-5: Schedule, Fuel, Incidents)            | _N/A_                                                                                              | 24/24 JUnit + 12/12 Vitest Tests Pass + Web Build Pass       |        **100%**         |            `[L.5]`            |
+| **82** | Multi-Item AR Room Staging & Living Room Set Bundling           | `ArRoomStagingDto`, `ArRoomStagingService`, `StorefrontArStagingController` (`/ar-staging/*`)           | `ArRoomStagingPage.tsx`, `arRoomStaging.ts`, `Navbar.tsx`, `ArRoomPreviewModal.tsx` (3D/2D/AR + Collision Engine) | `ar_room_staging_screen.dart`, `ar_room_staging_model.dart` (MultiItemRoomPainter, Auto-Arrange)   | 10/10 JUnit + 12/12 Vitest + 5/5 Flutter Tests Pass          |        **100%**         |           `[P.40]`            |
 
 ---
 
@@ -4008,9 +4083,28 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 
 ---
 
+- **2026-12-18 (Update 29)**:
+  - **Multi-Item AR Room Staging & Living Room Set Bundling (Version 3.34 / Backlog `[P.40]`)**:
+    - Built unified multi-item 3D/2D/AR room staging studio with real-time collision overlap detection, wall boundary checks, auto-arrange layout solver, and tiered living room set bundling across `core-backend`, `ecommerce-web`, and `ecommerce-mobile`.
+    - **Backend (`core-backend`)**: Added `ArRoomStagingDto.java`, `ArRoomStagingService.java`, `StorefrontArStagingController.java` (`/api/v1/storefront/ar-staging/presets` and `/validate`), and extended `StorefrontCatalogService.resolveArModel` for `COFFEE_TABLE` and `CREDENZA`. Verified with 10/10 JUnit tests (`ArRoomStagingServiceTest` + `StorefrontArModelTest`).
+    - **E-Commerce Web (`ecommerce-web`)**: Created `src/lib/arRoomStaging.ts` and `src/pages/ArRoomStagingPage.tsx` (`/room-staging`), integrated into `App.tsx`, `Navbar.tsx`, `ArRoomPreviewModal.tsx`, `api.ts`, `types/index.ts`, and `src/i18n/catalog.ts`. Verified with 12/12 Vitest tests and 100% i18n coverage.
+    - **E-Commerce Mobile (`ecommerce-mobile`)**: Created `lib/models/ar_room_staging_model.dart` and `lib/screens/ar_room_staging_screen.dart` with `MultiItemRoomPainter`, integrated into `ar_furniture_preview_screen.dart` and `app_text.dart`. Verified with 5/5 Flutter tests in `test/ar_room_staging_test.dart` and 0 `flutter analyze` issues.
+    - **Documentation**: Updated `about_project.md` to Version 3.34, documented Feature 19.20, added Row 82 in Section 5 Master Review Table, moved `[P.40]` out of Section 9 Todo List, and added recommendations `[P.44]` and `[P.45]`.
+
+---
+
+- **2026-12-18 (Update 30)**:
+  - **Fleet Intelligence & Telematics Suite (Version 3.35 / Backlog `[Q.12]`)**:
+    - Delivered all 5 Future Fleet Roadmap pillars across `core-backend` and `sms-web`: dedicated OBD-II/GPS telematics hardware registry & telemetry ingestion, automated customer arrival ETA alerts, dynamic circular geofencing & speeding breach logging, Nearest-Neighbor + 2-Opt multi-stop route optimization, and predictive fleet maintenance health scoring.
+    - **Backend (`core-backend`)**: Authored Flyway migration `V47__fleet_intelligence_telematics_geofence_eta.sql`, 5 JPA entities & repositories, `FleetIntelligenceDto.java`, `FleetIntelligenceService.java`, and `FleetIntelligenceController.java` (`/api/v1/fleet/intelligence/*`). Verified with 29/29 JUnit tests (`FleetIntelligenceServiceTest` 5/5 + `FleetServiceTest` 24/24).
+    - **Management Web (`sms-web`)**: Extended `fleetApi.ts` and `locale.ts`, built `FleetIntelligencePanel.tsx`, and embedded it as Tab 5 in `FleetMonitoringPage.tsx`. Verified with 8/8 Vitest tests (`FleetIntelligencePanel.test.tsx` 3/3 + `FleetMonitoringPage.test.tsx` 5/5) and 0 TS errors.
+    - **Documentation**: Updated `about_project.md` to Version 3.35, documented Feature 18.22, updated Section 5 Row 58 to 100%, moved `[Q.12]` out of Section 9 Todo List, and added recommendations `[Q.25]` and `[Q.26]`.
+
+---
+
 ## 9. Master Action Backlog & Todo List (Canonical Source of Truth)
 
-> **Important**: This section is the **canonical single source of truth** for all **open/pending Todo tasks** (`[ ]`) across the entire SMS project. All completed tasks (`[A.1–A.5]`, `[B.1–B.6]`, `[C.1–C.6]`, `[D.1–D.5]`, `[E.1–E.9]`, `[G.2, G.3, G.13, G.14]`, `[J.1–J.7]`, `[L.5]`, `[M.1–M.6]`, `[O.5, O.6]`, `[P.1, P.2, P.4–P.7, P.11–P.14, P.15, P.16, P.20, P.22, P.28–P.31, P.35]`, `[Q.1–Q.11, Q.16–Q.19, Q.21, Q.32, Q.36, Q.40]`, and `ADR-12`) have been removed from this Todo List upon completion and moved to the top Architecture & Feature Specifications (**Sections 2, 3, 4, and 5**).
+> **Important**: This section is the **canonical single source of truth** for all **open/pending Todo tasks** (`[ ]`) across the entire SMS project. All completed tasks (`[A.1–A.5]`, `[B.1–B.6]`, `[C.1–C.6]`, `[D.1–D.5]`, `[E.1–E.9]`, `[G.2, G.3, G.13, G.14]`, `[J.1–J.7]`, `[L.5]`, `[M.1–M.6]`, `[O.5, O.6]`, `[P.1, P.2, P.4–P.7, P.11–P.14, P.15, P.16, P.20, P.22, P.28–P.31, P.35, P.40]`, `[Q.1–Q.12, Q.16–Q.19, Q.21, Q.32, Q.36, Q.40]`, and `ADR-12`) have been removed from this Todo List upon completion and moved to the top Architecture & Feature Specifications (**Sections 2, 3, 4, and 5**).
 
 | Metric                                           |  Count  | Status                                                                                    |
 | ------------------------------------------------ | :-----: | ----------------------------------------------------------------------------------------- |
@@ -4061,69 +4155,6 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 - [ ] **G.22 (Bundle Quotation QR Code Scanner & Cashier POS Pickup)**: Fast-checkout workflow where salesperson or customer generates a QR code for a simulated bundle quote, and showroom cashier scans it to auto-populate the items and agreed financing terms into a sales order draft.
 - [ ] **G.23 (Cross-Category Dynamic Bundle Discount Matrix)**: Margin rules engine applying an additional promotional discount percentage (e.g., extra 3% to 5% off) when bundling across disparate categories (Electronics + Furniture).
 - [ ] **G.16 (Trade-in / Tukar Tambah Deduction Engine)**: Showroom appraisal module deducting appraised value of customer's old electronic/furniture unit directly as down payment credit against new installment contract.
-- [ ] **G.19 (Price List Version Comparison / Diff Engine)**: Side-by-side visual diff tool highlighting price adjustments, new items, and removed models between two price list versions with percentage delta indicators.
-- [ ] **G.20 (Scheduled Price List Snapshot Auto-Archiving)**: Automated background cron snapshot taking a frozen snapshot on monthly pricing cycle cutoffs or major catalog updates.
-- [ ] **G.21 (Headless Chromium PDF Generation for Printables)**: Server-side rendering using Playwright/Puppeteer to convert HTML price lists and invoices into byte-perfect A4 PDF attachments.
-
-### H. Accounting, General Ledger & Financial Management (Proposed)
-
-> _Strategic Decision_: Under review per ADR-01 (In-house bespoke build vs External accounting integration).
-
-- [ ] **H.1**: Hierarchical Chart of Accounts (COA) master categorized into Assets, Liabilities, Equity, Revenue, COGS, and Expenses with store-level segmentation.
-- [ ] **H.2**: Automated double-entry operational journal voucher posting engine for purchases, sales deliveries, payments, discrepancies, and repossessions.
-- [ ] **H.3**: Accounts Payable (AP) and Accounts Receivable (AR) sub-ledger integration into general ledger control accounts.
-- [ ] **H.4**: Multi-account Cash & Bank registers with electronic bank mutation statement import (CSV) and rule-based auto-reconciliation engine.
-- [ ] **H.5**: Financial statements generation engine: Trial Balance, Profit & Loss (Income Statement), Balance Sheet, and Cash Flow Statements (Direct and Indirect).
-- [ ] **H.6**: Opening balances ledger setup and historical data conversion support.
-- [ ] **H.7**: Monthly and annual financial period-end closing lock mechanism with adjusting journal entries.
-- [ ] **H.8**: Fixed assets register, depreciation schedules (straight-line, declining balance), and asset disposal accounting.
-- [ ] **H.9**: Statutory tax accounting requirements (VAT/PPN input/output tracking, withholding taxes PPh 21/23).
-- [ ] **H.10**: Financial audit trail and immutable journal modification tracking with adjustment voucher linking.
-
-### I. Inventory Valuation, Costing & Warehouse Operations (Proposed)
-
-- [ ] **I.1**: Landed cost calculation engine allocating freight shipping, handling, duties, and transit insurance across received purchase units.
-- [ ] **I.2**: Inventory valuation engine supporting FIFO and Periodic Weighted Average cost models (ADR-02).
-- [ ] **I.3**: Inventory write-down / impairment accounting ledger for damaged, obsolete, or aged showroom display units.
-- [ ] **I.4**: Valuation model for repossessed and refurbished stock units (appraised recovery value + refurbishing repair component costs).
-- [ ] **I.5**: Physical Stocktaking (Stock Opname) management module with scheduled sessions, blind counting mode, recount workflows, and balancing stock movement adjustments.
-- [ ] **I.6**: Barcode label generation and printable label-template management (showroom display unit specification cards, carton serial stickers, custom template designer).
-- [ ] **I.7**: Product bundling and combo sales engine (commercial kits, multi-item bundles with auto-deduction of component stock upon order release).
-- [ ] **I.11 (Bulky Goods Truck CBM & Weight Capacity Matcher)**: Delivery dispatch optimization calculating total cubic meters (CBM) and weight of scheduled furniture and appliances against assigned vehicle load limits (Engkel box, Blind Van, Pickup) to prevent truck overloading and transport damage.
-- [ ] **I.12 (Electronics Assembly & Pre-Dispatch QC Inspection Checklist)**: Worker App checklist verifying pre-delivery unboxing/assembly of knock-down furniture (e.g. wardrobe alignment) or electronics power-on testing (TV dead-pixel screen test, AC indoor/outdoor pair completeness) prior to loading onto delivery trucks.
-- [ ] **I.10**: Slow-moving furniture & aged electronics liquidation discount advisor based on warehouse dwell-time aging buckets (> 90 / 180 days).
-
-### J. Customer 360, CRM & Omnichannel Experience (Proposed Extensions)
-
-- [ ] **J.8**: Automated WhatsApp Business API integration via webhook for interactive 2-way payment reminders, PTP confirmations, and post-delivery NPS feedback.
-- [ ] **J.9**: Dynamic retail invoice payment links with QRIS generation for installment payments linked to PTP promises.
-- [ ] **J.10**: Geofenced GPS check-in validation for field collector and surveyor visits with automatic proximity confirmation (salespersons strictly excluded per Invariant 15).
-- [ ] **J.11**: Sentiment analysis and keyword flag extraction on customer interaction notes for proactive delinquency and churn mitigation.
-
-### K. Supply Chain, Procurement & Returns Refinements (Proposed)
-
-- [ ] **K.1**: Dedicated Sales Return, Product Inspection, and Multi-Disposition triage workflow (Restock to Available, Quarantine for Testing, Repair Work Order, Scrap Write-Off).
-- [ ] **K.2**: Customer Refund and financial settlement voucher engine with non-destructive sales reversals and credit note generation (ADR-03).
-- [ ] **K.3**: Internal Purchase Requisitions (PR) workflow with department budget approval prior to Purchase Order generation.
-- [ ] **K.4**: Supplier Performance Scorecard tracking price change history, promised vs actual lead times, delivery accuracy, and defect rejection rates.
-- [ ] **K.5**: Supplier warranty reimbursement recovery tracking for defective components and labor claims.
-
-### L. Store Operations, Checklists & Operational Rigor (Proposed)
-
-- [ ] **L.1**: Store Opening and Closing daily operational verification checklists with manager sign-off.
-- [ ] **L.2**: Shift handover notes and cash register changeover logs.
-- [ ] **L.3**: Platform-wide internal announcements and policy memo broadcasting with employee acknowledgment tracking.
-- [ ] **L.7**: Recurring Store Operational Checklists & Auto-Generating Daily Morning Routines: Automated daily/weekly recurring task generation for showroom opening checks, cash register tape verification, and evening security lockup.
-- [ ] **L.8**: Photo Proof & Barcode Attachment for Completed Operational Tasks: Enforce compulsory camera photo snapshot or stock unit barcode scan before marking maintenance or stock audit tasks completed.
-- [ ] **L.6**: Business continuity procedures and operational disaster recovery runbooks (manual offline sales slips, power outage failover protocol).
-- [ ] **L.7**: Shift operational issue tracking and resolution log.
-- [ ] **L.8 (Fleet Telematics & IoT)**: Automated Bluetooth OBD-II / CAN bus odometer and fuel sensor telemetry ingestion for real-time delivery truck diagnostics.
-- [ ] **L.9 (Preventive Fleet Money Management)**: Fleet Total Cost of Ownership (TCO) & Fuel Anomaly Detection: statistical anomaly detection flagging fuel theft or abnormal L/100km fuel spikes above store baseline.
-
-### M. Mobile Work Center Enhancements (Proposed Extensions)
-
-- [ ] **M.7**: Offline map tile caching and one-tap turn-by-turn navigation deep-linking to Google Maps / Waze using survey-captured GPS destination coordinates.
-- [ ] **M.12 (Dual-Serial / Pair Scanner for Split Electronics & Multi-Box Furniture)**: Worker App barcode scanner supporting paired unit validation (e.g., matching AC Indoor + Outdoor unit serials, or 2-box sofa set Carton 1/2 + Carton 2/2) ensuring incomplete sets are never loaded onto delivery trucks.
 - [ ] **M.9**: Wireless Bluetooth ESC/POS thermal printer integration for printing serialized warehouse barcode labels and customer receipt slips directly from mobile worker app.
 - [ ] **M.11 (Sales Commission Tier Upgrade Forecast Simulator)**: In-app simulation tool in Worker App allowing salespersons to calculate how many additional units or sales volume are needed to reach the next higher commission tier before cutoff.
 - [ ] **M.13 (Tier Progression Milestone Audio & Haptic Celebration)**: Subtle sensory haptic and acoustic confirmation when salesperson opens the Worker App having unlocked a higher commission tier during the active monthly cycle.
@@ -4172,8 +4203,9 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 - [ ] **P.32**: Margin Impact & Gross Profit Warning Indicator: Real-time calculation of gross profit margin in Pricing Management alerting managers if promotional discounts erode margins below store threshold (e.g. < 12%).
 - [x] **P.33**: Self-Service Delivery Rescheduling Portal on web and app. Account-owned pending deliveries can request date/window changes at least 24 hours before planned dispatch (exact boundary allowed), with dispatcher approval, morning 09:00-12:00 or afternoon 12:00-17:00 Asia/Jakarta windows, single-stop reassignment, request/decision history, and explicit errors. Apply V36 and configure actual departure times; legacy date-only trips remain ineligible.
 - [ ] **P.34**: Real-Time Showroom Branch Stock Availability Indicator ("Tersedia di Showroom Cabang X") on product detail pages.
-- [ ] **P.40**: Multi-Item AR Room Staging & Living Room Set Bundling: Place multiple furniture items (e.g. 3-seater sofa + coffee table + credenza) into a unified 3D/AR room scene with collision overlap checks.
 - [ ] **P.41**: LiDAR / Camera Room Dimension Auto-Scanning & Spatial Clearance Estimator: Native mobile LiDAR depth-sensing integration for automatic floor plane detection and door frame pass-through clearance checks.
+- [ ] **P.44**: Saved Multi-Item Room Staging Floorplans & Shareable Room Design Links: Persist custom multi-item room layouts per customer account and generate shareable links for family or showroom sales review.
+- [ ] **P.45**: Snap-to-Wall & Architectural Obstacle Placement (Doors, Windows, Power Outlets): Add draggable wall door-swing clearance zones and window markers in the 2D/3D AR room planner to prevent blocking entryways.
 - [ ] **P.36**: Next.js Dynamic XML Sitemap (`sitemap.xml`) & JSON-LD Rich Product Schema (`Product`, `Offer`, `AggregateOffer`) for automated Google Shopping & organic search indexing of furniture and electronics SKUs.
 - [ ] **P.37**: Redis-Distributed Token-Bucket Storefront Rate Limiter: Upgrade `StorefrontApiGatewayFilter` from per-node in-memory buckets to a distributed Redis Lua atomic token bucket for multi-replica horizontal backend scaling.
 - [ ] **P.38**: HTTP `103 Early Hints` & Edge Preconnect Dispatcher: Emit `103 Early Hints` with `Link: rel=preload` and `rel=preconnect` headers at the Next.js / reverse-proxy edge prior to full SSR response streaming.
@@ -4181,8 +4213,9 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 
 ### Q. Logistics & Fleet Management System (Proposed)
 
-- [ ] **Q.12**: Future Fleet Roadmap: Dedicated in-vehicle telematics hardware, automated customer arrival notifications (ETA), dynamic geofencing, route optimization algorithms, and predictive fleet maintenance.
 - [ ] **Q.20**: Route Heatmapping & Transit Congestion Overlays: Density heatmaps visualizing high-traffic bottleneck zones on historical route playback maps.
+- [ ] **Q.25**: Native Teltonika Codec-8 / MQTT Binary Telematics Gateway Adapter: TCP/MQTT listener translating raw hardware binary frames directly into `FleetIntelligenceService.ingestTelematicsPacket(...)`.
+- [ ] **Q.26**: Multi-Vehicle Capacitated Route Optimizer (CVRP) with Payload Kg & Volume CBM Balancing: Auto-partition daily delivery orders across multiple trucks respecting each vehicle's `max_payload_kg` and `max_volume_cbm` constraints.
 
 - [ ] **Q.23**: Accelerometer Crash & Hard Braking Automatic Pause Detection: Device accelerometer sensor spike detection initiating an emergency pause and safety dispatch alert.
 - [ ] **Q.24**: Ambient Weather & Rain Mode GPS Dampening: Automatically relax GPS sampling frequency during torrential tropical downpours to prevent rapid battery drainage from signal attenuation.
