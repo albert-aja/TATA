@@ -57,6 +57,7 @@ import {
 import { exportToExcel } from "../../lib/exportExcel";
 import type { PriceListItem, PriceListVersion } from "./types";
 import { formatCurrency, formatDate, formatNumber, t } from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 function formatLocalizedDate(dateStr?: string | null): string {
   if (!dateStr) return "-";
@@ -166,7 +167,7 @@ export default function PriceListPage() {
     const printUrl = `/api/documents/print/price-list?storeId=${encodeURIComponent(
       activeStoreId
     )}&groupBy=${encodeURIComponent(groupBy)}&validFrom=${encodeURIComponent(validFromDate)}`;
-    window.open(printUrl, "_blank");
+    openProtectedDocument(printUrl);
   };
 
   // Handle Server-Side A4 PDF Download via Headless Chromium (G.21)

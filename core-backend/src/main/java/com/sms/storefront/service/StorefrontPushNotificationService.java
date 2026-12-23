@@ -206,8 +206,10 @@ public class StorefrontPushNotificationService {
     }
 
     @Transactional
-    public void markAsRead(String notificationId) {
-        notificationLogRepository.findById(notificationId).ifPresent(n -> {
+    public void markAsRead(String notificationId, String customerId) {
+        notificationLogRepository.findById(notificationId)
+                .filter(n -> n.getCustomer() != null && String.valueOf(n.getCustomer().getId()).equals(customerId))
+                .ifPresent(n -> {
             n.setRead(true);
             n.setReadAt(Instant.now());
             notificationLogRepository.save(n);

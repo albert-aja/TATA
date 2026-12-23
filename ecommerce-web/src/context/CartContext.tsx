@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Cart, ProductSummary } from '../types';
 import { storefrontApi } from '../services/api';
@@ -16,6 +17,7 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useI18n();
   const { user } = useAuth();
   const previousCustomerId = useRef<string | null>(null);
   const [cart, setCart] = useState<Cart>({
@@ -54,6 +56,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const updated = await storefrontApi.addToCart(variantId, quantity, fallbackProduct);
       setCart(updated);
+    } catch (err) {
+      alert(t('Keranjang gagal diperbarui. Silakan coba lagi.'));
+      throw err;
     } finally {
       setIsLoading(false);
     }
@@ -64,6 +69,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const updated = await storefrontApi.updateCartItem(itemId, quantity);
       setCart(updated);
+    } catch (err) {
+      alert(t('Keranjang gagal diperbarui. Silakan coba lagi.'));
+      throw err;
     } finally {
       setIsLoading(false);
     }
@@ -74,6 +82,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const updated = await storefrontApi.removeCartItem(itemId);
       setCart(updated);
+    } catch (err) {
+      alert(t('Keranjang gagal diperbarui. Silakan coba lagi.'));
+      throw err;
     } finally {
       setIsLoading(false);
     }

@@ -11,6 +11,8 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     Optional<SalesOrder> findByNumber(String number);
 
+    List<SalesOrder> findByCustomer_IdOrCustomer_PrimaryEmailIgnoreCaseOrderByCreatedAtDesc(UUID customerId, String email);
+
     @Query("""
             select so from SalesOrder so
             where (:storeId is null or so.store.id = :storeId)

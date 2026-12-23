@@ -7,6 +7,8 @@ import com.sms.storefront.model.StorefrontPaymentMethod;
 import com.sms.storefront.service.StorefrontCheckoutService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StorefrontCheckoutController {
 
     private final StorefrontCheckoutService checkoutService;
+    private final com.sms.storefront.service.StorefrontOrderAccess orderAccess;
 
     @GetMapping("/payment-methods")
     public List<StorefrontPaymentMethod> getPaymentMethods() {
@@ -32,8 +35,10 @@ public class StorefrontCheckoutController {
     }
 
     @PostMapping
-    public CheckoutResponse processCheckout(@Valid @RequestBody CheckoutRequest request) {
-        return checkoutService.processCheckout(request);
+    public CheckoutResponse processCheckout(@Valid @RequestBody CheckoutRequest request,
+                                            @AuthenticationPrincipal Jwt jwt) {
+        return checkoutService.processCheckout(request,
+                jwt == null ? null : orderAccess.identity(jwt).customerId());
     }
 }
 

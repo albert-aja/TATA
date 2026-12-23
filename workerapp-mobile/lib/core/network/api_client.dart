@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import '../storage/token_storage.dart';
+import 'supabase_auth.dart';
 
 
 class ApiClient {
@@ -14,9 +15,11 @@ class ApiClient {
   }
 
   final Dio _dio;
+  final SupabaseAuth _auth;
 
-  ApiClient({String? baseUrl})
-    : _dio = Dio(
+  ApiClient({String? baseUrl, SupabaseAuth? auth})
+    : _auth = auth ?? SupabaseAuth(),
+      _dio = Dio(
         BaseOptions(
           baseUrl: baseUrl ?? defaultBaseUrl,
           connectTimeout: const Duration(seconds: 15),
@@ -36,12 +39,35 @@ class ApiClient {
           }
           return handler.next(options);
         },
-        onError: (DioException e, handler) {
-          // Can handle 401 unauthenticated if needed
+        onError: (DioException e, handler) async {
+          // Access tokens are short-lived: refresh once, then repeat the call.
+          if (e.response?.statusCode == 401 &&
+              e.requestOptions.extra['retried'] != true &&
+              await _refreshToken()) {
+            e.requestOptions.extra['retried'] = true;
+            try {
+              return handler.resolve(await _dio.fetch(e.requestOptions));
+            } on DioException catch (retryError) {
+              return handler.next(retryError);
+            }
+          }
           return handler.next(e);
         },
       ),
     );
+  }
+
+  Future<bool> _refreshToken() async {
+    try {
+      final refreshToken = await TokenStorage.getRefreshToken();
+      if (refreshToken == null) return false;
+      final session = await _auth.refresh(refreshToken);
+      await TokenStorage.saveToken(session.accessToken);
+      await TokenStorage.saveRefreshToken(session.refreshToken);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Dio get dio => _dio;

@@ -12,9 +12,6 @@ import {
   OrderDetail,
   CustomerProfile,
   PickupPass,
-  StagePickupData,
-  VerifyHandoverData,
-  HandoverResult,
   DeliverySchedule,
   DeliveryRescheduleRequest,
   WishlistItem,
@@ -114,7 +111,13 @@ API.interceptors.request.use((config) => {
   return config;
 });
 
-// Fallback Mock Data for standalone frontend resilience
+// Offline demo data. Only used by `npm run dev` with VITE_DEMO_MODE=true: a build never fakes a result.
+export const DEMO_MODE = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE === 'true';
+
+function requireDemo(error: unknown): void {
+  if (!DEMO_MODE) throw error;
+}
+
 const MOCK_CATEGORIES: Category[] = [
   { id: 'cat-1', name: 'Elektronik Rumah', code: 'ELEC-HOME', description: 'Kulkas, AC, Mesin Cuci hemat energi', imageUrl: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=600&q=80', productCount: 24 },
   { id: 'cat-2', name: 'Smart TV & Audio', code: 'TV-AUDIO', description: '4K OLED Smart TV & Home Theater', imageUrl: 'https://images.unsplash.com/photo-1593784991095-a205069470b6?auto=format&fit=crop&w=600&q=80', productCount: 18 },
@@ -265,8 +268,9 @@ export const storefrontApi = {
   async getBanners(): Promise<Banner[]> {
     try {
       const res = await API.get('/banners');
-      return res.data && res.data.length > 0 ? res.data : MOCK_BANNERS;
-    } catch {
+      return res.data;
+    } catch (error) {
+      requireDemo(error);
       return MOCK_BANNERS;
     }
   },
@@ -274,8 +278,9 @@ export const storefrontApi = {
   async getCategories(): Promise<Category[]> {
     try {
       const res = await API.get('/categories');
-      return res.data && res.data.length > 0 ? res.data : MOCK_CATEGORIES;
-    } catch {
+      return res.data;
+    } catch (error) {
+      requireDemo(error);
       return MOCK_CATEGORIES;
     }
   },
@@ -290,8 +295,9 @@ export const storefrontApi = {
   }): Promise<ProductSummary[]> {
     try {
       const res = await API.get('/products', { params });
-      return res.data && res.data.length > 0 ? res.data : MOCK_PRODUCTS;
-    } catch {
+      return res.data;
+    } catch (error) {
+      requireDemo(error);
       let filtered = [...MOCK_PRODUCTS];
       if (params?.query) {
         const q = params.query.toLowerCase();
@@ -308,7 +314,8 @@ export const storefrontApi = {
     try {
       const res = await API.get(`/products/${id}`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const p = MOCK_PRODUCTS.find(x => x.id === id) || MOCK_PRODUCTS[0];
       return {
         ...p,
@@ -355,7 +362,8 @@ export const storefrontApi = {
     try {
       const res = await API.get('/cart');
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const local = localStorage.getItem('sms_mock_cart');
       if (local) return JSON.parse(local);
       return {
@@ -373,7 +381,8 @@ export const storefrontApi = {
     try {
       const res = await API.post('/cart/items', { variantId, quantity });
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       // Local cart management
       const current = await this.getCart();
       const existing = current.items.find(i => i.variantId === variantId);
@@ -408,7 +417,8 @@ export const storefrontApi = {
     try {
       const res = await API.put(`/cart/items/${itemId}?quantity=${quantity}`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const current = await this.getCart();
       if (quantity <= 0) {
         current.items = current.items.filter(i => i.itemId !== itemId);
@@ -448,8 +458,9 @@ export const storefrontApi = {
   async getPaymentMethods(): Promise<PaymentMethod[]> {
     try {
       const res = await API.get('/checkout/payment-methods');
-      return res.data && res.data.length > 0 ? res.data : MOCK_PAYMENT_METHODS;
-    } catch {
+      return res.data;
+    } catch (error) {
+      requireDemo(error);
       return MOCK_PAYMENT_METHODS;
     }
   },
@@ -457,8 +468,9 @@ export const storefrontApi = {
   async getPickupBranches(): Promise<PickupBranch[]> {
     try {
       const res = await API.get('/checkout/pickup-branches');
-      return res.data && res.data.length > 0 ? res.data : MOCK_BRANCHES;
-    } catch {
+      return res.data;
+    } catch (error) {
+      requireDemo(error);
       return MOCK_BRANCHES;
     }
   },
@@ -468,7 +480,8 @@ export const storefrontApi = {
       const res = await API.post('/checkout', payload);
       this.clearCart();
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       // Local simulated checkout response with dual-axis fulfillment
       const cart = await this.getCart();
       const orderNum = 'SO-WEB-' + Math.floor(100000 + Math.random() * 900000);
@@ -568,7 +581,8 @@ export const storefrontApi = {
         : `/orders/number/${encodeURIComponent(orderIdOrNumber)}`;
       const res = await API.get(path);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const stored = JSON.parse(localStorage.getItem('sms_mock_orders') || '[]');
       const found = stored.find((o: any) => o.orderId === orderIdOrNumber || o.orderNumber === orderIdOrNumber);
       if (found) {
@@ -596,7 +610,8 @@ export const storefrontApi = {
     try {
       const res = await API.post(`/orders/${orderId}/pay`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const stored = JSON.parse(localStorage.getItem('sms_mock_orders') || '[]');
       const found = stored.find((o: any) => o.orderId === orderId || o.orderNumber === orderId);
       if (found) {
@@ -615,7 +630,8 @@ export const storefrontApi = {
     try {
       const res = await API.get(`/pickup/pass/${orderNumber}`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const stored = JSON.parse(localStorage.getItem('sms_mock_orders') || '[]');
       const found = stored.find((o: any) => o.orderNumber === orderNumber || o.orderId === orderNumber);
       return {
@@ -648,47 +664,13 @@ export const storefrontApi = {
     }
   },
 
-  async stagePickup(data: StagePickupData): Promise<PickupPass> {
-    try {
-      const res = await API.post('/pickup/stage', data);
-      return res.data;
-    } catch {
-      const pass = await this.getPickupPass(data.orderNumber);
-      pass.stagingStatus = 'READY_FOR_PICKUP';
-      pass.stagingRackLocation = data.stagingRackLocation;
-      pass.stagedAt = new Date().toISOString();
-      pass.readyForCollection = true;
-      return pass;
-    }
-  },
-
-  async verifyHandover(data: VerifyHandoverData): Promise<HandoverResult> {
-    try {
-      const res = await API.post('/pickup/verify-handover', data);
-      return res.data;
-    } catch {
-      return {
-        success: true,
-        orderNumber: data.pickupPassCode.includes('SO-') ? data.pickupPassCode : 'SO-WEB-999888',
-        groupNumber: 1,
-        fulfillmentGroupId: 'fg-mock-pickup',
-        pickupPassCode: data.pickupPassCode,
-        handedOverAt: new Date().toISOString(),
-        staffEmployeeName: data.staffEmployeeName,
-        customerName: data.recipientIdentityName || 'Pelanggan',
-        recipientIdentityName: data.recipientIdentityName || 'Pelanggan',
-        settledAmount: data.settleRemainingBalance ? 1050000 : 0,
-        message: 'Verifikasi serah terima pesanan berhasil diselesaikan.',
-      };
-    }
-  },
-
   // ================= Wishlist & Saved Items (P.16) =================
   async getWishlist(): Promise<WishlistSummary> {
     try {
       const res = await API.get('/wishlist');
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       return getMockWishlistSummary();
     }
@@ -704,6 +686,7 @@ export const storefrontApi = {
       });
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       const existingIdx = _mockWishlistItems.findIndex((i) => i.productId === productId);
       if (existingIdx !== -1) {
@@ -743,6 +726,7 @@ export const storefrontApi = {
     try {
       await API.delete(`/wishlist/items/${itemId}`);
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       _mockWishlistItems = _mockWishlistItems.filter((i) => i.id !== itemId);
     }
@@ -752,6 +736,7 @@ export const storefrontApi = {
     try {
       await API.delete(`/wishlist/products/${productId}`);
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       _mockWishlistItems = _mockWishlistItems.filter((i) => i.productId !== productId);
     }
@@ -762,6 +747,7 @@ export const storefrontApi = {
       const res = await API.get(`/wishlist/check/${productId}`);
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       const item = _mockWishlistItems.find((i) => i.productId === productId);
       return { wishlisted: !!item, itemId: item?.id };
@@ -773,6 +759,7 @@ export const storefrontApi = {
       const res = await API.post(`/wishlist/items/${itemId}/move-to-cart`);
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       const item = _mockWishlistItems.find((i) => i.id === itemId);
       if (item) {
@@ -796,6 +783,7 @@ export const storefrontApi = {
       });
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken || (axios.isAxiosError(error) && error.response)) throw error;
       const item = _mockWishlistItems.find((i) => i.id === itemId);
       if (!item) throw new Error('Item not found');
@@ -812,7 +800,8 @@ export const storefrontApi = {
     try {
       const res = await API.get<ProductReviewSummary>(`/reviews/products/${productId}`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       return getMockReviews(productId);
     }
   },
@@ -821,7 +810,8 @@ export const storefrontApi = {
     try {
       const res = await API.get<ReviewEligibility>(`/reviews/eligibility/${productId}`);
       return res.data;
-    } catch {
+    } catch (error) {
+      requireDemo(error);
       const profile = await this.getProfile().catch(() => null);
       if (!profile) {
         return { eligible: false, alreadyReviewed: false, reason: "AUTH_REQUIRED" };
@@ -841,6 +831,7 @@ export const storefrontApi = {
       const res = await API.post<ProductReviewItem>('/reviews', payload);
       return res.data;
     } catch (error) {
+      requireDemo(error);
       if (accessToken && axios.isAxiosError(error) && error.response) throw error;
       const profile = await this.getProfile().catch(() => ({
         customerId: 'mock-customer-1',

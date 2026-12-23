@@ -74,6 +74,7 @@ export const CheckoutPage: React.FC = () => {
         }
       } catch (err) {
         console.error(err);
+        alert(t("Metode pembayaran gagal dimuat. Silakan muat ulang."));
       } finally {
         setLoading(false);
       }

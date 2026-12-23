@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/product_model.dart';
 import '../models/cart_model.dart';
@@ -17,6 +18,10 @@ import 'wishlist_share_links.dart';
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
+
+  /// Sample data for offline demos: debug builds with --dart-define=DEMO_MODE=true.
+  /// A release build never turns a failed call into a made-up result.
+  static bool demoMode = kDebugMode && const bool.fromEnvironment('DEMO_MODE');
 
   late final Dio _dio;
   late final Dio _publicDio;
@@ -108,7 +113,9 @@ class ApiClient {
     final variants = data['variants'] as List?;
     return ProductSummary.fromJson({
       ...data,
-      'primaryImageUrl': images != null && images.isNotEmpty ? images.first : '',
+      'primaryImageUrl': images != null && images.isNotEmpty
+          ? images.first
+          : '',
       'primaryVariantId': variants != null && variants.isNotEmpty
           ? (variants.first as Map)['id']
           : null,
@@ -365,7 +372,10 @@ class ApiClient {
       final random = Random.secure();
       sessionId =
           'mobile-${DateTime.now().millisecondsSinceEpoch}-${random.nextInt(1 << 32)}';
-      if (!await preferences.setString('storefront_cart_session_id', sessionId)) {
+      if (!await preferences.setString(
+        'storefront_cart_session_id',
+        sessionId,
+      )) {
         throw StateError('Unable to persist guest session');
       }
     }
@@ -441,7 +451,9 @@ class ApiClient {
           .map((e) => ProductSummary.fromJson(e))
           .toList();
       if (list.isNotEmpty) return list;
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
 
     var filtered = _mockProducts;
     if (query != null && query.isNotEmpty) {
@@ -461,7 +473,9 @@ class ApiClient {
     try {
       final response = await _dio.get('/cart', options: await _cartOptions());
       return Cart.fromJson(Map<String, dynamic>.from(response.data as Map));
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
     final subtotal = _cartItems.fold<double>(0.0, (sum, i) => sum + i.subtotal);
     final tax = (subtotal * 0.11).roundToDouble();
     return Cart(
@@ -489,8 +503,11 @@ class ApiClient {
         );
         return Cart.fromJson(Map<String, dynamic>.from(response.data as Map));
       } on DioException catch (error) {
-        if (error.response != null) rethrow;
+        if (!demoMode || error.response != null) rethrow;
       }
+    }
+    if (!demoMode) {
+      throw StateError('Product has no purchasable variant');
     }
     final existingIdx = _cartItems.indexWhere((i) => i.variantId == product.id);
     if (existingIdx != -1) {
@@ -525,7 +542,7 @@ class ApiClient {
       );
       return Cart.fromJson(Map<String, dynamic>.from(response.data as Map));
     } on DioException catch (error) {
-      if (error.response != null) rethrow;
+      if (!demoMode || error.response != null) rethrow;
     }
     if (quantity <= 0) {
       _cartItems.removeWhere((i) => i.itemId == itemId);
@@ -547,7 +564,9 @@ class ApiClient {
           )
           .where((method) => method.enabled)
           .toList();
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
     return _mockPaymentMethods;
   }
 
@@ -561,7 +580,9 @@ class ApiClient {
           )
           .where((branch) => branch.active)
           .toList();
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
     return _mockBranches;
   }
 
@@ -621,7 +642,7 @@ class ApiClient {
       _cartItems.clear();
       return order;
     } on DioException catch (error) {
-      if (error.response != null) rethrow;
+      if (!demoMode || error.response != null) rethrow;
     }
 
     final hasIndent = cart.items.any((i) => !i.isReadyStock);
@@ -725,6 +746,7 @@ class ApiClient {
   }
 
   Future<OrderDetail> simulatePayment(String orderNumber) async {
+    if (!demoMode) throw StateError('Online payment is not available');
     final idx = _mockOrders.indexWhere((o) => o.orderNumber == orderNumber);
     if (idx != -1) {
       final existing = _mockOrders[idx];
@@ -791,8 +813,10 @@ class ApiClient {
       final list = (res.data as List<dynamic>)
           .map((e) => NotificationItem.fromJson(e))
           .toList();
-      if (list.isNotEmpty) return list;
-    } catch (_) {}
+      if (list.isNotEmpty || !demoMode) return list;
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
 
     var filtered = List<NotificationItem>.from(_mockNotifications);
     if (orderNumber != null && orderNumber.isNotEmpty) {
@@ -808,7 +832,9 @@ class ApiClient {
   Future<void> markNotificationAsRead(String id) async {
     try {
       await _dio.put('/notifications/$id/read');
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
     for (final item in _mockNotifications) {
       if (item.id == id) {
         item.isRead = true;
@@ -833,7 +859,9 @@ class ApiClient {
       final item = NotificationItem.fromJson(res.data);
       _mockNotifications.insert(0, item);
       return item;
-    } catch (_) {}
+    } catch (_) {
+      if (!demoMode) rethrow;
+    }
 
     String title = 'Pembaruan Pesanan';
     String body = 'Status pesanan Anda telah diperbarui.';
@@ -885,6 +913,7 @@ class ApiClient {
       final res = await _dio.get('/pickup/pass/$orderNumber');
       return PickupPass.fromJson(res.data);
     } catch (_) {
+      if (!demoMode) rethrow;
       final order = _mockOrders.firstWhere(
         (o) => o.orderNumber == orderNumber || o.orderId == orderNumber,
         orElse: () => _mockOrders.first,
@@ -931,60 +960,6 @@ class ApiClient {
           ),
         ],
       );
-    }
-  }
-
-  Future<PickupPass> stagePickup({
-    required String orderNumber,
-    required String rackLocation,
-    String? staffName,
-  }) async {
-    try {
-      final res = await _dio.post(
-        '/pickup/stage',
-        data: {
-          'orderNumber': orderNumber,
-          'stagingRackLocation': rackLocation,
-          'stagedByStaffName': staffName ?? 'Staff Showroom',
-        },
-      );
-      return PickupPass.fromJson(res.data);
-    } catch (_) {
-      final pass = await getPickupPass(orderNumber);
-      return pass.copyWith(
-        stagingStatus: 'READY_FOR_PICKUP',
-        stagingRackLocation: rackLocation,
-        stagedAt: DateTime.now(),
-        readyForCollection: true,
-      );
-    }
-  }
-
-  Future<Map<String, dynamic>> verifyHandover({
-    required String pickupPassCode,
-    required String staffName,
-    String? recipientName,
-  }) async {
-    try {
-      final res = await _dio.post(
-        '/pickup/verify-handover',
-        data: {
-          'pickupPassCode': pickupPassCode,
-          'staffEmployeeName': staffName,
-          'recipientIdentityName': recipientName,
-          'settleRemainingBalance': true,
-        },
-      );
-      return res.data;
-    } catch (_) {
-      return {
-        'success': true,
-        'pickupPassCode': pickupPassCode,
-        'staffEmployeeName': staffName,
-        'recipientIdentityName': recipientName ?? 'Pelanggan',
-        'handedOverAt': DateTime.now().toIso8601String(),
-        'message': 'Verifikasi serah terima pesanan berhasil.',
-      };
     }
   }
 
@@ -1041,7 +1016,9 @@ class ApiClient {
       final res = await _dio.get('/wishlist');
       return WishlistSummary.fromJson(res.data);
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       final dropCount = _mockWishlist.where((i) => i.hasPriceDrop).length;
       final totalSavings = _mockWishlist.fold<double>(
         0.0,
@@ -1071,7 +1048,9 @@ class ApiClient {
       );
       return WishlistItem.fromJson(res.data);
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       final existingIdx = _mockWishlist.indexWhere(
         (i) => i.productId == product.id,
       );
@@ -1107,7 +1086,9 @@ class ApiClient {
     try {
       await _dio.delete('/wishlist/items/$itemId');
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       _mockWishlist.removeWhere((i) => i.id == itemId);
     }
   }
@@ -1116,7 +1097,9 @@ class ApiClient {
     try {
       await _dio.delete('/wishlist/products/$productId');
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       _mockWishlist.removeWhere((i) => i.productId == productId);
     }
   }
@@ -1126,7 +1109,9 @@ class ApiClient {
       final res = await _dio.get('/wishlist/check/$productId');
       return res.data['wishlisted'] == true;
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       return _mockWishlist.any((i) => i.productId == productId);
     }
   }
@@ -1136,7 +1121,9 @@ class ApiClient {
       final res = await _dio.post('/wishlist/items/$itemId/move-to-cart');
       return Cart.fromJson(res.data);
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       final item = _mockWishlist.firstWhere((i) => i.id == itemId);
       final prod = _mockProducts.firstWhere(
         (p) => p.id == item.productId,
@@ -1176,7 +1163,9 @@ class ApiClient {
       );
       return WishlistItem.fromJson(res.data);
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       final idx = _mockWishlist.indexWhere((i) => i.id == itemId);
       if (idx == -1) throw StateError('Item not found');
       final item = _mockWishlist[idx];
@@ -1220,7 +1209,9 @@ class ApiClient {
       );
       return WishlistItem.fromJson(res.data);
     } on DioException catch (error) {
-      if (_accessToken != null || error.response != null) rethrow;
+      if (!demoMode || _accessToken != null || error.response != null) {
+        rethrow;
+      }
       final idx = _mockWishlist.indexWhere((i) => i.id == itemId);
       if (idx == -1) throw StateError('Item not found');
       final item = _mockWishlist[idx];

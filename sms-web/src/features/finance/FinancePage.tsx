@@ -46,6 +46,7 @@ import {
 } from "./hooks";
 import type { PaymentCustody, Receivable, ReceivableStatus } from "./types";
 import { t , formatDate, formatNumber, localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 export default function FinancePage() {
   const canManage = useAuthStore(
@@ -397,7 +398,7 @@ export default function FinancePage() {
               const params = new URLSearchParams();
               if (selectedStoreId) params.append("storeId", selectedStoreId);
               if (statusFilter !== "ALL") params.append("status", statusFilter);
-              window.open(`/api/documents/print/customer-statements/batch?${params.toString()}`, "_blank");
+              openProtectedDocument(`/api/documents/print/customer-statements/batch?${params.toString()}`);
             }}
           >
             {t("Cetak Batch Statement (PDF)")}
@@ -508,7 +509,7 @@ export default function FinancePage() {
                         <Button
                           size="small"
                           color="info"
-                          onClick={() => window.open(`/api/documents/print/statement/${r.id}`, "_blank")}
+                          onClick={() => openProtectedDocument(`/api/documents/print/statement/${r.id}`)}
                         >
                           {t("Statement")}
                         </Button>
@@ -603,7 +604,7 @@ export default function FinancePage() {
                           size="small"
                           color="primary"
                           onClick={() =>
-                            window.open(`/api/documents/print/receipt/${p.id}`, "_blank")
+                            openProtectedDocument(`/api/documents/print/receipt/${p.id}`)
                           }
                         >
                           <PrintIcon fontSize="small" />

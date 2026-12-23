@@ -36,7 +36,7 @@ describe("delivery stop sequence", () => {
     await userEvent.click(screen.getByText("stop-2 recipient"));
     expect(select).toHaveBeenCalledWith(second);
     await userEvent.click(screen.getByRole("button", { name: "Print Delivery Order (Surat Jalan)" }));
-    expect(open).toHaveBeenCalledWith("/api/documents/print/surat-jalan/stop-2", "_blank", "noopener,noreferrer");
+    expect(open).toHaveBeenCalledWith("", "_blank");
     open.mockRestore();
   });
 });

@@ -40,6 +40,22 @@ public class StorefrontAuthService {
         return resolveCustomer(jwt).getId();
     }
 
+    /** The signed-in customer: storefront account, linked master customer record (may be null), verified email. */
+    public record CustomerIdentity(UUID accountId, UUID customerId, String email) {
+        public boolean owns(Customer customer) {
+            if (customer == null) return false;
+            return (customerId != null && customerId.equals(customer.getId()))
+                    || (email != null && email.equalsIgnoreCase(customer.getPrimaryEmail()));
+        }
+    }
+
+    public CustomerIdentity requireIdentity(Jwt jwt) {
+        StorefrontCustomer customer = resolveCustomer(jwt);
+        Customer master = customer.getCustomer();
+        return new CustomerIdentity(
+                customer.getId(), master == null ? null : master.getId(), customer.getEmail());
+    }
+
     public StorefrontAuthDto.ProfileResponse getProfile(Jwt jwt, UUID requestedId) {
         StorefrontAuthDto.ProfileResponse profile = session(jwt);
         if (!profile.customerId().equals(requestedId)) {

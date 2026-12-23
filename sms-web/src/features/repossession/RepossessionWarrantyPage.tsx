@@ -56,6 +56,7 @@ import type {
   StockDisposal,
 } from './types';
 import { t , formatDate, formatNumber, localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 export default function RepossessionWarrantyPage() {
   const [activeTab, setActiveTab] = useState(0);
@@ -317,7 +318,7 @@ export default function RepossessionWarrantyPage() {
                                   color="warning"
                                   sx={{ mr: 1 }}
                                   onClick={() =>
-                                    window.open(`/api/documents/print/repossession-notice/${r.id}`, "_blank")
+                                    openProtectedDocument(`/api/documents/print/repossession-notice/${r.id}`)
                                   }
                                 >
                                   <PrintIcon fontSize="small" />

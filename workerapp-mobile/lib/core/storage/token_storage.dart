@@ -33,9 +33,22 @@ class TokenStorage {
     }
   }
 
+  static const _keyRefreshToken = 'auth_refresh_token';
+
+  static Future<void> saveRefreshToken(String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyRefreshToken, token);
+  }
+
+  static Future<String?> getRefreshToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyRefreshToken);
+  }
+
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
     await prefs.remove(_keyProfile);
+    await prefs.remove(_keyRefreshToken);
   }
 }

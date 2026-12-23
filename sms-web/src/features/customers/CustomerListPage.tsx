@@ -19,6 +19,7 @@ import {
 } from "./hooks";
 import type { Customer } from "./types";
 import { formatNumber, t } from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 const INITIAL_SELECTION: GridRowSelectionModel = { type: "include", ids: new Set() };
 
@@ -118,7 +119,7 @@ export default function CustomerListPage() {
             <IconButton
               size="small"
               color="info"
-              onClick={() => window.open(`/api/documents/print/customer-statement/${params.row.id}`, "_blank")}
+              onClick={() => openProtectedDocument(`/api/documents/print/customer-statement/${params.row.id}`)}
             >
               <PrintIcon fontSize="small" />
             </IconButton>

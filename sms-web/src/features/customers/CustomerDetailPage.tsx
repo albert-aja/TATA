@@ -84,6 +84,7 @@ import type {
   StoreCreditInput,
 } from "./types";
 import { t , formatDate, formatNumber, localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 function formatRupiah(amount: number | undefined | null): string {
   if (amount == null) return "Rp 0";
@@ -299,7 +300,7 @@ export default function CustomerDetailPage() {
               color="info"
               size="small"
               startIcon={<PrintIcon />}
-              onClick={() => window.open(`/api/documents/print/customer-statement/${customer.id}`, "_blank")}
+              onClick={() => openProtectedDocument(`/api/documents/print/customer-statement/${customer.id}`)}
             >
               {t("Cetak Statement (PDF)")}
             </Button>

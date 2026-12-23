@@ -1,3 +1,4 @@
+import 'core/root_messenger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -71,6 +72,7 @@ class _SmsStorefrontAppState extends ConsumerState<SmsStorefrontApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: rootMessengerKey,
       navigatorKey: _navigatorKey,
       title: 'SMS Mart Mobile',
       debugShowCheckedModeBanner: false,

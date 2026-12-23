@@ -68,9 +68,17 @@ public class StorefrontCheckoutService {
         return storeRepository.findAll().stream().filter(Store::isActive).toList();
     }
 
+    @Transactional
     public CheckoutResponse processCheckout(CheckoutRequest request) {
+        return processCheckout(request, null);
+    }
+
+    @Transactional
+    public CheckoutResponse processCheckout(CheckoutRequest request, UUID accountCustomerId) {
         // 1. Resolve or Create Master Customer record
-        Customer customer = resolveCustomer(request);
+        Customer customer = accountCustomerId == null ? resolveCustomer(request)
+                : customerRepository.findById(accountCustomerId).orElseThrow(() ->
+                        new com.sms.common.web.NotFoundException("Customer account not found"));
 
         // 2. Resolve Store
         Store store = resolveStore(request.pickupStoreId());
@@ -404,20 +412,13 @@ public class StorefrontCheckoutService {
         return getOrderDto(order);
     }
 
-    public List<StorefrontOrderDto> listOrders(String email, String phone) {
-        List<SalesOrder> orders = salesOrderRepository.findAll();
-        List<StorefrontOrderDto> result = new ArrayList<>();
-        for (SalesOrder o : orders) {
-            if (o.getCustomer() != null) {
-                boolean match = false;
-                if (email != null && email.equalsIgnoreCase(o.getCustomer().getPrimaryEmail())) match = true;
-                if (phone != null && phone.equalsIgnoreCase(o.getCustomer().getPrimaryPhone())) match = true;
-                if (match || (email == null && phone == null)) {
-                    result.add(getOrderDto(o));
-                }
-            }
-        }
-        return result;
+    public List<StorefrontOrderDto> listOrders(StorefrontAuthService.CustomerIdentity identity) {
+        return salesOrderRepository
+                .findByCustomer_IdOrCustomer_PrimaryEmailIgnoreCaseOrderByCreatedAtDesc(
+                        identity.customerId(), identity.email())
+                .stream()
+                .map(this::getOrderDto)
+                .toList();
     }
 
     private StorefrontOrderDto getOrderDto(SalesOrder order) {

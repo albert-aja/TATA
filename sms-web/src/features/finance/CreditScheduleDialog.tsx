@@ -20,6 +20,7 @@ import {
 import PrintIcon from "@mui/icons-material/Print";
 import type { Receivable } from "./types";
 import { t , formatDate, formatNumber, localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 interface CreditScheduleDialogProps {
   receivable: Receivable | null;
@@ -212,7 +213,7 @@ export default function CreditScheduleDialog({
           variant="outlined"
           color="info"
           startIcon={<PrintIcon />}
-          onClick={() => window.open(`/api/documents/print/statement/${receivable.id}`, "_blank")}
+          onClick={() => openProtectedDocument(`/api/documents/print/statement/${receivable.id}`)}
         >
           {t("Cetak Ledger & Tagihan (PDF)")}
         </Button>

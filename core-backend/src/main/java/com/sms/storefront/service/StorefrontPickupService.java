@@ -19,7 +19,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +38,7 @@ public class StorefrontPickupService {
     private final SalesOrderRepository salesOrderRepository;
     private final StorefrontPushNotificationService pushNotificationService;
 
-    private static final Random RANDOM = new Random();
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     @Transactional(readOnly = true)
     public StorefrontPickupPassDto getPickupPass(String orderNumber) {
@@ -105,14 +106,6 @@ public class StorefrontPickupService {
         String cleanCode = cleanPickupPassCode(request.getPickupPassCode());
 
         Optional<FulfillmentGroup> groupOpt = fulfillmentGroupRepository.findByPickupPassCode(cleanCode);
-        if (groupOpt.isEmpty()) {
-            // Also check if code is an order number
-            Optional<SalesOrder> orderOpt = salesOrderRepository.findByNumber(cleanCode);
-            if (orderOpt.isPresent()) {
-                List<FulfillmentGroup> grps = fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(orderOpt.get().getId());
-                groupOpt = grps.stream().filter(g -> "PICKUP".equalsIgnoreCase(g.getFulfillmentMethod())).findFirst();
-            }
-        }
 
         FulfillmentGroup group = groupOpt.orElseThrow(() ->
                 new NotFoundException("Kode verifikasi atau tiket pengambilan tidak valid: " + request.getPickupPassCode()));
@@ -201,9 +194,9 @@ public class StorefrontPickupService {
 
     private void ensurePassCodeGenerated(FulfillmentGroup group, String orderNumber) {
         if (group.getPickupPassCode() == null || group.getPickupPassCode().isBlank()) {
-            int token = 1000 + RANDOM.nextInt(9000);
-            String orderSuffix = orderNumber.length() > 4 ? orderNumber.substring(orderNumber.length() - 4) : "8888";
-            String passCode = "PKP-" + token + "-" + orderSuffix;
+            byte[] token = new byte[16];
+            RANDOM.nextBytes(token);
+            String passCode = "PKP-" + HexFormat.of().withUpperCase().formatHex(token);
             group.setPickupPassCode(passCode);
             group.setPickupQrPayload("SMS-PICKUP:" + orderNumber + ":" + group.getGroupNumber() + ":" + passCode);
             fulfillmentGroupRepository.save(group);

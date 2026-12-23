@@ -134,10 +134,17 @@ class StorefrontPushNotificationServiceTest {
         StorefrontPushNotificationLog logEntry = new StorefrontPushNotificationLog();
         logEntry.setId("notif-100");
         logEntry.setRead(false);
+        com.sms.storefront.model.StorefrontCustomer owner = new com.sms.storefront.model.StorefrontCustomer();
+        java.util.UUID ownerId = java.util.UUID.randomUUID();
+        org.springframework.test.util.ReflectionTestUtils.setField(owner, "id", ownerId);
+        logEntry.setCustomer(owner);
 
         when(notificationLogRepository.findById("notif-100")).thenReturn(Optional.of(logEntry));
 
-        notificationService.markAsRead("notif-100");
+        notificationService.markAsRead("notif-100", java.util.UUID.randomUUID().toString());
+        assertThat(logEntry.isRead()).isFalse();
+
+        notificationService.markAsRead("notif-100", ownerId.toString());
 
         assertThat(logEntry.isRead()).isTrue();
         assertThat(logEntry.getReadAt()).isNotNull();

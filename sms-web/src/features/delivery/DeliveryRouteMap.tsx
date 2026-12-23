@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CardContent, Chip, LinearProgress, List, List
 import PrintIcon from "@mui/icons-material/Print";
 import type { DeliveryOrder, DeliveryTrip } from "./types";
 import { formatNumber , localizeDisplayCode, t} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 interface DeliveryRouteMapProps {
   trip: DeliveryTrip;
@@ -64,9 +65,7 @@ export default function DeliveryRouteMap({ trip, orders, onSelectOrder }: Delive
                   <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{selected.destinationAddress || "No delivery address recorded"}</Typography>
                 </Box>
                 {selected.codAmount > 0 && <Alert severity="warning">{t("COD collectible: Rp")} {formatNumber(selected.codAmount)}</Alert>}
-                <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => window.open(
-                  `/api/documents/print/surat-jalan/${selected.id}`, "_blank", "noopener,noreferrer",
-                )}>{t("Print Delivery Order (Surat Jalan)")}</Button>
+                <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => openProtectedDocument(`/api/documents/print/surat-jalan/${selected.id}`)}>{t("Print Delivery Order (Surat Jalan)")}</Button>
               </Stack>
             ) : <Typography variant="body2" color="text.secondary">{t("Select a stop to view delivery details.")}</Typography>}
           </Box>

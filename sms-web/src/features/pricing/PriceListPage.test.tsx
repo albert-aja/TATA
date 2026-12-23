@@ -235,9 +235,6 @@ describe("PriceListPage", () => {
     const printButton = screen.getByText("Print PDF");
     fireEvent.click(printButton);
 
-    expect(window.open).toHaveBeenCalledWith(
-      expect.stringContaining("/api/documents/print/price-list"),
-      "_blank"
-    );
+    expect(window.open).toHaveBeenCalledWith("", "_blank");
   });
 });

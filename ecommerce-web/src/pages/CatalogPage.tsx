@@ -32,7 +32,7 @@ export const CatalogPage: React.FC = () => {
   const [sortBy, setSortBy] = useState("DEFAULT");
 
   useEffect(() => {
-    storefrontApi.getCategories().then(setCategories);
+    storefrontApi.getCategories().then(setCategories).catch(console.error);
   }, []);
 
   useEffect(() => {

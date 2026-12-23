@@ -66,6 +66,7 @@ import type {
   PayrollSlip,
 } from './types';
 import { t , formatDate, formatNumber, localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 export default function PayrollPage() {
   const [activeTab, setActiveTab] = useState(0);
@@ -625,7 +626,7 @@ export default function PayrollPage() {
                                   size="small"
                                   color="primary"
                                   onClick={() =>
-                                    window.open(`/api/documents/print/payroll-slip/${s.id}`, "_blank")
+                                    openProtectedDocument(`/api/documents/print/payroll-slip/${s.id}`)
                                   }
                                 >
                                   <PrintIcon fontSize="small" />

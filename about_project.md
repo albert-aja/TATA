@@ -3344,6 +3344,22 @@ Status Legend:
 
 This section summarizes remaining work only. The detailed feature inventory, verification evidence, ADRs, and canonical task statuses are maintained in Sections 4, 5, 7, 8, and 9. Older standalone status snapshots and source specifications were consolidated here; their earlier checkpoint claims do not override newer entries in this document.
 
+### 2026-12-23 Code Audit — Read This Before Any Deployment
+
+Static read of backend and the four clients. Migrations/indexes, accessibility and i18n were not audited in depth.
+
+**Update 2026-12-23:** `[S.1–S.5]` (anonymous access to customer data and documents, any-password worker login, fake success screens) are fixed and unit/widget tested, but not exercised end to end against a running backend. Open before public exposure: `[S.6–S.14]`.
+
+Settings introduced by the fix:
+
+- Backend: `STOREFRONT_SIMULATED_PAYMENT=true` enables demo payment (development only).
+- Worker app: `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` (sign-in fails without them).
+- Offline sample data: `VITE_DEMO_MODE=true` (storefront dev server) or `--dart-define=DEMO_MODE=true` (customer app debug build).
+
+Follow-ups created by the fix: no staff screen calls pickup stage/handover yet; guests can check out but must sign in to see the order and pay; the admin web price-list PDF download links still send no token (they did before).
+
+- **Status claims to treat as overstated:** delivery photo proof and signature (Feature 8.4) capture no real photo and do not upload; push (Features 19.8, 19.17) is log-only; ETA messages are marked `SENT` without dispatch; vouchers can be created and validated but not redeemed; biometric check always passes. See `[T.*]`.
+
 ### Completed Baselines
 
 - Core management web, worker mobile, and customer storefront applications are implemented; completed work and local verification are listed in Sections 4 and 5.
@@ -3353,7 +3369,7 @@ This section summarizes remaining work only. The detailed feature inventory, ver
 
 ### Outstanding Delivery & Operations Work
 
-- Browser E2E coverage, mobile integration tests, CI/CD, and automated database backup/recovery remain tracked by `[F.1–F.4]` and `[A.8]`.
+- Browser E2E coverage, mobile integration tests, CI/CD, and automated database backup/recovery remain tracked by `[F.1–F.3]` and `[A.8]`.
 - Transactional outbox delivery, durable endpoint idempotency, and full offline conflict handling remain tracked by `[N.1–N.3]` and `[P.9]`.
 - Live payment-gateway integrations and callback verification remain distinct from the implemented payment-method configuration and demo/simulation flows (`[P.8]`).
 - Procurement demand consolidation remains open (`[P.3]`); current deposit gating does not imply the complete consolidated purchasing work center is done.
@@ -4100,6 +4116,14 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
     - **Management Web (`sms-web`)**: Extended `fleetApi.ts` and `locale.ts`, built `FleetIntelligencePanel.tsx`, and embedded it as Tab 5 in `FleetMonitoringPage.tsx`. Verified with 8/8 Vitest tests (`FleetIntelligencePanel.test.tsx` 3/3 + `FleetMonitoringPage.test.tsx` 5/5) and 0 TS errors.
     - **Documentation**: Updated `about_project.md` to Version 3.35, documented Feature 18.22, updated Section 5 Row 58 to 100%, moved `[Q.12]` out of Section 9 Todo List, and added recommendations `[Q.25]` and `[Q.26]`.
 
+### 2026-12-23 — Audit fixes S.1–S.5
+
+Locked storefront and print endpoints, replaced the worker mock login with Supabase sign-in, and removed fake success paths from the storefront web and app. Backend tests: 291 passed, 1 skipped. Client suites keep the failures they had before this change.
+
+### 2026-12-23 — Project-wide audit (security, half-built features, expansion)
+
+Read-only static scan of backend and clients. Added backlog groups S (security), T (make claimed behaviour real) and U (expansion), and the audit summary in Section 6. No code changed; no tests run.
+
 ---
 
 ## 9. Master Action Backlog & Todo List (Canonical Source of Truth)
@@ -4109,7 +4133,7 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 | Metric                                           |  Count  | Status                                                                                    |
 | ------------------------------------------------ | :-----: | ----------------------------------------------------------------------------------------- |
 | - **Completed & Relocated to Top Feature Specs** | **89**  | Explained in detail in Sections 2–5 (`ADR-12`, `[G.18]`, `[L.5]`, and all implemented features) |
-| - **Pending / Open Todo Tasks (`[ ]`)**          | **128** | 120 Level-1 Core Software Tasks + 8 Level-2 Exploratory Hardware/IoT Tasks |
+| - **Pending / Open Todo Tasks (`[ ]`)**          | **114** | Checkbox count on 2026-12-23: 107 Level-1 + 7 Level-2 (R) tasks, including audit groups S, T, U |
 
 ### A. Environment & Infrastructure Setup
 
@@ -4251,3 +4275,45 @@ To ensure complete transparency and prevent arbitrary decisions, the following f
 
 
 ---
+
+### S. Security Hardening (2026-12-23 Audit)
+
+S.1–S.5 were completed on 2026-12-23; next is S.6.
+
+- [x] **S.1 (Critical)**: Require JWT and customer ownership on storefront orders, pickup pass and notification endpoints; filter in the query (`StorefrontOrderController`, `StorefrontPickupController`, `StorefrontNotificationController`, `SecurityConfig` `anyRequest().permitAll()`). **Done 2026-12-23:** Customer JWT + ownership on orders, pickup pass, notifications.
+- [x] **S.2 (Critical)**: Disable anonymous `POST /orders/{id}/pay` outside dev; make pickup stage/verify-handover staff-only; replace the 9,000-value pickup code with a long random token and stop accepting the order number as code. **Done 2026-12-23:** Simulated payment off by default and owner-only; pickup stage/handover/milestone trigger are staff-only; 128-bit pickup code.
+- [x] **S.3 (Critical)**: Remove `permitAll` on `/api/documents/print/**`; add per-document permission and ownership checks. **Done 2026-12-23:** Print endpoints need login and a permission; `sms-web` fetches them with the token.
+- [x] **S.4 (Critical)**: Remove the mock login fallback in worker `auth_provider.dart`; fail closed and wire real authentication. **Done 2026-12-23:** Supabase sign-in + `/api/me`, refresh on 401, no mock fallback.
+- [x] **S.5 (Critical)**: Remove mock success paths from production builds of `ecommerce-web/src/services/api.ts` and `ecommerce-mobile/lib/core/api_client.dart`; show real errors. **Done 2026-12-23:** Fakes only in debug builds with demo flag; staff actions removed from customer apps.
+- [ ] **S.6 (High)**: HTML-escape values in `PrintableDocumentService`; sanitize DOCX HTML and the print title in `DocumentPreviewModal.tsx`.
+- [ ] **S.7 (High)**: Validate checkout input (`@Valid`, `@Positive` quantity) and match existing customers by exact verified identity, not partial `LIKE`.
+- [ ] **S.8 (High)**: Owner-based authorization on document upload/list/download; sanitize file name and owner type; MIME allowlist (with N.4/N.5).
+- [ ] **S.9 (High)**: `@PreAuthorize` and bean validation on `FleetIntelligenceController` and `NotificationController`; device credential for telemetry ingest.
+- [ ] **S.10 (High)**: Lock or version installment rows during payment allocation (`FinanceService`); use DB sequences for order numbers (with N.2).
+- [ ] **S.11 (High)**: Offline queue safety: enqueue offline cash collections with an idempotency key, keep items added during sync, dead-letter 4xx, scope queue per user.
+- [ ] **S.12 (High)**: Release readiness: real Android signing keys, HTTPS API URL via `--dart-define`, INTERNET permission in worker main manifest, `sms-web` Docker build args, no fabricated GPS points on location failure.
+- [ ] **S.13 (Medium)**: CORS origin allowlist; rate limit keyed on trusted IP with bounded buckets; no default DB passwords or published DB ports in compose.
+- [ ] **S.14 (Medium)**: nginx security headers (CSP, frame, nosniff, HSTS), `.dockerignore`, secure token storage and 401 logout in worker app.
+- [ ] **S.15 (Medium)**: Pagination and query-side filtering for `findAll()` endpoints; error boundaries, lazy routes and `isError` states in both web apps.
+
+### T. Make Claimed Behaviour Real (2026-12-23 Audit)
+
+- [ ] **T.1**: Real camera capture, upload and stored signature for delivery proof (Feature 8.4).
+- [ ] **T.2**: Collector visit screen must use the selected task instead of hardcoded `cust-101`/`rec-101`, and submit once.
+- [ ] **T.3**: Real FCM/APNs delivery with device-token registration from clients; record actual delivery status (Features 19.8, 19.17).
+- [ ] **T.4**: Actual ETA WhatsApp/message dispatch before marking `SENT`; do not mark email sent when SMTP is off.
+- [ ] **T.5**: Voucher redemption in checkout and sales orders.
+- [ ] **T.6**: Real biometric/PIN verification and real device location on worker home screen.
+
+### U. Feature Expansion Candidates (2026-12-23 Audit, Needs Business Priority)
+
+- [ ] **U.1 (M)**: Installment due/overdue reminder cadence with a WhatsApp queue (after T.4).
+- [ ] **U.2 (M)**: Customer "My Installments": schedule, payment history, outstanding balance (after S.1).
+- [ ] **U.3 (S)**: Broken promise-to-pay automatically creates a collector task.
+- [ ] **U.4 (M)**: Tokenized customer delivery tracking page with live ETA.
+- [ ] **U.5 (M)**: Customer warranty/repair request from order history.
+- [ ] **U.6 (S)**: Product review moderation console.
+- [ ] **U.7 (S)**: QR authenticity check on printed receipts and agreements.
+- [ ] **U.8 (M)**: Promo and flash-sale performance report (uplift and margin).
+- [ ] **U.9 (M)**: Outbound message log with real delivery status and retry.
+- [ ] **U.10 (M)**: Wishlist demand signal in purchasing suggestions.

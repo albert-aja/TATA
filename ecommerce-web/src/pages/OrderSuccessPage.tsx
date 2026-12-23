@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import { storefrontApi } from '../services/api';
+import { storefrontApi, DEMO_MODE } from '../services/api';
 import { OrderDetail, PickupPass } from '../types';
 import { PickupPassModal } from '../components/PickupPassModal';
 
@@ -88,7 +88,10 @@ export const OrderSuccessPage: React.FC = () => {
   if (!order) {
     return (
       <div className="container-custom py-20 text-center space-y-4">
-        <h2 className="text-xl font-bold text-slate-800">{t("Pesanan Tidak Ditemukan")}</h2>
+        <h2 className="text-xl font-bold text-slate-800">{t("Rincian pesanan belum dapat ditampilkan")}</h2>
+        <p className="text-xs text-slate-500">
+          <span className="font-mono">{orderNumber}</span>{" — "}
+          {t("Masuk dengan akun yang dipakai saat memesan untuk melihat rincian dan pembayaran.")}</p>
         <Link to="/" className="text-xs text-sky-600 hover:underline">
           {t("Kembali ke Beranda")}</Link>
       </div>
@@ -190,14 +193,14 @@ export const OrderSuccessPage: React.FC = () => {
 
               {/* Instant Simulation Action */}
               <div className="pt-2">
-                <button
+                {DEMO_MODE && <button
                   onClick={handleSimulatePayment}
                   disabled={simulating}
                   className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20"
                 >
                   <Zap className="w-4 h-4" />
                   <span>{simulating ? t("Memverifikasi...") : t("Simulasikan Konfirmasi Pembayaran")}</span>
-                </button>
+                </button>}
                 <p className="text-[10px] text-slate-400 text-center mt-1.5">
                   {t("Tombol ini mensimulasikan webhook pembayaran dari payment gateway secara langsung.")}</p>
               </div>
@@ -299,7 +302,6 @@ export const OrderSuccessPage: React.FC = () => {
         <PickupPassModal
           pass={activePickupPass}
           onClose={() => setActivePickupPass(null)}
-          onUpdatePass={(updated) => setActivePickupPass(updated)}
         />
       )}
     </div>

@@ -56,7 +56,7 @@ export const OrderTrackingPage: React.FC = () => {
       const data = await storefrontApi.getOrder(orderQuery.trim());
       setOrder(data);
     } catch {
-      setError('Nomor pesanan tidak ditemukan. Pastikan format nomor pesanan benar (misal: SO-WEB-...).');
+      setError('Pesanan tidak dapat ditampilkan. Periksa nomor pesanan dan masuk dengan akun yang dipakai saat memesan.');
       setOrder(null);
     } finally {
       setLoading(false);
@@ -232,7 +232,6 @@ export const OrderTrackingPage: React.FC = () => {
         <PickupPassModal
           pass={activePickupPass}
           onClose={() => setActivePickupPass(null)}
-          onUpdatePass={(updated) => setActivePickupPass(updated)}
         />
       )}
     </div>

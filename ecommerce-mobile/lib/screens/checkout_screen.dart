@@ -1,3 +1,4 @@
+import '../core/root_messenger.dart';
 import '../core/app_text.dart';
 import '../core/localized_errors.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,14 +48,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   Future<void> _loadCheckoutConfig() async {
     final api = ref.read(apiClientProvider);
-    final pms = await api.getPaymentMethods();
-    final brs = await api.getPickupBranches();
-    if (mounted) {
-      setState(() {
-        _paymentMethods = pms;
-        _branches = brs;
-        _isLoading = false;
-      });
+    try {
+      final pms = await api.getPaymentMethods();
+      final brs = await api.getPickupBranches();
+      if (mounted) {
+        setState(() {
+          _paymentMethods = pms;
+          _branches = brs;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+      showRootError(AppText.unableToSaveChangesPleaseTry);
     }
   }
 

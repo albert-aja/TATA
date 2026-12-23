@@ -21,25 +21,10 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
   bool _isLoading = true;
   Object? _error;
 
-  final TextEditingController _rackCtrl = TextEditingController(
-    text: 'Rak Display B-02 (Showroom Utama)',
-  );
-  final TextEditingController _staffCtrl = TextEditingController(
-    text: 'Ahmad (Kasir Showroom)',
-  );
-  bool _isActionLoading = false;
-
   @override
   void initState() {
     super.initState();
     _loadPass();
-  }
-
-  @override
-  void dispose() {
-    _rackCtrl.dispose();
-    _staffCtrl.dispose();
-    super.dispose();
   }
 
   Future<void> _loadPass() async {
@@ -59,83 +44,6 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
         _error = e;
         _isLoading = false;
       });
-    }
-  }
-
-  Future<void> _simulateStaging() async {
-    setState(() => _isActionLoading = true);
-    try {
-      final updated = await ApiClient().stagePickup(
-        orderNumber: widget.orderNumber,
-        rackLocation: _rackCtrl.text.trim(),
-        staffName: _staffCtrl.text.trim(),
-      );
-      setState(() {
-        _pass = updated;
-        _isActionLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppText.itemsStagedOnTheShowroomRack(context)),
-            backgroundColor: Color(0xFF059669),
-          ),
-        );
-      }
-    } catch (e) {
-      setState(() => _isActionLoading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppText.unableToStageItems(context, localError(context, e)),
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _simulateHandover() async {
-    if (_pass == null) return;
-    setState(() => _isActionLoading = true);
-    try {
-      await ApiClient().verifyHandover(
-        pickupPassCode: _pass!.pickupPassCode,
-        staffName: _staffCtrl.text.trim(),
-        recipientName: _pass!.recipientName,
-      );
-      setState(() {
-        _pass = _pass!.copyWith(
-          stagingStatus: 'COMPLETED',
-          handedOverAt: DateTime.now(),
-          handedOverByStaffName: _staffCtrl.text.trim(),
-          remainingBalance: 0.0,
-          fullyPaid: true,
-        );
-        _isActionLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppText.handoverVerifiedTheOrderIsNow(context)),
-            backgroundColor: Color(0xFF059669),
-          ),
-        );
-      }
-    } catch (e) {
-      setState(() => _isActionLoading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppText.unableToVerifyHandover(context, localError(context, e)),
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
     }
   }
 
@@ -185,8 +93,6 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
                   SizedBox(height: 16),
                   _buildFinancialSummaryCard(),
                   SizedBox(height: 16),
-                  _buildSimulationControlCard(),
-                  SizedBox(height: 24),
                 ],
               ),
             ),
@@ -566,136 +472,6 @@ class _PickupPassScreenState extends State<PickupPassScreen> {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSimulationControlCard() {
-    final isCompleted = _pass!.stagingStatus == 'COMPLETED';
-    final isReady = _pass!.stagingStatus == 'READY_FOR_PICKUP';
-
-    return Container(
-      padding: EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Color(0xFFEEF3F8),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Color(0xFFBAE6FD)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.auto_awesome, color: AppTheme.primarySky, size: 16),
-              SizedBox(width: 6),
-              Text(
-                AppText.storeStaffOperationsSimulationDemo(context),
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                  color: Color(0xFF0F2033),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 10),
-
-          if (!isReady && !isCompleted) ...[
-            TextField(
-              controller: _rackCtrl,
-              decoration: InputDecoration(
-                labelText: AppText.showroomStagingRackLocation(context),
-                labelStyle: TextStyle(fontSize: 11),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              style: TextStyle(fontSize: 12),
-            ),
-            SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isActionLoading ? null : _simulateStaging,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primarySky,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: Text(
-                  _isActionLoading
-                      ? AppText.processing(context)
-                      : AppText.markReadyForPickupStagingComplete(context),
-                ),
-              ),
-            ),
-          ],
-
-          if (isReady && !isCompleted) ...[
-            TextField(
-              controller: _staffCtrl,
-              decoration: InputDecoration(
-                labelText: AppText.cashierHandoverStaffName(context),
-                labelStyle: TextStyle(fontSize: 11),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              style: TextStyle(fontSize: 12),
-            ),
-            SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _isActionLoading ? null : _simulateHandover,
-                icon: Icon(Icons.assignment_turned_in, size: 16),
-                label: Text(
-                  _isActionLoading
-                      ? AppText.processing(context)
-                      : AppText.verifyHandoverComplete(context),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Color(0xFF059669),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-          ],
-
-          if (isCompleted) ...[
-            Row(
-              children: [
-                Icon(Icons.check_circle, color: Color(0xFF059669), size: 16),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    AppText.itemsHaveBeenHandedOverTo(context),
-                    style: TextStyle(fontSize: 11, color: Color(0xFF065F46)),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );

@@ -10,29 +10,18 @@ import {
   Phone,
   Copy,
   Check,
-  PackageCheck,
   ShieldCheck,
-  AlertCircle,
-  Sparkles,
 } from 'lucide-react';
-import { PickupPass, HandoverResult } from '../types';
-import { storefrontApi } from '../services/api';
+import { PickupPass } from '../types';
 
 interface PickupPassModalProps {
   pass: PickupPass;
   onClose: () => void;
-  onUpdatePass: (updated: PickupPass) => void;
 }
 
-export const PickupPassModal: React.FC<PickupPassModalProps> = ({ pass, onClose, onUpdatePass }) => {
-  const { t, message, locale } = useI18n();
+export const PickupPassModal: React.FC<PickupPassModalProps> = ({ pass, onClose }) => {
+  const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
-  const [rackInput, setRackInput] = useState(pass.stagingRackLocation || 'Rak Display B-02 (Showroom Utama)');
-  const [stagingLoading, setStagingLoading] = useState(false);
-  const [handoverLoading, setHandoverLoading] = useState(false);
-  const [staffName, setStaffName] = useState('Ahmad (Kasir Showroom)');
-  const [handoverResult, setHandoverResult] = useState<HandoverResult | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
 
   const formatRupiah = (val: number) => {
     return new Intl.NumberFormat(locale, {
@@ -46,51 +35,6 @@ export const PickupPassModal: React.FC<PickupPassModalProps> = ({ pass, onClose,
     navigator.clipboard.writeText(pass.pickupPassCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleSimulateStaging = async () => {
-    setStagingLoading(true);
-    setErrorMsg('');
-    try {
-      const updated = await storefrontApi.stagePickup({
-        orderNumber: pass.orderNumber,
-        groupNumber: pass.groupNumber,
-        stagingRackLocation: rackInput,
-        stagedByStaffName: staffName,
-      });
-      onUpdatePass(updated);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal melakukan staging barang');
-    } finally {
-      setStagingLoading(false);
-    }
-  };
-
-  const handleSimulateHandover = async () => {
-    setHandoverLoading(true);
-    setErrorMsg('');
-    try {
-      const result = await storefrontApi.verifyHandover({
-        pickupPassCode: pass.pickupPassCode,
-        staffEmployeeName: staffName,
-        recipientIdentityName: pass.recipientName,
-        recipientPhone: pass.recipientPhone,
-        settleRemainingBalance: true,
-      });
-      setHandoverResult(result);
-      onUpdatePass({
-        ...pass,
-        stagingStatus: 'COMPLETED',
-        handedOverAt: result.handedOverAt,
-        handedOverByStaffName: result.staffEmployeeName,
-        remainingBalance: 0,
-        fullyPaid: true,
-      });
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal memverifikasi serah terima');
-    } finally {
-      setHandoverLoading(false);
-    }
   };
 
   const isCompleted = pass.stagingStatus === 'COMPLETED';
@@ -119,13 +63,6 @@ export const PickupPassModal: React.FC<PickupPassModalProps> = ({ pass, onClose,
         </div>
 
         <div className="p-6 space-y-6">
-          {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{message(errorMsg)}</span>
-            </div>
-          )}
-
           {/* Staging Status Banner */}
           <div
             className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${
@@ -256,71 +193,6 @@ export const PickupPassModal: React.FC<PickupPassModalProps> = ({ pass, onClose,
                 {pass.remainingBalance > 0 ? formatRupiah(pass.remainingBalance) : t("LUNAS (Tidak ada sisa tagihan)")}
               </span>
             </div>
-          </div>
-
-          {/* Staff Staging & Handover Simulation Panel */}
-          <div className="p-4 rounded-2xl border border-dashed border-sky-300 bg-sky-50/50 space-y-3">
-            <div className="flex items-center gap-2 text-sky-800 font-bold text-xs">
-              <Sparkles className="w-4 h-4 text-sky-600" />
-              <span>{t("Simulasi Operasional Staf Toko & Kasir (Demo)")}</span>
-            </div>
-
-            {!isReady && !isCompleted && (
-              <div className="space-y-2 pt-1">
-                <label className="text-[11px] font-semibold text-slate-600 block">
-                  {t("Lokasi Rak Staging Showroom:")}</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={rackInput}
-                    onChange={(e) => setRackInput(e.target.value)}
-                    className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSimulateStaging}
-                    disabled={stagingLoading}
-                    className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition"
-                  >
-                    {stagingLoading ? t("Memproses...") : t("Tandai Siap Ambil")}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {isReady && !isCompleted && (
-              <div className="space-y-2 pt-1">
-                <div className="text-[11px] text-slate-600">
-                  {t("Petugas kasir memverifikasi kode") + " "}<span className="font-mono font-bold">{pass.pickupPassCode}</span> {" " + t("dan mencocokkan identitas penerima.")}</div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={staffName}
-                    onChange={(e) => setStaffName(e.target.value)}
-                    className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
-                    placeholder={t("Nama Petugas Kasir")}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSimulateHandover}
-                    disabled={handoverLoading}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5"
-                  >
-                    <PackageCheck className="w-4 h-4" />
-                    <span>{handoverLoading ? t("Memverifikasi...") : t("Verifikasi Serah Terima")}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {isCompleted && (
-              <div className="p-3 bg-emerald-100/70 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>
-                  {t("Serah terima selesai pada") + " "}{pass.handedOverAt ? new Date(pass.handedOverAt).toLocaleTimeString(locale) : t("Hari ini")}{t('. Barang telah dibawa pelanggan.')}
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -19,6 +19,7 @@ import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import type { GridColDef, GridRowSelectionModel } from "@mui/x-data-grid";
 import BulkStatusUpdateDialog, { type StatusOption } from "./BulkStatusUpdateDialog";
 import { exportDataGrid, extractSelectedRowIds, getSelectedRowCount } from "../lib/exportDataGrid";
+import { openProtectedDocument } from "../lib/openProtectedDocument";
 
 export interface BulkPrintOption {
   type: string;
@@ -99,7 +100,7 @@ export default function BulkActionBar<T extends object = any>({
     } else {
       const idsParam = selectedIdsArray.join(",");
       const printUrl = `/api/documents/print/bulk?type=${encodeURIComponent(printType)}&ids=${encodeURIComponent(idsParam)}`;
-      window.open(printUrl, "_blank");
+      openProtectedDocument(printUrl);
     }
   };
 

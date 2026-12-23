@@ -143,6 +143,37 @@ class StorefrontSecurityTest {
         verifyNoInteractions(context.getBean(StorefrontAuthService.class));
     }
 
+    @Test
+    void anonymousCannotReachCustomerDataOrStaffActions() throws Exception {
+        for (String path : java.util.List.of(
+                "/api/v1/storefront/orders",
+                "/api/v1/storefront/orders/number/SO-WEB-1",
+                "/api/v1/storefront/pickup/pass/SO-WEB-1",
+                "/api/v1/storefront/notifications?customerId=x",
+                "/api/documents/print/payroll-slip/" + UUID.randomUUID())) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        }
+        for (String path : java.util.List.of(
+                "/api/v1/storefront/orders/" + UUID.randomUUID() + "/pay",
+                "/api/v1/storefront/pickup/stage",
+                "/api/v1/storefront/pickup/verify-handover",
+                "/api/v1/storefront/notifications/trigger-milestone")) {
+            mvc.perform(post(path)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void customerTokenCannotUseStaffActions() throws Exception {
+        String jwt = token(issuer, Instant.now().plusSeconds(600), key);
+        for (String path : java.util.List.of(
+                "/api/v1/storefront/pickup/stage",
+                "/api/v1/storefront/pickup/verify-handover",
+                "/api/v1/storefront/notifications/trigger-milestone")) {
+            mvc.perform(post(path).header("Authorization", "Bearer " + jwt))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
     @Configuration
     @EnableWebMvc
     static class TestConfig {

@@ -1,3 +1,4 @@
+import '../core/api_client.dart';
 import '../core/app_text.dart';
 import '../core/localized_errors.dart';
 import 'package:material_ui/material_ui.dart';
@@ -322,7 +323,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                   SizedBox(height: 18),
 
                   // Simulation Button
-                  if (!_order.depositPaid)
+                  if (!_order.depositPaid && ApiClient.demoMode)
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(

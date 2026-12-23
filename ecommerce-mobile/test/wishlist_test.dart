@@ -4,6 +4,8 @@ import 'package:ecommerce_mobile/core/api_client.dart';
 import 'package:ecommerce_mobile/core/image_optimizer.dart';
 
 void main() {
+  // These cases exercise the offline demo data.
+  setUpAll(() => ApiClient.demoMode = true);
   group('P.16 Wishlist Model & Price Drop Tests', () {
     test('WishlistItem correctly calculates price drop and discount percentage', () {
       final item = WishlistItem(

@@ -215,4 +215,27 @@ public class StorefrontPickupServiceTest {
 
         assertThrows(IllegalStateException.class, () -> pickupService.verifyHandover(request));
     }
+
+    @Test
+    void generatedPassCodeIsNotGuessable() {
+        when(salesOrderRepository.findByNumber("SO-WEB-999888")).thenReturn(java.util.Optional.of(order));
+        when(fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(any()))
+                .thenReturn(java.util.List.of(pickupGroup));
+        pickupGroup.setPickupPassCode(null);
+
+        pickupService.getPickupPass("SO-WEB-999888");
+
+        assertTrue(pickupGroup.getPickupPassCode().matches("PKP-[0-9A-F]{32}"), pickupGroup.getPickupPassCode());
+    }
+
+    @Test
+    void orderNumberIsNotAcceptedAsPassCode() {
+        lenient().when(salesOrderRepository.findByNumber("SO-WEB-999888")).thenReturn(java.util.Optional.of(order));
+        lenient().when(fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(any()))
+                .thenReturn(java.util.List.of(pickupGroup));
+        com.sms.storefront.dto.VerifyHandoverRequest request = new com.sms.storefront.dto.VerifyHandoverRequest();
+        request.setPickupPassCode("SO-WEB-999888");
+
+        assertThrows(com.sms.common.web.NotFoundException.class, () -> pickupService.verifyHandover(request));
+    }
 }

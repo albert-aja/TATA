@@ -33,6 +33,7 @@ import {
   useSubmitForPriceApproval,
 } from "./hooks";
 import { t , localizeDisplayCode} from "../../lib/locale";
+import { openProtectedDocument } from "../../lib/openProtectedDocument";
 
 export default function SalesOrderDetailPage() {
   const { id = "" } = useParams();
@@ -96,7 +97,7 @@ export default function SalesOrderDetailPage() {
             size="small"
             startIcon={<PrintIcon />}
             onClick={() =>
-              window.open(`/api/documents/print/credit-agreement/${so.id}`, "_blank")
+              openProtectedDocument(`/api/documents/print/credit-agreement/${so.id}`)
             }
           >
             {t("Print Credit Agreement")}

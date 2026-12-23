@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:sms_mobile/features/auth/providers/auth_provider.dart';
 import 'package:sms_mobile/main.dart';
+
+import 'support/fake_auth.dart';
 
 void main() {
   setUp(() {
@@ -13,7 +16,15 @@ void main() {
   testWidgets('Worker App renders Login screen and allows role selection', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: SmsWorkerApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseAuthProvider.overrideWithValue(FakeSupabaseAuth()),
+          apiClientProvider.overrideWithValue(fakeMeClient()),
+        ],
+        child: const SmsWorkerApp(),
+      ),
+    );
 
     // Initial load: redirects to Login
     await tester.pumpAndSettle();
