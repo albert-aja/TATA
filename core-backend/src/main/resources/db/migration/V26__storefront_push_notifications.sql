@@ -3,7 +3,7 @@
 
 CREATE TABLE customer_device_token (
     id VARCHAR(36) PRIMARY KEY,
-    customer_id VARCHAR(36) NOT NULL REFERENCES storefront_customer(id) ON DELETE CASCADE,
+    customer_id UUID NOT NULL REFERENCES storefront_customer(id) ON DELETE CASCADE,
     device_token VARCHAR(255) NOT NULL UNIQUE,
     platform VARCHAR(20) NOT NULL, -- ANDROID, IOS, WEB
     device_model VARCHAR(100),
@@ -17,7 +17,7 @@ CREATE INDEX idx_device_token_val ON customer_device_token(device_token);
 
 CREATE TABLE storefront_push_notification_log (
     id VARCHAR(36) PRIMARY KEY,
-    customer_id VARCHAR(36) REFERENCES storefront_customer(id) ON DELETE SET NULL,
+    customer_id UUID REFERENCES storefront_customer(id) ON DELETE SET NULL,
     order_number VARCHAR(50) NOT NULL,
     milestone_type VARCHAR(50) NOT NULL, -- DEPOSIT_CONFIRMED, PO_PLACED, DRIVER_EN_ROUTE, STORE_PICKUP_READY
     title VARCHAR(200) NOT NULL,
