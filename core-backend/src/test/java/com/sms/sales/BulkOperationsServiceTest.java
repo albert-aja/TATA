@@ -78,8 +78,8 @@ class BulkOperationsServiceTest {
 
     @Test
     void bulkUpdateStatus_salesOrders_cancelsEligibleOrdersAndReportsFailures() {
-        when(salesOrderRepository.findById(soId1)).thenReturn(Optional.of(so1));
-        when(salesOrderRepository.findById(soId2)).thenReturn(Optional.of(so2));
+        when(salesOrderRepository.findByIdForUpdate(soId1)).thenReturn(Optional.of(so1));
+        when(salesOrderRepository.findByIdForUpdate(soId2)).thenReturn(Optional.of(so2));
 
         BulkOperationResult result = salesOrderService.bulkUpdateStatus(
                 List.of(soId1, soId2), "CANCEL", "Customer cancelled"

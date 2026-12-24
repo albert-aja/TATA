@@ -11,6 +11,18 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     Optional<SalesOrder> findByNumber(String number);
 
+    /** Row-locked read, so paying, cancelling and expiring one order cannot overwrite each other. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select so from SalesOrder so where so.id = :id")
+    Optional<SalesOrder> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+            select so.id from SalesOrder so
+            where so.status = com.sms.sales.SalesOrderStatus.CONFIRMED and so.depositPaid = false
+              and so.paymentExpiresAt < :now
+            """)
+    List<UUID> findExpiredHoldIds(@Param("now") java.time.Instant now);
+
     /** Unpaid orders of a customer that are still inside their payment window. */
     @Query("""
             select count(so) from SalesOrder so

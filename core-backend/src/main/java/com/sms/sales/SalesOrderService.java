@@ -49,6 +49,7 @@ public class SalesOrderService {
     private final DocumentNumberingService numberingService;
     private final com.sms.survey.SurveyRepository surveyRepository;
     private final com.sms.inventory.ReservationService reservationService;
+    private final com.sms.storefront.service.OnlineOrderHolds onlineOrderHolds;
     private final com.sms.finance.FinanceService financeService;
 
     @Transactional(readOnly = true)
@@ -214,9 +215,20 @@ public class SalesOrderService {
     }
 
     public SalesOrder cancel(UUID id, String reason) {
-        SalesOrder salesOrder = getSalesOrder(id);
-        if (salesOrder.getStatus() != SalesOrderStatus.DRAFT && salesOrder.getStatus() != SalesOrderStatus.RELEASED) {
+        SalesOrder salesOrder = salesOrderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("Sales Order not found: " + id));
+        // online orders are CONFIRMED from checkout, so staff need a way to drop the ones never paid for
+        boolean unpaidOnline = salesOrder.getStatus() == SalesOrderStatus.CONFIRMED
+                && salesOrder.getOrderSource().startsWith("ONLINE")
+                && !salesOrder.isDepositPaid()
+                && !onlineOrderHolds.isBeingFulfilled(salesOrder);
+        if (salesOrder.getStatus() != SalesOrderStatus.DRAFT && salesOrder.getStatus() != SalesOrderStatus.RELEASED
+                && !unpaidOnline) {
             throw new BusinessRuleException("Cannot cancel from status " + salesOrder.getStatus());
+        }
+        if (unpaidOnline) {
+            onlineOrderHolds.cancelFulfillment(id);
+            salesOrder.setPaymentExpiresAt(null);
         }
         salesOrder.setStatus(SalesOrderStatus.CANCELLED);
         salesOrder.setCancelledAt(Instant.now());

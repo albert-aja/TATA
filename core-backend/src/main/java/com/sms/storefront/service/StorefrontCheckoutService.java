@@ -385,10 +385,15 @@ public class StorefrontCheckoutService {
     }
 
     public StorefrontOrderDto simulatePayment(UUID orderId) {
-        SalesOrder order = salesOrderRepository.findById(orderId)
+        SalesOrder order = salesOrderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new com.sms.common.web.NotFoundException("Order not found: " + orderId));
+        if (order.getStatus() == SalesOrderStatus.CANCELLED
+                || (order.getPaymentExpiresAt() != null && order.getPaymentExpiresAt().isBefore(Instant.now()))) {
+            throw new com.sms.common.web.BusinessRuleException("Payment window expired, please order again");
+        }
 
         order.setDepositPaid(true);
+        order.setPaymentExpiresAt(null);
         salesOrderRepository.save(order);
 
         // Update fulfillment groups: unblock procurement now that deposit is verified

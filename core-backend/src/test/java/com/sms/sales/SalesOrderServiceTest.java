@@ -56,6 +56,8 @@ class SalesOrderServiceTest {
     private com.sms.survey.SurveyRepository surveyRepository;
     @Mock
     private com.sms.inventory.ReservationService reservationService;
+    @Mock
+    private com.sms.storefront.service.OnlineOrderHolds onlineOrderHolds;
 
     @InjectMocks
     private SalesOrderService salesOrderService;

@@ -12,10 +12,13 @@ import com.redis.testcontainers.RedisContainer;
 import com.sms.common.web.BusinessRuleException;
 import com.sms.customer.Customer;
 import com.sms.customer.CustomerRepository;
+import com.sms.finance.CustomerPayment;
+import com.sms.finance.CustomerPaymentRepository;
 import com.sms.foundation.store.Store;
 import com.sms.foundation.store.StoreRepository;
 import com.sms.pricing.PriceDiscountService;
 import com.sms.pricing.dto.DiscountCalculationResult;
+import com.sms.inventory.AllocationService;
 import com.sms.inventory.ReservationService;
 import com.sms.inventory.StockAvailability;
 import com.sms.inventory.StockUnit;
@@ -29,10 +32,14 @@ import com.sms.sales.SalesOrderItem;
 import com.sms.sales.SalesOrderItemRepository;
 import com.sms.sales.SalesOrderRepository;
 import com.sms.sales.SalesOrderResponse;
+import com.sms.sales.SalesOrderService;
 import com.sms.sales.SalesOrderStatus;
 import com.sms.storefront.dto.CheckoutRequest;
 import com.sms.storefront.dto.CheckoutResponse;
+import com.sms.storefront.model.FulfillmentGroup;
+import com.sms.storefront.repository.FulfillmentGroupRepository;
 import com.sms.storefront.service.StorefrontCheckoutService;
+import com.sms.storefront.service.StorefrontHoldExpiryService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
@@ -99,6 +106,11 @@ class CheckoutHoldIntegrationTest {
     @Autowired CustomerRepository customerRepository;
     @Autowired SalesOrderItemRepository salesOrderItemRepository;
     @MockitoSpyBean PriceDiscountService discountService;
+    @Autowired StorefrontHoldExpiryService expiryService;
+    @Autowired SalesOrderService salesOrderService;
+    @Autowired AllocationService allocationService;
+    @Autowired CustomerPaymentRepository paymentRepository;
+    @Autowired FulfillmentGroupRepository fulfillmentGroupRepository;
 
     @Test
     void onlineCheckoutPersistsOnRealSchema() {
@@ -274,6 +286,176 @@ class CheckoutHoldIntegrationTest {
                         .as("quantity %s", quantity).hasSize(1);
             }
         }
+    }
+
+    @Test
+    void expiredUnpaidOrderIsCancelledAndReleased() {
+        Held held = heldOrder("QRIS");
+
+        assertThat(expiryService.expireDueHolds(tomorrow())).isPositive();
+
+        SalesOrder order = reload(held);
+        assertThat(order.getStatus()).isEqualTo(SalesOrderStatus.CANCELLED);
+        assertThat(order.getCancelReason()).isEqualTo("Payment window expired");
+        assertThat(order.getPaymentExpiresAt()).isNull();
+        assertThat(units(held, StockAvailability.AVAILABLE)).hasSize(1);
+        assertThat(groupStatuses(held)).containsOnly("CANCELLED");
+        assertThat(expiryService.expireDueHolds(tomorrow())).isZero();
+    }
+
+    @Test
+    void unexpiredAndPaidOrdersAreUntouched() {
+        Held unexpired = heldOrder("QRIS");
+        expiryService.expireDueHolds(Instant.now());
+        assertThat(reload(unexpired).getStatus()).isEqualTo(SalesOrderStatus.CONFIRMED);
+
+        Held paid = heldOrder("QRIS");
+        checkoutService.simulatePayment(paid.orderId());
+        expiryService.expireDueHolds(tomorrow());
+
+        assertThat(reload(paid).getStatus()).isEqualTo(SalesOrderStatus.CONFIRMED);
+        assertThat(units(paid, StockAvailability.RESERVED)).hasSize(1);
+    }
+
+    @Test
+    void orderWithFinancePaymentIsNotCancelled() {
+        Held held = heldOrder("QRIS");
+        recordFinancePayment(held);
+
+        expiryService.expireDueHolds(tomorrow());
+
+        assertKeptForStaff(held);
+    }
+
+    @Test
+    void orderAlreadyHandedOverIsNotCancelled() {
+        Held held = heldOrder("QRIS");
+        tx.executeWithoutResult(status -> groups(held).forEach(group -> group.setStatus("COMPLETED")));
+
+        expiryService.expireDueHolds(tomorrow());
+
+        assertKeptForStaff(held);
+    }
+
+    @Test
+    void orderWithAnAllocatedUnitIsNotCancelled() {
+        Held held = heldOrder("QRIS");
+        StockUnit unit = units(held, StockAvailability.RESERVED).get(0);
+        allocationService.allocate(unit.getReservedForSoItem().getId(), unit.getId());
+
+        expiryService.expireDueHolds(tomorrow());
+
+        assertKeptForStaff(held);
+    }
+
+    @Test
+    void paymentAfterExpiryIsRejected() {
+        Held held = heldOrder("QRIS");
+        tx.executeWithoutResult(status -> salesOrderRepository.findById(held.orderId()).orElseThrow()
+                .setPaymentExpiresAt(Instant.now().minusSeconds(1)));
+
+        assertThatThrownBy(() -> checkoutService.simulatePayment(held.orderId()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(reload(held).isDepositPaid()).isFalse();
+    }
+
+    @Test
+    void paymentForACancelledOrderIsRejected() {
+        Held held = heldOrder("QRIS");
+        expiryService.expireDueHolds(tomorrow());
+
+        assertThatThrownBy(() -> checkoutService.simulatePayment(held.orderId()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(reload(held).isDepositPaid()).isFalse();
+    }
+
+    @Test
+    void paymentInTimeClearsExpiry() {
+        Held held = heldOrder("QRIS");
+
+        checkoutService.simulatePayment(held.orderId());
+
+        assertThat(reload(held).isDepositPaid()).isTrue();
+        assertThat(reload(held).getPaymentExpiresAt()).isNull();
+    }
+
+    @Test
+    void staffCanCancelUnpaidOnlineOrder() {
+        Held held = heldOrder("COD_DRIVER");
+
+        salesOrderService.cancel(held.orderId(), "Customer unreachable");
+
+        assertThat(reload(held).getStatus()).isEqualTo(SalesOrderStatus.CANCELLED);
+        assertThat(units(held, StockAvailability.AVAILABLE)).hasSize(1);
+        assertThat(groupStatuses(held)).containsOnly("CANCELLED");
+    }
+
+    @Test
+    void staffCannotCancelConfirmedOrderThatIsPaidOrNotOnline() {
+        Held paid = heldOrder("QRIS");
+        checkoutService.simulatePayment(paid.orderId());
+        Held employee = heldOrder("COD_DRIVER");
+        tx.executeWithoutResult(status -> salesOrderRepository.findById(employee.orderId()).orElseThrow()
+                .setOrderSource("EMPLOYEE"));
+        Held paidInFinance = heldOrder("QRIS");
+        recordFinancePayment(paidInFinance);
+
+        for (Held held : List.of(paid, employee, paidInFinance)) {
+            assertThatThrownBy(() -> salesOrderService.cancel(held.orderId(), "no"))
+                    .isInstanceOf(BusinessRuleException.class);
+            assertThat(units(held, StockAvailability.RESERVED)).hasSize(1);
+        }
+    }
+
+    private record Held(UUID orderId, Store store, ProductVariant variant) {}
+
+    /** A fresh web order holding the only unit of a new variant. */
+    private Held heldOrder(String paymentMethod) {
+        Store store = store();
+        ProductVariant variant = variant();
+        stock(store, variant, 1);
+        CheckoutResponse response = checkoutService.processCheckout(
+                request(store, paymentMethod, line(variant, 1)));
+        return new Held(response.orderId(), store, variant);
+    }
+
+    private static Instant tomorrow() {
+        return Instant.now().plus(2, ChronoUnit.DAYS);
+    }
+
+    private SalesOrder reload(Held held) {
+        return salesOrderRepository.findById(held.orderId()).orElseThrow();
+    }
+
+    private List<StockUnit> units(Held held, StockAvailability availability) {
+        return units(held.store(), held.variant(), availability);
+    }
+
+    private List<FulfillmentGroup> groups(Held held) {
+        return fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(held.orderId());
+    }
+
+    private List<String> groupStatuses(Held held) {
+        return groups(held).stream().map(FulfillmentGroup::getStatus).toList();
+    }
+
+    private void assertKeptForStaff(Held held) {
+        assertThat(reload(held).getStatus()).isEqualTo(SalesOrderStatus.CONFIRMED);
+        assertThat(reload(held).getPaymentExpiresAt()).isNull();
+        assertThat(units(held, StockAvailability.RESERVED)).hasSize(1);
+    }
+
+    private void recordFinancePayment(Held held) {
+        tx.executeWithoutResult(status -> {
+            SalesOrder order = reload(held);
+            CustomerPayment payment = new CustomerPayment();
+            payment.setPaymentNumber("PAY-" + unique());
+            payment.setStore(order.getStore());
+            payment.setCustomer(order.getCustomer());
+            payment.setSalesOrder(order);
+            payment.setAmount(BigDecimal.TEN);
+            paymentRepository.save(payment);
+        });
     }
 
     private static CheckoutRequest.CheckoutItemDto line(ProductVariant variant, int quantity) {

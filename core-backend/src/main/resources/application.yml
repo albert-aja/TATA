@@ -39,6 +39,14 @@ sms:
   storefront:
     # Development only. Never enable in production: it marks deposits paid without a gateway.
     simulated-payment-enabled: ${STOREFRONT_SIMULATED_PAYMENT:false}
+    hold:
+      # how long an unpaid online order keeps its stock
+      qris-minutes: 30
+      va-minutes: 180
+      default-minutes: 1440
+      max-open: 3
+      sweep-ms: 60000
+      initial-delay-ms: 60000
 
 supabase:
   url: ${SUPABASE_URL:https://localhost}

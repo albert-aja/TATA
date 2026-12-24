@@ -257,7 +257,7 @@ class StorefrontServiceTest {
         fg.setGroupNumber(1);
         fg.setStatus("AWAITING_PROCUREMENT");
 
-        when(salesOrderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(salesOrderRepository.findByIdForUpdate(order.getId())).thenReturn(Optional.of(order));
         when(fulfillmentGroupRepository.findBySalesOrderIdOrderByGroupNumberAsc(order.getId())).thenReturn(List.of(fg));
 
         StorefrontOrderDto updated = checkoutService.simulatePayment(order.getId());

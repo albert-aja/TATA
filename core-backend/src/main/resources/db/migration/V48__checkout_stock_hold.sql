@@ -20,3 +20,9 @@ alter table customer_payment
     add column if not exists updated_at timestamptz not null default now(),
     add column if not exists created_by uuid,
     add column if not exists updated_by uuid;
+-- Paying an order looks the customer up to notify them; a failed query there aborts the whole payment.
+alter table storefront_customer
+    add column if not exists created_at timestamptz not null default now(),
+    add column if not exists updated_at timestamptz not null default now(),
+    add column if not exists created_by uuid,
+    add column if not exists updated_by uuid;
