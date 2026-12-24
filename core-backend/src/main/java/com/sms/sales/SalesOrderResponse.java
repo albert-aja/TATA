@@ -10,7 +10,7 @@ public record SalesOrderResponse(
 
     public static SalesOrderResponse from(SalesOrder so) {
         return new SalesOrderResponse(so.getId(), so.getNumber(), so.getStore().getId(), so.getCustomer().getId(),
-                so.getCustomer().getFullName(), so.getSalesperson().getId(),
+                so.getCustomer().getFullName(), so.getSalesperson() != null ? so.getSalesperson().getId() : null,
                 so.getDeliveryAddress() != null ? so.getDeliveryAddress().getId() : null, so.getDeliveryAddressSnapshot(),
                 so.getStatus(), so.isRequiresPriceApproval(), so.getApprovalRequestId(), so.getReleasedAt(),
                 so.getCancelledAt(), so.getCancelReason());

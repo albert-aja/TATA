@@ -83,6 +83,10 @@ public class SalesOrder extends BaseEntity {
     @Column(name = "payment_method", length = 50)
     private String paymentMethod;
 
+    /** End of the payment window for an unpaid online order; null means the hold does not expire. */
+    @Column(name = "payment_expires_at")
+    private Instant paymentExpiresAt;
+
     @Column(name = "total_amount", precision = 14, scale = 2, nullable = false)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
