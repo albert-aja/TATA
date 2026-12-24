@@ -3,22 +3,36 @@ package com.sms.storefront;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.redis.testcontainers.RedisContainer;
+import com.sms.customer.Customer;
+import com.sms.customer.CustomerRepository;
 import com.sms.foundation.store.Store;
 import com.sms.foundation.store.StoreRepository;
+import com.sms.inventory.ReservationService;
 import com.sms.inventory.StockUnit;
 import com.sms.inventory.StockUnitRepository;
 import com.sms.product.dto.Product;
 import com.sms.product.dto.ProductVariant;
 import com.sms.product.repository.ProductRepository;
 import com.sms.product.repository.ProductVariantRepository;
+import com.sms.sales.SalesOrder;
+import com.sms.sales.SalesOrderItem;
+import com.sms.sales.SalesOrderItemRepository;
 import com.sms.sales.SalesOrderRepository;
 import com.sms.sales.SalesOrderResponse;
+import com.sms.sales.SalesOrderStatus;
 import com.sms.storefront.dto.CheckoutRequest;
 import com.sms.storefront.dto.CheckoutResponse;
 import com.sms.storefront.service.StorefrontCheckoutService;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -65,6 +79,9 @@ class CheckoutHoldIntegrationTest {
     @Autowired ProductVariantRepository productVariantRepository;
     @Autowired StockUnitRepository stockUnitRepository;
     @Autowired TransactionTemplate tx;
+    @Autowired ReservationService reservationService;
+    @Autowired CustomerRepository customerRepository;
+    @Autowired SalesOrderItemRepository salesOrderItemRepository;
 
     @Test
     void onlineCheckoutPersistsOnRealSchema() {
@@ -90,6 +107,81 @@ class CheckoutHoldIntegrationTest {
                 SalesOrderResponse.from(salesOrderRepository.findById(response.orderId()).orElseThrow()));
 
         assertThat(view.salespersonEmployeeId()).isNull();
+    }
+
+    @Test
+    void concurrentClaimsForLastUnitReserveItOnce() throws Exception {
+        Store store = store();
+        ProductVariant variant = variant();
+        stock(store, variant, 1);
+        List<SalesOrder> orders = List.of(order(store, variant, 1), order(store, variant, 1));
+        CountDownLatch bothClaimed = new CountDownLatch(2);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (SalesOrder order : orders) {
+                results.add(pool.submit(() -> tx.execute(status -> {
+                    int held = reservationService.reserveForSalesOrder(order).values().stream()
+                            .mapToInt(Integer::intValue).sum();
+                    bothClaimed.countDown();
+                    await(bothClaimed); // neither commits until both have tried to claim
+                    return held;
+                })));
+            }
+            int total = 0;
+            for (Future<Integer> result : results) {
+                total += result.get(30, TimeUnit.SECONDS);
+            }
+            assertThat(total).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void twoLinesOfSameVariantClaimDistinctUnits() {
+        Store store = store();
+        ProductVariant variant = variant();
+        stock(store, variant, 2);
+        SalesOrder order = order(store, variant, 1, 1);
+
+        Map<UUID, Integer> held = reservationService.reserveForSalesOrder(order);
+
+        assertThat(held.values()).containsExactly(1, 1);
+        List<StockUnit> reserved = stockUnitRepository.findByReservedForSoItemIdIn(List.copyOf(held.keySet()));
+        assertThat(reserved).extracting(unit -> unit.getReservedForSoItem().getId())
+                .containsExactlyInAnyOrderElementsOf(held.keySet());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A saved order with one line per quantity, all for the same variant. */
+    private SalesOrder order(Store store, ProductVariant variant, int... quantities) {
+        Customer customer = new Customer();
+        customer.setFullName("Buyer");
+        SalesOrder order = new SalesOrder();
+        order.setStore(store);
+        order.setCustomer(customerRepository.save(customer));
+        order.setStatus(SalesOrderStatus.CONFIRMED);
+        order.setOrderSource("ONLINE_WEB");
+        SalesOrder saved = salesOrderRepository.save(order);
+        for (int quantity : quantities) {
+            SalesOrderItem item = new SalesOrderItem();
+            item.setSalesOrder(saved);
+            item.setProductVariant(variant);
+            item.setQuantity(quantity);
+            item.setReferencePrice(BigDecimal.TEN);
+            item.setFinalPrice(BigDecimal.TEN);
+            salesOrderItemRepository.save(item);
+        }
+        return saved;
     }
 
     private static String unique() {

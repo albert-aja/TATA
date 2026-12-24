@@ -48,10 +48,11 @@ class ReservationServiceTest {
         unit1.setAvailabilityStatus(StockAvailability.AVAILABLE);
         StockUnit unit2 = new StockUnit();
         unit2.setAvailabilityStatus(StockAvailability.AVAILABLE);
-        when(stockUnitRepository.findByCurrentStoreIdAndProductVariantIdAndAvailabilityStatus(
-                null, null, StockAvailability.AVAILABLE)).thenReturn(List.of(unit1, unit2));
+        when(stockUnitRepository.claimAvailable(null, null, 3)).thenReturn(List.of(unit1, unit2));
 
-        reservationService.reserveForSalesOrder(so);
+        var held = reservationService.reserveForSalesOrder(so);
+
+        assertThat(held).containsEntry(item.getId(), 2);
 
         assertThat(unit1.getAvailabilityStatus()).isEqualTo(StockAvailability.RESERVED);
         assertThat(unit2.getAvailabilityStatus()).isEqualTo(StockAvailability.RESERVED);

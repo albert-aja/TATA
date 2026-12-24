@@ -3,7 +3,9 @@ package com.sms.inventory;
 import com.sms.sales.SalesOrder;
 import com.sms.sales.SalesOrderItem;
 import com.sms.sales.SalesOrderItemRepository;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,20 +24,25 @@ public class ReservationService {
     private final StockUnitRepository stockUnitRepository;
     private final SalesOrderItemRepository salesOrderItemRepository;
 
-    public void reserveForSalesOrder(SalesOrder salesOrder) {
+    /** Returns, per item id, how many units are now reserved for it (0 when none could be). */
+    public Map<UUID, Integer> reserveForSalesOrder(SalesOrder salesOrder) {
+        Map<UUID, Integer> held = new LinkedHashMap<>();
         for (SalesOrderItem item : salesOrderItemRepository.findBySalesOrderId(salesOrder.getId())) {
             long alreadyReserved = stockUnitRepository.findByReservedForSoItemIdIn(List.of(item.getId())).size();
             int remaining = item.getQuantity() - (int) alreadyReserved;
             if (remaining <= 0) {
+                held.put(item.getId(), (int) alreadyReserved);
                 continue;
             }
-            List<StockUnit> available = stockUnitRepository.findByCurrentStoreIdAndProductVariantIdAndAvailabilityStatus(
-                    salesOrder.getStore().getId(), item.getProductVariant().getId(), StockAvailability.AVAILABLE);
-            available.stream().limit(remaining).forEach(unit -> {
+            List<StockUnit> claimed = stockUnitRepository.claimAvailable(
+                    salesOrder.getStore().getId(), item.getProductVariant().getId(), remaining);
+            claimed.forEach(unit -> {
                 unit.setAvailabilityStatus(StockAvailability.RESERVED);
                 unit.setReservedForSoItem(item);
             });
+            held.put(item.getId(), (int) alreadyReserved + claimed.size());
         }
+        return held;
     }
 
     /** Rejection/cancellation/invalidity releases reservations (README 7.1). */

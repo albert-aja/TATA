@@ -29,5 +29,20 @@ public interface StockUnitRepository extends JpaRepository<StockUnit, UUID> {
     List<StockUnit> findByCurrentStoreIdAndProductVariantIdAndAvailabilityStatus(
             UUID storeId, UUID variantId, StockAvailability availability);
 
+    /**
+     * Locks up to {@code limit} free units until the caller's transaction ends. Units another transaction is
+     * claiming are skipped, so two buyers never get the same one.
+     */
+    @Query(value = """
+            select * from stock_unit
+            where current_store_id = :storeId and product_variant_id = :variantId
+              and availability_status = 'AVAILABLE'
+            order by created_at
+            limit :limit
+            for update skip locked
+            """, nativeQuery = true)
+    List<StockUnit> claimAvailable(@Param("storeId") UUID storeId, @Param("variantId") UUID variantId,
+                                   @Param("limit") int limit);
+
     boolean existsByManufacturerSerial(String manufacturerSerial);
 }
