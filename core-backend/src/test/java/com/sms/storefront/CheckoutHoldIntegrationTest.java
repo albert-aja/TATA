@@ -14,6 +14,10 @@ import com.sms.customer.Customer;
 import com.sms.customer.CustomerRepository;
 import com.sms.finance.CustomerPayment;
 import com.sms.finance.CustomerPaymentRepository;
+import com.sms.finance.FinanceService;
+import com.sms.finance.PaymentMethod;
+import com.sms.finance.PaymentType;
+import com.sms.finance.dto.RecordPaymentRequest;
 import com.sms.foundation.store.Store;
 import com.sms.foundation.store.StoreRepository;
 import com.sms.pricing.PriceDiscountService;
@@ -23,6 +27,7 @@ import com.sms.inventory.ReservationService;
 import com.sms.inventory.StockAvailability;
 import com.sms.inventory.StockUnit;
 import com.sms.inventory.StockUnitRepository;
+import com.sms.inventory.StockUnitService;
 import com.sms.product.dto.Product;
 import com.sms.product.dto.ProductVariant;
 import com.sms.product.repository.ProductRepository;
@@ -36,10 +41,13 @@ import com.sms.sales.SalesOrderService;
 import com.sms.sales.SalesOrderStatus;
 import com.sms.storefront.dto.CheckoutRequest;
 import com.sms.storefront.dto.CheckoutResponse;
+import com.sms.storefront.dto.StagePickupRequest;
+import com.sms.storefront.dto.VerifyHandoverRequest;
 import com.sms.storefront.model.FulfillmentGroup;
 import com.sms.storefront.repository.FulfillmentGroupRepository;
 import com.sms.storefront.service.StorefrontCheckoutService;
 import com.sms.storefront.service.StorefrontHoldExpiryService;
+import com.sms.storefront.service.StorefrontPickupService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
@@ -111,6 +119,9 @@ class CheckoutHoldIntegrationTest {
     @Autowired AllocationService allocationService;
     @Autowired CustomerPaymentRepository paymentRepository;
     @Autowired FulfillmentGroupRepository fulfillmentGroupRepository;
+    @Autowired StockUnitService stockUnitService;
+    @Autowired FinanceService financeService;
+    @Autowired StorefrontPickupService pickupService;
 
     @Test
     void onlineCheckoutPersistsOnRealSchema() {
@@ -405,6 +416,106 @@ class CheckoutHoldIntegrationTest {
                     .isInstanceOf(BusinessRuleException.class);
             assertThat(units(held, StockAvailability.RESERVED)).hasSize(1);
         }
+    }
+
+    @Test
+    void unitAllocatedToAnotherOrderIsNotClaimed() {
+        Store store = store();
+        ProductVariant variant = variant();
+        StockUnit unit = stock(store, variant, 1).get(0);
+        SalesOrder backorder = order(store, variant, 1);
+        UUID itemId = tx.execute(status -> salesOrderItemRepository.findBySalesOrderId(backorder.getId()).get(0).getId());
+        allocationService.allocate(itemId, unit.getId());
+
+        checkoutService.processCheckout(request(store, "QRIS", line(variant, 1)));
+
+        assertThat(units(store, variant, StockAvailability.AVAILABLE)).hasSize(1);
+    }
+
+    @Test
+    void expiryDoesNotPutADamagedUnitBackOnSale() {
+        Held held = heldOrder("QRIS");
+        StockUnit unit = units(held, StockAvailability.RESERVED).get(0);
+        stockUnitService.adjustAvailability(unit.getId(), StockAvailability.UNAVAILABLE, "torn fabric");
+
+        expiryService.expireDueHolds(tomorrow());
+
+        assertThat(units(held, StockAvailability.UNAVAILABLE)).singleElement()
+                .satisfies(damaged -> assertThat(damaged.getReservedForSoItem()).isNull());
+        assertThat(units(held, StockAvailability.AVAILABLE)).isEmpty();
+    }
+
+    @Test
+    void financeRejectsPaymentForACancelledOrder() {
+        Held held = heldOrder("QRIS");
+        expiryService.expireDueHolds(tomorrow());
+        RecordPaymentRequest payment = tx.execute(status -> {
+            SalesOrder order = reload(held);
+            RecordPaymentRequest request = new RecordPaymentRequest();
+            request.setStoreId(order.getStore().getId());
+            request.setCustomerId(order.getCustomer().getId());
+            request.setSalesOrderId(order.getId());
+            request.setAmount(BigDecimal.TEN);
+            request.setPaymentType(PaymentType.DOWN_PAYMENT);
+            request.setPaymentMethod(PaymentMethod.CASH);
+            return request;
+        });
+
+        assertThatThrownBy(() -> financeService.recordPayment(payment))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("cancelled");
+    }
+
+    @Test
+    void cancelledPickupCannotBeStagedOrHandedOver() {
+        Held held = heldOrder("QRIS");
+        FulfillmentGroup group = groups(held).get(0);
+        expiryService.expireDueHolds(tomorrow());
+
+        StagePickupRequest stage = new StagePickupRequest();
+        stage.setFulfillmentGroupId(group.getId());
+        stage.setStagingRackLocation("A-01");
+        assertThatThrownBy(() -> pickupService.stagePickupGroup(stage))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> pickupService.verifyHandover(
+                VerifyHandoverRequest.builder().pickupPassCode(group.getPickupPassCode()).build()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(groupStatuses(held)).containsOnly("CANCELLED");
+    }
+
+    @Test
+    void unknownOrderSourceIsTreatedAsWeb() {
+        Store store = store();
+        ProductVariant variant = variant();
+        CheckoutRequest base = request(store, "COD_DRIVER", line(variant, 1));
+        CheckoutRequest odd = new CheckoutRequest(base.customerName(), base.customerEmail(), base.customerPhone(),
+                null, "COMPLETE", "PICKUP", store.getId(), "COD_DRIVER", null, "X", base.items());
+
+        CheckoutResponse response = checkoutService.processCheckout(odd);
+
+        assertThat(salesOrderRepository.findById(response.orderId()).orElseThrow().getOrderSource())
+                .isEqualTo("ONLINE_WEB");
+    }
+
+    @Test
+    void deliveryOrderUsesTheFirstActiveStoreByCode() {
+        Store closed = new Store();
+        closed.setCode("0-" + unique());
+        closed.setName("Closed");
+        closed.setActive(false);
+        storeRepository.save(closed);
+        Store main = new Store();
+        main.setCode("1-" + unique());
+        main.setName("Main");
+        storeRepository.save(main);
+        ProductVariant variant = variant();
+        stock(main, variant, 1);
+        CheckoutRequest base = request(main, "QRIS", line(variant, 1));
+
+        checkoutService.processCheckout(new CheckoutRequest(base.customerName(), base.customerEmail(),
+                base.customerPhone(), null, "COMPLETE", "DELIVERY", null, "QRIS", null, "ONLINE_WEB", base.items()));
+
+        assertThat(units(main, variant, StockAvailability.RESERVED)).hasSize(1);
     }
 
     private record Held(UUID orderId, Store store, ProductVariant variant) {}

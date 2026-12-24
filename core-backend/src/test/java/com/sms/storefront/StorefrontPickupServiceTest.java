@@ -49,6 +49,9 @@ public class StorefrontPickupServiceTest {
     @Mock
     private StorefrontPushNotificationService pushNotificationService;
 
+    @Mock
+    private jakarta.persistence.EntityManager entityManager;
+
     @InjectMocks
     private StorefrontPickupService pickupService;
 

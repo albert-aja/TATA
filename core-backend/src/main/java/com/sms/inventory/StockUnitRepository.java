@@ -37,6 +37,9 @@ public interface StockUnitRepository extends JpaRepository<StockUnit, UUID> {
             select * from stock_unit
             where current_store_id = :storeId and product_variant_id = :variantId
               and availability_status = 'AVAILABLE'
+              -- allocating a unit leaves it AVAILABLE, but it already belongs to an order
+              and not exists (select 1 from sales_order_item_stock_unit a
+                              where a.stock_unit_id = stock_unit.id and a.released_at is null)
             order by created_at
             limit :limit
             for update skip locked

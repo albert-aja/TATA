@@ -1,5 +1,7 @@
 package com.sms.storefront.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import com.sms.common.web.NotFoundException;
 import com.sms.foundation.store.Store;
 import com.sms.product.dto.ProductVariant;
@@ -33,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class StorefrontPickupService {
 
+    private final EntityManager entityManager;
     private final FulfillmentGroupRepository fulfillmentGroupRepository;
     private final FulfillmentGroupItemRepository fulfillmentGroupItemRepository;
     private final SalesOrderRepository salesOrderRepository;
@@ -67,6 +70,7 @@ public class StorefrontPickupService {
     public StorefrontPickupPassDto stagePickupGroup(StagePickupRequest request) {
         FulfillmentGroup group = resolveFulfillmentGroup(request.getFulfillmentGroupId(), request.getOrderNumber(), request.getGroupNumber());
         SalesOrder order = group.getSalesOrder();
+        lockAndRejectCancelled(order);
 
         group.setStagingRackLocation(request.getStagingRackLocation());
         group.setStagedByStaffName(request.getStagedByStaffName() != null && !request.getStagedByStaffName().isBlank()
@@ -102,6 +106,15 @@ public class StorefrontPickupService {
         return mapToPassDto(saved, order);
     }
 
+    /** Locks and re-reads the order, so goods cannot leave while hold expiry is releasing them. */
+    private void lockAndRejectCancelled(SalesOrder order) {
+        entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        if (order.getStatus() == SalesOrderStatus.CANCELLED) {
+            throw new com.sms.common.web.BusinessRuleException(
+                    "Pesanan #" + order.getNumber() + " sudah dibatalkan");
+        }
+    }
+
     public HandoverVerificationResultDto verifyHandover(VerifyHandoverRequest request) {
         String cleanCode = cleanPickupPassCode(request.getPickupPassCode());
 
@@ -111,6 +124,7 @@ public class StorefrontPickupService {
                 new NotFoundException("Kode verifikasi atau tiket pengambilan tidak valid: " + request.getPickupPassCode()));
 
         SalesOrder order = group.getSalesOrder();
+        lockAndRejectCancelled(order);
 
         if ("COMPLETED".equalsIgnoreCase(group.getStatus())) {
             throw new IllegalStateException("Pesanan #" + order.getNumber() + " sudah selesai diserahterimakan pada "

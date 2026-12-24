@@ -53,7 +53,10 @@ public class ReservationService {
             return;
         }
         stockUnitRepository.findByReservedForSoItemIdIn(itemIds).forEach(unit -> {
-            unit.setAvailabilityStatus(StockAvailability.AVAILABLE);
+            // a held unit staff have since marked unavailable stays that way
+            if (unit.getAvailabilityStatus() == StockAvailability.RESERVED) {
+                unit.setAvailabilityStatus(StockAvailability.AVAILABLE);
+            }
             unit.setReservedForSoItem(null);
         });
     }

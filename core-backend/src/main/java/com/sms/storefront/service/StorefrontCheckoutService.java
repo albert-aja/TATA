@@ -143,8 +143,8 @@ public class StorefrontCheckoutService {
         BigDecimal grandTotal = totalAmount.add(tax);
 
         // 6. Create Sales Order
-        String orderSource = (request.orderSource() != null && !request.orderSource().isBlank())
-                ? request.orderSource().toUpperCase() : "ONLINE_WEB";
+        // only the two online sources: staff cancel and hold handling recognise orders by them
+        String orderSource = "ONLINE_APP".equalsIgnoreCase(request.orderSource()) ? "ONLINE_APP" : "ONLINE_WEB";
         String fulfillmentPreference = (request.fulfillmentPreference() != null && !request.fulfillmentPreference().isBlank())
                 ? request.fulfillmentPreference().toUpperCase() : "COMPLETE";
 
@@ -534,8 +534,11 @@ public class StorefrontCheckoutService {
             Optional<Store> st = storeRepository.findById(pickupStoreId);
             if (st.isPresent()) return st.get();
         }
-        List<Store> stores = storeRepository.findAll();
-        if (!stores.isEmpty()) return stores.get(0);
+        // stock is held from this store, so the choice must not depend on row order
+        Optional<Store> first = storeRepository.findAll().stream()
+                .filter(Store::isActive)
+                .min(java.util.Comparator.comparing(Store::getCode));
+        if (first.isPresent()) return first.get();
 
         Store defaultStore = new Store();
         defaultStore.setCode("STORE-ONLINE");

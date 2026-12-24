@@ -166,8 +166,13 @@ public class FinanceService {
 
         SalesOrder salesOrder = null;
         if (req.getSalesOrderId() != null) {
-            salesOrder = salesOrderRepository.findById(req.getSalesOrderId())
+            // row lock: hold expiry must not cancel this order while its payment is being recorded
+            salesOrder = salesOrderRepository.findByIdForUpdate(req.getSalesOrderId())
                     .orElseThrow(() -> new NotFoundException("Sales order not found: " + req.getSalesOrderId()));
+            if (salesOrder.getStatus() == com.sms.sales.SalesOrderStatus.CANCELLED) {
+                throw new com.sms.common.web.BusinessRuleException(
+                        "Sales order " + salesOrder.getNumber() + " is cancelled; record the money without the order");
+            }
         }
 
         Employee collector = null;
