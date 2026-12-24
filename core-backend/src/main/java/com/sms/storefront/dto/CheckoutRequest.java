@@ -1,5 +1,7 @@
 package com.sms.storefront.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.math.BigDecimal;
@@ -18,7 +20,7 @@ public record CheckoutRequest(
         @NotBlank String paymentMethod, // QRIS, BANK_TRANSFER_VA, COD_DRIVER, etc.
         String customerNotes,
         String orderSource,           // ONLINE_WEB or ONLINE_APP
-        @NotEmpty List<CheckoutItemDto> items
+        @NotEmpty List<@Valid CheckoutItemDto> items
 ) {
     public record DeliveryAddressDto(
             String recipientName,
@@ -31,7 +33,7 @@ public record CheckoutRequest(
 
     public record CheckoutItemDto(
             UUID variantId,
-            int quantity
+            @Min(1) int quantity
     ) {}
 }
 

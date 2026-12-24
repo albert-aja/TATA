@@ -75,6 +75,7 @@ class StorefrontServiceTest {
     @Mock private CustomerCartItemRepository cartItemRepository;
     @Mock private com.sms.storefront.service.StorefrontPushNotificationService pushNotificationService;
     @Mock private com.sms.pricing.PriceDiscountService discountService;
+    @Mock private com.sms.inventory.ReservationService reservationService;
 
     private StorefrontCatalogService catalogService;
     private StorefrontCartService cartService;
@@ -104,7 +105,8 @@ class StorefrontServiceTest {
                 salesOrderRepository, salesOrderItemRepository, fulfillmentGroupRepository,
                 fulfillmentGroupItemRepository, paymentMethodRepository, customerRepository,
                 customerAddressRepository, storeRepository, productVariantRepository,
-                priceRepository, stockUnitRepository, pushNotificationService, discountService
+                priceRepository, stockUnitRepository, pushNotificationService, discountService,
+                reservationService, new com.sms.storefront.service.StorefrontHoldPolicy(30, 180, 1440, 3)
         );
 
         testStore = new Store();
@@ -165,11 +167,11 @@ class StorefrontServiceTest {
         when(productVariantRepository.findById(inStockVariant.getId())).thenReturn(Optional.of(inStockVariant));
         when(productVariantRepository.findById(indentVariant.getId())).thenReturn(Optional.of(indentVariant));
 
-        // In-stock has 2 units; indent has 0 units
-        when(stockUnitRepository.countByProductVariantIdAndAvailabilityStatus(inStockVariant.getId(), StockAvailability.AVAILABLE))
-                .thenReturn(2L);
-        when(stockUnitRepository.countByProductVariantIdAndAvailabilityStatus(indentVariant.getId(), StockAvailability.AVAILABLE))
-                .thenReturn(0L);
+        // The in-stock line can be held; the indent line cannot
+        List<SalesOrderItem> savedItems = new java.util.ArrayList<>();
+        when(reservationService.reserveForSalesOrder(any(SalesOrder.class))).thenAnswer(inv ->
+                savedItems.stream().collect(java.util.stream.Collectors.toMap(SalesOrderItem::getId,
+                        item -> item.getProductVariant() == inStockVariant ? 1 : 0)));
 
         when(customerRepository.search(any())).thenReturn(List.of());
         when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> {
@@ -186,6 +188,7 @@ class StorefrontServiceTest {
         when(salesOrderItemRepository.save(any(SalesOrderItem.class))).thenAnswer(inv -> {
             SalesOrderItem item = inv.getArgument(0);
             ReflectionTestUtils.setField(item, "id", UUID.randomUUID());
+            savedItems.add(item);
             return item;
         });
         when(fulfillmentGroupRepository.save(any(FulfillmentGroup.class))).thenAnswer(inv -> {

@@ -6,6 +6,7 @@ import com.sms.customer.CustomerAddressRepository;
 import com.sms.customer.CustomerRepository;
 import com.sms.foundation.store.Store;
 import com.sms.foundation.store.StoreRepository;
+import com.sms.inventory.ReservationService;
 import com.sms.inventory.StockAvailability;
 import com.sms.inventory.StockUnitRepository;
 import com.sms.pricing.StoreProductPrice;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +61,8 @@ public class StorefrontCheckoutService {
     private final StockUnitRepository stockUnitRepository;
     private final StorefrontPushNotificationService pushNotificationService;
     private final PriceDiscountService discountService;
+    private final ReservationService reservationService;
+    private final StorefrontHoldPolicy holdPolicy;
 
     public List<StorefrontPaymentMethod> getAvailablePaymentMethods() {
         return paymentMethodRepository.findByEnabledTrueOrderByDisplayOrderAsc();
@@ -79,6 +83,11 @@ public class StorefrontCheckoutService {
         Customer customer = accountCustomerId == null ? resolveCustomer(request)
                 : customerRepository.findById(accountCustomerId).orElseThrow(() ->
                         new com.sms.common.web.NotFoundException("Customer account not found"));
+
+        if (salesOrderRepository.countOpenHolds(customer.getId(), Instant.now()) >= holdPolicy.maxOpenHolds()) {
+            throw new com.sms.common.web.BusinessRuleException(
+                    "Too many unpaid orders. Pay or wait for one to expire before ordering again");
+        }
 
         // 2. Resolve Store
         Store store = resolveStore(request.pickupStoreId());
@@ -104,12 +113,11 @@ public class StorefrontCheckoutService {
             address = customerAddressRepository.save(address);
         }
 
-        // 4. Evaluate Items, Pricing, and Commercial Availability
+        // 4. Evaluate Items and Pricing
         BigDecimal totalAmount = BigDecimal.ZERO;
-        record ItemEvaluation(ProductVariant variant, int qty, BigDecimal basePrice, BigDecimal unitPrice, BigDecimal lineTotal, boolean requiresProcurement, String discountNote) {}
+        record ItemEvaluation(ProductVariant variant, int qty, BigDecimal basePrice, BigDecimal unitPrice, BigDecimal lineTotal, boolean requiresProcurement, String discountNote, boolean flashSale) {}
         List<ItemEvaluation> evaluatedItems = new ArrayList<>();
         List<CartDiscountLine> cartDiscountLines = new ArrayList<>();
-        boolean anyRequiresProcurement = false;
 
         for (CheckoutRequest.CheckoutItemDto itemDto : request.items()) {
             ProductVariant variant = productVariantRepository.findById(itemDto.variantId())
@@ -122,16 +130,8 @@ public class StorefrontCheckoutService {
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(itemDto.quantity()));
             totalAmount = totalAmount.add(lineTotal);
 
-            long stock = stockUnitRepository.countByProductVariantIdAndAvailabilityStatus(variant.getId(), StockAvailability.AVAILABLE);
-            if (dRes.flashSale() && stock < itemDto.quantity()) {
-                throw new com.sms.common.web.BusinessRuleException(
-                        "Flash sale stock is limited to currently available units for " + variant.getSku());
-            }
-            boolean reqProc = stock < itemDto.quantity();
-            if (reqProc) anyRequiresProcurement = true;
-
             String discNote = dRes.isDiscounted() ? ("Promo: " + dRes.appliedDiscountName() + " (-" + dRes.discountPercentage() + "%)") : null;
-            evaluatedItems.add(new ItemEvaluation(variant, itemDto.quantity(), basePrice, unitPrice, lineTotal, reqProc, discNote));
+            evaluatedItems.add(new ItemEvaluation(variant, itemDto.quantity(), basePrice, unitPrice, lineTotal, false, discNote, dRes.flashSale()));
             cartDiscountLines.add(new CartDiscountLine(variant.getId(), prodId, unitPrice, itemDto.quantity()));
         }
 
@@ -141,15 +141,6 @@ public class StorefrontCheckoutService {
         // Add 11% tax
         BigDecimal tax = totalAmount.multiply(BigDecimal.valueOf(0.11)).setScale(0, java.math.RoundingMode.HALF_UP);
         BigDecimal grandTotal = totalAmount.add(tax);
-
-        // 5. Deposit-First Calculation
-        // If items require procurement, mandatory 30% deposit is required before supplier PO can proceed
-        BigDecimal requiredDeposit = BigDecimal.ZERO;
-        if (anyRequiresProcurement) {
-            requiredDeposit = grandTotal.multiply(BigDecimal.valueOf(0.30)).setScale(0, java.math.RoundingMode.HALF_UP);
-        } else if ("QRIS".equalsIgnoreCase(request.paymentMethod()) || "BANK_TRANSFER_VA".equalsIgnoreCase(request.paymentMethod())) {
-            requiredDeposit = grandTotal; // Full payment for digital instant checkouts
-        }
 
         // 6. Create Sales Order
         String orderSource = (request.orderSource() != null && !request.orderSource().isBlank())
@@ -169,7 +160,6 @@ public class StorefrontCheckoutService {
         order.setStatus(SalesOrderStatus.CONFIRMED);
         order.setOrderSource(orderSource);
         order.setFulfillmentPreference(fulfillmentPreference);
-        order.setRequiredDepositAmount(requiredDeposit);
         order.setDepositPaid(false);
         order.setPaymentMethod(request.paymentMethod());
         order.setTotalAmount(grandTotal);
@@ -190,10 +180,37 @@ public class StorefrontCheckoutService {
             soItem.setPaymentTermMonths(0);
             soItem.setReferencePrice(eval.basePrice());
             soItem.setFinalPrice(eval.unitPrice());
-            String note = (eval.requiresProcurement() ? "Procurement Required" : "Ready in Stock") + (eval.discountNote() != null ? " | " + eval.discountNote() : "");
-            soItem.setNotes(note);
             orderItems.add(salesOrderItemRepository.save(soItem));
         }
+
+        // Hold real units; whatever cannot be held has to be procured
+        Map<UUID, Integer> held = reservationService.reserveForSalesOrder(order);
+        boolean anyRequiresProcurement = false;
+        for (int i = 0; i < evaluatedItems.size(); i++) {
+            ItemEvaluation ev = evaluatedItems.get(i);
+            SalesOrderItem item = orderItems.get(i);
+            boolean reqProc = held.getOrDefault(item.getId(), 0) < ev.qty();
+            if (reqProc && ev.flashSale()) {
+                throw new com.sms.common.web.BusinessRuleException(
+                        "Flash sale stock is limited to currently available units for " + ev.variant().getSku());
+            }
+            anyRequiresProcurement |= reqProc;
+            item.setNotes((reqProc ? "Procurement Required" : "Ready in Stock")
+                    + (ev.discountNote() != null ? " | " + ev.discountNote() : ""));
+            evaluatedItems.set(i, new ItemEvaluation(ev.variant(), ev.qty(), ev.basePrice(), ev.unitPrice(),
+                    ev.lineTotal(), reqProc, ev.discountNote(), ev.flashSale()));
+        }
+
+        // Deposit-First Calculation
+        // If items require procurement, mandatory 30% deposit is required before supplier PO can proceed
+        BigDecimal requiredDeposit = BigDecimal.ZERO;
+        if (anyRequiresProcurement) {
+            requiredDeposit = grandTotal.multiply(BigDecimal.valueOf(0.30)).setScale(0, java.math.RoundingMode.HALF_UP);
+        } else if ("QRIS".equalsIgnoreCase(request.paymentMethod()) || "BANK_TRANSFER_VA".equalsIgnoreCase(request.paymentMethod())) {
+            requiredDeposit = grandTotal; // Full payment for digital instant checkouts
+        }
+        order.setRequiredDepositAmount(requiredDeposit);
+        order.setPaymentExpiresAt(holdPolicy.expiresAt(request.paymentMethod(), requiredDeposit, Instant.now()));
 
         // 8. Dual-Axis Fulfillment Engine: Create Fulfillment Groups & Items
         List<CheckoutResponse.FulfillmentGroupSummaryDto> groupSummaries = new ArrayList<>();
@@ -231,7 +248,7 @@ public class StorefrontCheckoutService {
 
                 List<CheckoutResponse.FulfillmentItemDto> itemsFg1 = new ArrayList<>();
                 for (ItemEvaluation ev : inStockEvals) {
-                    SalesOrderItem linkedItem = findSoItem(orderItems, ev.variant().getId());
+                    SalesOrderItem linkedItem = orderItems.get(indexOfSame(evaluatedItems, ev));
                     FulfillmentGroupItem fgi = new FulfillmentGroupItem();
                     fgi.setFulfillmentGroup(fg1);
                     fgi.setSalesOrderItem(linkedItem);
@@ -276,7 +293,7 @@ public class StorefrontCheckoutService {
 
                 List<CheckoutResponse.FulfillmentItemDto> itemsFg2 = new ArrayList<>();
                 for (ItemEvaluation ev : indentEvals) {
-                    SalesOrderItem linkedItem = findSoItem(orderItems, ev.variant().getId());
+                    SalesOrderItem linkedItem = orderItems.get(indexOfSame(evaluatedItems, ev));
                     FulfillmentGroupItem fgi = new FulfillmentGroupItem();
                     fgi.setFulfillmentGroup(fg2);
                     fgi.setSalesOrderItem(linkedItem);
@@ -348,7 +365,7 @@ public class StorefrontCheckoutService {
 
         // 9. Generate Payment Instructions
         CheckoutResponse.PaymentInstructionDto paymentInstructions = generatePaymentInstructions(
-                request.paymentMethod(), grandTotal, requiredDeposit, order.getNumber()
+                request.paymentMethod(), grandTotal, requiredDeposit, order.getNumber(), order.getPaymentExpiresAt()
         );
 
         return new CheckoutResponse(
@@ -522,13 +539,14 @@ public class StorefrontCheckoutService {
         return storeRepository.save(defaultStore);
     }
 
-    private SalesOrderItem findSoItem(List<SalesOrderItem> items, UUID variantId) {
-        for (SalesOrderItem item : items) {
-            if (item.getProductVariant().getId().equals(variantId)) {
-                return item;
+    /** Position by identity: two identical lines are equal records but different order items. */
+    private static <T> int indexOfSame(List<T> list, T element) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == element) {
+                return i;
             }
         }
-        return items.get(0);
+        throw new IllegalStateException("Line is not part of this checkout");
     }
 
     private BigDecimal resolvePrice(ProductVariant variant) {
@@ -545,7 +563,8 @@ public class StorefrontCheckoutService {
     }
 
     private CheckoutResponse.PaymentInstructionDto generatePaymentInstructions(
-            String method, BigDecimal grandTotal, BigDecimal deposit, String orderNum) {
+            String method, BigDecimal grandTotal, BigDecimal deposit, String orderNum, Instant expiresAt) {
+        Instant payBy = expiresAt != null ? expiresAt : Instant.now().plus(48, ChronoUnit.HOURS);
         BigDecimal due = deposit.compareTo(BigDecimal.ZERO) > 0 ? deposit : grandTotal;
         String m = method != null ? method.toUpperCase() : "QRIS";
 
@@ -554,26 +573,26 @@ public class StorefrontCheckoutService {
                     + orderNum + "520458125303360540" + due.intValue() + "5802ID5914SMS_MART_STORE6007JAKARTA6304ABCD";
             return new CheckoutResponse.PaymentInstructionDto(
                     "QRIS", qrisPayload, null, null, due,
-                    Instant.now().plus(24, ChronoUnit.HOURS),
+                    payBy,
                     "Scan kode QRIS ini dengan aplikasi mobile banking atau e-wallet Anda (BCA Mobile, Livin, GoPay, OVO, Dana)."
             );
         } else if ("BANK_TRANSFER_VA".equalsIgnoreCase(m)) {
             String va = "8808" + (Math.abs(orderNum.hashCode()) % 1000000000L);
             return new CheckoutResponse.PaymentInstructionDto(
                     "BANK_TRANSFER_VA", null, va, "BCA / Mandiri Virtual Account", due,
-                    Instant.now().plus(24, ChronoUnit.HOURS),
+                    payBy,
                     "Transfer ke nomor Virtual Account di atas sebelum batas waktu berakhir untuk konfirmasi pembayaran otomatis."
             );
         } else if ("COD_DRIVER".equalsIgnoreCase(m)) {
             return new CheckoutResponse.PaymentInstructionDto(
                     "COD_DRIVER", null, null, null, grandTotal,
-                    Instant.now().plus(48, ChronoUnit.HOURS),
+                    payBy,
                     "Siapkan uang tunai pas sejumlah tagihan untuk diserahkan langsung kepada kurir pengemudi toko kami saat pesanan tiba."
             );
         } else {
             return new CheckoutResponse.PaymentInstructionDto(
                     m, null, "SMS-PAY-" + System.currentTimeMillis() % 100000, "Official Channel", due,
-                    Instant.now().plus(24, ChronoUnit.HOURS),
+                    payBy,
                     "Selesaikan pembayaran melalui metode " + m + " pilihan Anda."
             );
         }

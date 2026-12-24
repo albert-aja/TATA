@@ -11,6 +11,14 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     Optional<SalesOrder> findByNumber(String number);
 
+    /** Unpaid orders of a customer that are still inside their payment window. */
+    @Query("""
+            select count(so) from SalesOrder so
+            where so.customer.id = :customerId and so.status = com.sms.sales.SalesOrderStatus.CONFIRMED
+              and so.depositPaid = false and so.paymentExpiresAt > :now
+            """)
+    long countOpenHolds(@Param("customerId") UUID customerId, @Param("now") java.time.Instant now);
+
     List<SalesOrder> findByCustomer_IdOrCustomer_PrimaryEmailIgnoreCaseOrderByCreatedAtDesc(UUID customerId, String email);
 
     @Query("""
